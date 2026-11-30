@@ -7,11 +7,16 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.toArgb
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -132,7 +137,8 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.66"
+private const val NPLANNER_VERSION = "0.67"
+private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
 private enum class WinterSnowMode {
@@ -2560,8 +2566,9 @@ private fun HistoryScreen(
     tick: Int
 ) {
     var yearScope by remember { mutableStateOf(false) }
-    var currentMonth by remember { mutableStateOf(YearMonth.from(today)) }
-    var currentYear by remember { mutableIntStateOf(today.year) }
+    val firstMonth = YearMonth.of(FIRST_HISTORY_YEAR, 1)
+    var currentMonth by remember { mutableStateOf(maxOf(firstMonth, YearMonth.from(today))) }
+    var currentYear by remember { mutableIntStateOf(maxOf(FIRST_HISTORY_YEAR, today.year)) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
 
     val subtitle = if (yearScope) {
@@ -2603,18 +2610,19 @@ private fun HistoryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                val canGoBack = if (yearScope) currentYear > FIRST_HISTORY_YEAR else currentMonth > firstMonth
                 Box(
                     Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(Panel)
-                        .clickable {
+                        .background(if (canGoBack) Panel else npNeutral(0xFF101010))
+                        .clickable(enabled = canGoBack) {
                             selectedDate = null
                             if (yearScope) currentYear -= 1 else currentMonth = currentMonth.minusMonths(1)
                             onHapticTick()
                         },
                     contentAlignment = Alignment.Center
-                ) { Text("‹", color = White, fontSize = 18.sp) }
+                ) { Text("‹", color = if (canGoBack) White else npNeutral(0xFF3A3A3A), fontSize = 18.sp) }
 
                 val canGoNext = if (yearScope) currentYear < today.year else currentMonth < YearMonth.from(today)
                 Box(
@@ -4766,11 +4774,126 @@ private fun WorkoutSessionSummary(
     }
 }
 
+private const val MAX_SET_WEIGHT_KG = 500
+private const val QUARTERS_PER_KG = 4
+private const val MAX_SET_REPS = 500
+
+private class SetWheelState(
+    val whole: LazyListState,
+    val fraction: LazyListState,
+    val repetitions: LazyListState
+) {
+    val wholeKg: Int get() = centeredWheelIndex(whole)
+    val weightKg: Float get() {
+        val kg = wholeKg
+        return if (kg == MAX_SET_WEIGHT_KG) kg.toFloat()
+        else kg + centeredWheelIndex(fraction).toFloat() / QUARTERS_PER_KG
+    }
+    val reps: Int get() = centeredWheelIndex(repetitions) + 1
+    fun isMoving(withWeight: Boolean): Boolean = repetitions.isScrollInProgress ||
+        (withWeight && (whole.isScrollInProgress || fraction.isScrollInProgress))
+}
+
+@Composable
+private fun rememberSetWheelState(initialWeight: Float, initialReps: Int): SetWheelState {
+    val ticks = ((if (initialWeight.isFinite()) initialWeight else 0f)
+        .coerceIn(0f, MAX_SET_WEIGHT_KG.toFloat()) * QUARTERS_PER_KG).roundToInt()
+    val whole = rememberLazyListState(initialFirstVisibleItemIndex = ticks / QUARTERS_PER_KG)
+    val fraction = rememberLazyListState(initialFirstVisibleItemIndex = ticks % QUARTERS_PER_KG)
+    val repetitions = rememberLazyListState(initialFirstVisibleItemIndex = initialReps.coerceIn(1, MAX_SET_REPS) - 1)
+    return remember(whole, fraction, repetitions) { SetWheelState(whole, fraction, repetitions) }
+}
+
+private fun centeredWheelIndex(list: LazyListState): Int {
+    val info = list.layoutInfo
+    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+    return info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2f - center) }?.index
+        ?: list.firstVisibleItemIndex
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SetNumberWheel(
+    label: String,
+    list: LazyListState,
+    count: Int,
+    modifier: Modifier = Modifier,
+    valueLabel: (Int) -> String
+) {
+    val rowHeight = 38.dp
+    val selected by remember(list) { derivedStateOf { centeredWheelIndex(list) } }
+    val fling = rememberSnapFlingBehavior(lazyListState = list)
+    val scope = rememberCoroutineScope()
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().height(rowHeight * 3).clip(RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.Center).fillMaxWidth().height(rowHeight)
+                .background(Panel2, RoundedCornerShape(12.dp)))
+            LazyColumn(state = list, flingBehavior = fling,
+                contentPadding = PaddingValues(vertical = rowHeight), modifier = Modifier.fillMaxSize()) {
+                items(count) { index ->
+                    val isSelected = index == selected
+                    Box(Modifier.fillMaxWidth().height(rowHeight)
+                        .semantics { this.selected = isSelected }
+                        .clickable { scope.launch { list.animateScrollToItem(index) } },
+                        contentAlignment = Alignment.Center) {
+                        Text(valueLabel(index), color = if (isSelected) White else Muted,
+                            fontSize = if (isSelected) 23.sp else 15.sp,
+                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                            style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StrengthSetWheels(wheels: SetWheelState, withWeight: Boolean) {
+    val locale = npLocale()
+    val german = locale.language == "de"
+    val separator = java.text.DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    val wholeKg by remember(wheels) { derivedStateOf { wheels.wholeKg } }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (withWeight) {
+            SetNumberWheel("kg", wheels.whole, MAX_SET_WEIGHT_KG + 1, Modifier.weight(1f)) { it.toString() }
+            val fractions = listOf("00", "25", "50", "75")
+            val fractionLabel = if (german) "Viertel-kg" else "Quarter kg"
+            if (wholeKg == MAX_SET_WEIGHT_KG) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(fractionLabel, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.fillMaxWidth().height(114.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().height(38.dp).background(Panel2, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center) {
+                            Text("${separator}00", color = White, fontSize = 23.sp)
+                        }
+                    }
+                }
+            } else {
+                SetNumberWheel(fractionLabel, wheels.fraction, QUARTERS_PER_KG, Modifier.weight(1f)) {
+                    "$separator${fractions[it]}"
+                }
+            }
+        }
+        SetNumberWheel(if (german) "Wdh." else "Reps", wheels.repetitions, MAX_SET_REPS, Modifier.weight(1f)) {
+            (it + 1).toString()
+        }
+    }
+}
+
 @Composable
 private fun QuickWorkoutSet(exercise: Exercise, workout: Workout, today: String, lastLog: ExerciseLog?, onSave: (ExerciseLog) -> Unit) {
-    var weight by remember(exercise.id, workout.id) { mutableStateOf(
-        (lastLog?.weightKg ?: workout.targetWeights[exercise.id] ?: exercise.targetWeightKg).toString()) }
-    var reps by remember(exercise.id, workout.id) { mutableStateOf((lastLog?.reps?.takeIf { it > 0 } ?: workout.amrapTargets[exercise.id] ?: exercise.targetReps).toString()) }
+    val weighted = exercise.kind == ExerciseKind.WEIGHT
+    val strength = weighted || exercise.kind == ExerciseKind.BODYWEIGHT
+    val wheels = if (strength) key(exercise.id, workout.id) {
+        rememberSetWheelState(
+            lastLog?.weightKg ?: workout.targetWeights[exercise.id] ?: exercise.targetWeightKg,
+            lastLog?.reps?.takeIf { it > 0 } ?: workout.amrapTargets[exercise.id] ?: exercise.targetReps
+        )
+    } else null
     val initialSeconds = lastLog?.seconds?.takeIf { it > 0 } ?: exercise.targetSeconds.coerceAtLeast(0)
     var minutes by remember(exercise.id, workout.id) { mutableStateOf((initialSeconds / 60).toString()) }
     var seconds by remember(exercise.id, workout.id) { mutableStateOf((initialSeconds % 60).toString().padStart(2, '0')) }
@@ -4778,11 +4901,8 @@ private fun QuickWorkoutSet(exercise: Exercise, workout: Workout, today: String,
     val secondsPart = seconds.toIntOrNull() ?: -1
     val duration = (minutes.toIntOrNull() ?: 0) * 60 + secondsPart.coerceAtLeast(0)
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        if (exercise.kind in listOf(ExerciseKind.WEIGHT, ExerciseKind.BODYWEIGHT)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (exercise.kind == ExerciseKind.WEIGHT) OutlinedTextField(weight, { weight = it.take(6) }, label = { Text(npString(R.string.np_1389845b02c0)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(reps, { reps = it.filter(Char::isDigit).take(3) }, label = { Text(npString(R.string.np_8752f1c63e6e)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            }
+        if (wheels != null) {
+            StrengthSetWheels(wheels, weighted)
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, label = { Text("Minuten") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -4797,15 +4917,14 @@ private fun QuickWorkoutSet(exercise: Exercise, workout: Workout, today: String,
                 }
             }
         }
-        val kg = weight.replace(',', '.').toFloatOrNull(); val repetitions = reps.toIntOrNull(); val km = distance.replace(',', '.').toFloatOrNull() ?: 0f
+        val km = distance.replace(',', '.').toFloatOrNull() ?: 0f
         val valid = when (exercise.kind) {
-            ExerciseKind.WEIGHT -> repetitions in 1..500 && kg != null && kg.isFinite() && kg in 0f..500f
-            ExerciseKind.BODYWEIGHT -> repetitions in 1..500
+            ExerciseKind.WEIGHT, ExerciseKind.BODYWEIGHT -> wheels != null && !wheels.isMoving(weighted)
             ExerciseKind.TIMED -> duration in 1..86400 && secondsPart in 0..59
             ExerciseKind.CARDIO -> duration in 1..86400 && secondsPart in 0..59 && km in 0f..1000f
             ExerciseKind.AMRAP -> false
         }
-        Button(onClick = { onSave(ExerciseLog(UUID.randomUUID().toString(), exercise.id, today, weightKg = if (exercise.kind == ExerciseKind.WEIGHT) kg ?: 0f else 0f, reps = if (exercise.kind in listOf(ExerciseKind.WEIGHT, ExerciseKind.BODYWEIGHT)) repetitions ?: 0 else 0, seconds = if (exercise.kind in listOf(ExerciseKind.TIMED, ExerciseKind.CARDIO)) duration else 0, distanceKm = if (exercise.kind == ExerciseKind.CARDIO) km else 0f, workoutId = workout.id)) }, enabled = valid, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg), modifier = Modifier.fillMaxWidth().height(46.dp).padding(top = 8.dp)) { Text(if (exercise.kind == ExerciseKind.CARDIO) "+ EINTRAG" else "+ SATZ", fontSize = 11.sp) }
+        Button(onClick = { onSave(ExerciseLog(UUID.randomUUID().toString(), exercise.id, today, weightKg = if (weighted) wheels?.weightKg ?: 0f else 0f, reps = wheels?.reps ?: 0, seconds = if (exercise.kind in listOf(ExerciseKind.TIMED, ExerciseKind.CARDIO)) duration else 0, distanceKm = if (exercise.kind == ExerciseKind.CARDIO) km else 0f, workoutId = workout.id)) }, enabled = valid, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg), modifier = Modifier.fillMaxWidth().height(46.dp).padding(top = 8.dp)) { Text(if (exercise.kind == ExerciseKind.CARDIO) "+ EINTRAG" else "+ SATZ", fontSize = 11.sp) }
     }
 }
 
@@ -5605,12 +5724,11 @@ private fun ExerciseDetailDialog(
     var confirmExerciseDelete by remember { mutableStateOf(false) }
     var showExerciseActions by remember { mutableStateOf(false) }
     val lastLog = logs.lastOrNull()
-    var weightText by remember(exercise.id) {
-        mutableStateOf(
-            (lastLog?.weightKg?.takeIf { it > 0f } ?: exercise.targetWeightKg)
-                .let { if (it % 1f == 0f) it.toInt().toString() else it.toString() }
-        )
-    }
+    val weighted = exercise.kind == ExerciseKind.WEIGHT
+    val wheels = if (canLog && (weighted || exercise.kind == ExerciseKind.BODYWEIGHT)) key(exercise.id) {
+        rememberSetWheelState(lastLog?.weightKg ?: exercise.targetWeightKg,
+            lastLog?.reps?.takeIf { it > 0 } ?: exercise.targetReps)
+    } else null
     var repsText by remember(exercise.id) {
         mutableStateOf((lastLog?.reps?.takeIf { it > 0 } ?: exercise.targetReps).toString())
     }
@@ -5698,35 +5816,8 @@ private fun ExerciseDetailDialog(
                         }
                     }
 
-                    ExerciseKind.WEIGHT -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = weightText,
-                                onValueChange = { weightText = it.take(6) },
-                                label = { Text(npString(R.string.np_237d426ca60f)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = repsText,
-                                onValueChange = { repsText = it.filter(Char::isDigit).take(4) },
-                                label = { Text(npString(R.string.np_8752f1c63e6e)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    ExerciseKind.BODYWEIGHT -> {
-                        OutlinedTextField(
-                            value = repsText,
-                            onValueChange = { repsText = it.filter(Char::isDigit).take(4) },
-                            label = { Text(npString(R.string.np_c45203d53584)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    ExerciseKind.WEIGHT, ExerciseKind.BODYWEIGHT -> {
+                        if (wheels != null) StrengthSetWheels(wheels, weighted)
                     }
                     ExerciseKind.TIMED -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -5755,9 +5846,9 @@ private fun ExerciseDetailDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .clickable {
-                            val w = weightText.replace(',', '.').toFloatOrNull()?.coerceIn(0f, 500f) ?: 0f
-                            val r = repsText.toIntOrNull()?.coerceIn(1, 500) ?: 1
+                        .clickable(enabled = canLog && wheels?.isMoving(weighted) != true) {
+                            val w = wheels?.weightKg ?: 0f
+                            val r = wheels?.reps ?: repsText.toIntOrNull()?.coerceIn(1, 500) ?: 1
                             val s = secondsText.toIntOrNull()?.coerceIn(1, 3600) ?: 30
                             if (canLog) onLogSet(
                                 ExerciseLog(
