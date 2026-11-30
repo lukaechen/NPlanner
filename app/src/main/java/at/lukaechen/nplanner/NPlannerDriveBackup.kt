@@ -128,6 +128,25 @@ object NPlannerDriveBackup {
         NPlannerDatabase.closeInstance();NPlannerStore.reset()
         val target=context.getDatabasePath(DB_NAME);target.parentFile?.mkdirs();listOf(target,File(target.path+"-wal"),File(target.path+"-shm")).forEach{it.delete()};pending.copyTo(target,true);pending.delete()
         val pendingPrefs=File(context.filesDir,"pending-shared-prefs");if(pendingPrefs.isDirectory){val targetPrefs=File(context.applicationInfo.dataDir,"shared_prefs");targetPrefs.mkdirs();pendingPrefs.listFiles()?.forEach{it.copyTo(File(targetPrefs,it.name),true)};pendingPrefs.deleteRecursively()}
+        // A backup is a durable data backup, not a resumable runtime snapshot. Old session
+        // markers can otherwise make a completed/restored workout appear to still be running.
+        NPlannerStore.reset()
+        NPlannerStore.get(context).edit()
+            .remove("active_workout")
+            .remove("started_at")
+            .remove("classic_run_id")
+            .remove("workout_live_mode")
+            .remove("workout_paused_at")
+            .remove("workout_paused_ms")
+            .remove("workout_mono_start_v75")
+            .remove("workout_set_ms_v75")
+            .remove("workout_rest_ms_v75")
+            .remove("workout_rest_since_v77")
+            .remove("workout_rest_deadline_v77")
+            .remove("workout_rest_exercise_v77")
+            .remove("workout_rest_frozen_v77")
+            .remove("amrap_workout")
+            .commit()
         return true
     }
     fun restart(context:Context){val i=context.packageManager.getLaunchIntentForPackage(context.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK);if(i!=null)context.startActivity(i);Process.killProcess(Process.myPid())}
