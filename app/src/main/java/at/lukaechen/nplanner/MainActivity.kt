@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.toArgb
 import android.os.Bundle
@@ -20,6 +21,7 @@ import android.widget.MediaController
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,9 +30,14 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -55,6 +62,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -76,6 +92,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +106,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
@@ -114,12 +132,27 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.53"
+private const val NPLANNER_VERSION = "0.65"
+private const val WINTER_SNOW_KEY = "winter_snow_mode"
+
+private enum class WinterSnowMode {
+    AUTO, ON, OFF;
+
+    fun showsSnow(date: LocalDate): Boolean = when (this) {
+        AUTO -> date.monthValue == 12 || date.monthValue in 1..2
+        ON -> true
+        OFF -> false
+    }
+
+    companion object {
+        fun fromStored(value: String?): WinterSnowMode = values().firstOrNull { it.name == value } ?: AUTO
+    }
+}
 
 /** FIXED = feste Uhrzeit, INTERVAL = Zeitabstand mit Von/Bis, ALLDAY = ohne Zeit, WEEKLY = Flexibles Wochenziel (1..14x pro Woche). */
 enum class RuleKind { FIXED, INTERVAL, ALLDAY, ONE_TIME, WEEKLY }
 
-enum class HapticStyle { TASK_DONE, DAY_COMPLETE, UNDO, TICK }
+enum class HapticStyle { TASK_DONE, DAY_COMPLETE, UNDO, TICK, CONFIRM, DELETE }
 
 /** Sport-Uebungstypen: WEIGHT = Gewicht x Wdh., BODYWEIGHT = Eigengewicht x Wdh., TIMED = Zeit / X Wdh. in Y Sek. */
 enum class ExerciseKind { WEIGHT, BODYWEIGHT, TIMED, CARDIO, AMRAP }
@@ -345,59 +378,110 @@ private fun weekStartKey(d: LocalDate): String =
 private fun triggerHaptic(
     context: Context,
     haptic: HapticFeedback,
-    style: HapticStyle
+    style: HapticStyle,
+    view: android.view.View? = null
 ) {
-    val vibratedViaSystem = runCatching {
+    if (view?.isHapticFeedbackEnabled == false ||
+        android.provider.Settings.System.getInt(
+            context.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1
+        ) == 0
+    ) return
+
+    val undo = style == HapticStyle.UNDO
+    val lightweight = undo || style == HapticStyle.TICK
+    val (rhythm, strengths) = when (style) {
+        HapticStyle.TICK -> longArrayOf(0L, 10L) to intArrayOf(0, 60)
+        HapticStyle.UNDO -> longArrayOf(0L, 10L) to intArrayOf(0, 36)
+        HapticStyle.TASK_DONE -> longArrayOf(0L, 46L) to intArrayOf(0, 255)
+        HapticStyle.CONFIRM -> longArrayOf(0L, 18L, 45L, 31L) to intArrayOf(0, 100, 0, 185)
+        HapticStyle.DELETE -> longArrayOf(0L, 38L, 55L, 17L) to intArrayOf(0, 205, 0, 95)
+        HapticStyle.DAY_COMPLETE ->
+            // Double tap, rising swell, syncopated triple, then a firm hit with a soft echo.
+            longArrayOf(0L, 16L, 44L, 26L, 110L, 23L, 26L, 32L, 155L,
+                16L, 38L, 21L, 70L, 36L, 125L, 52L, 28L, 29L, 24L, 18L, 90L, 16L) to
+                intArrayOf(0, 95, 0, 145, 0, 125, 175, 225, 0,
+                    115, 0, 155, 0, 215, 0, 255, 170, 105, 65, 40, 0, 80)
+    }
+    val played = if (context.checkSelfPermission(android.Manifest.permission.VIBRATE) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) runCatching {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            (context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
         }
-        if (vibrator != null && vibrator.hasVibrator()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                when (style) {
-                    HapticStyle.DAY_COMPLETE -> {
-                        val timings = longArrayOf(0L, 45L, 65L, 95L)
-                        val amplitudes = intArrayOf(0, 175, 0, 255)
-                        vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
-                    }
-                    HapticStyle.TASK_DONE -> {
-                        vibrator.vibrate(VibrationEffect.createOneShot(26L, 100))
-                    }
-                    HapticStyle.UNDO -> {
-                        val timings = longArrayOf(0L, 18L, 38L, 14L)
-                        val amplitudes = intArrayOf(0, 80, 0, 50)
-                        vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
-                    }
-                    HapticStyle.TICK -> {
-                        vibrator.vibrate(VibrationEffect.createOneShot(12L, 55))
-                    }
-                }
+        if (vibrator == null || !vibrator.hasVibrator() || (style == HapticStyle.TICK && !vibrator.hasAmplitudeControl())) false else {
+            // The lengths and rhythm remain distinct even if amplitudes are flattened by the device.
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(rhythm, strengths, -1)
             } else {
-                @Suppress("DEPRECATION")
-                when (style) {
-                    HapticStyle.DAY_COMPLETE -> vibrator.vibrate(longArrayOf(0L, 45L, 65L, 95L), -1)
-                    HapticStyle.TASK_DONE -> vibrator.vibrate(26L)
-                    HapticStyle.UNDO -> vibrator.vibrate(longArrayOf(0L, 18L, 38L, 14L), -1)
-                    HapticStyle.TICK -> vibrator.vibrate(12L)
+                val alternating = mutableListOf(0L)
+                var on = false
+                rhythm.forEachIndexed { index, duration ->
+                    val pulse = strengths[index] != 0
+                    if (pulse == on) alternating[alternating.lastIndex] += duration
+                    else { alternating.add(duration); on = pulse }
                 }
+                VibrationEffect.createWaveform(alternating.toLongArray(), -1)
+            }
+            @Suppress("DEPRECATION")
+            val touch = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .build()
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                vibrator.vibrate(effect, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_TOUCH))
+            } else {
+                vibrator.vibrate(effect, touch)
             }
             true
-        } else {
-            false
         }
-    }.getOrDefault(false)
+    }.getOrDefault(false) else false
 
-    if (!vibratedViaSystem) {
-        runCatching {
-            haptic.performHapticFeedback(
-                when (style) {
-                    HapticStyle.DAY_COMPLETE -> HapticFeedbackType.LongPress
-                    else -> HapticFeedbackType.TextHandleMove
+    if (played) return
+    // Platform effects also work when the app has no VIBRATE permission.
+    val soft = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+    else android.view.HapticFeedbackConstants.CLOCK_TICK
+    val click = android.view.HapticFeedbackConstants.CLOCK_TICK
+    val firm = android.view.HapticFeedbackConstants.LONG_PRESS
+    if (view != null) {
+        when (style) {
+            HapticStyle.TICK -> view.performHapticFeedback(soft)
+            HapticStyle.UNDO -> view.performHapticFeedback(soft)
+            HapticStyle.TASK_DONE -> view.performHapticFeedback(firm)
+            else -> {
+                val (timing, effects) = when (style) {
+                    HapticStyle.CONFIRM -> longArrayOf(0L, 65L) to intArrayOf(soft, firm)
+                    HapticStyle.DELETE -> longArrayOf(0L, 92L) to intArrayOf(firm, soft)
+                    else -> longArrayOf(0L, 60L, 196L, 432L, 486L, 577L, 738L, 979L) to
+                        intArrayOf(soft, click, firm, soft, click, click, firm, soft)
                 }
-            )
+                timing.forEachIndexed { index, at ->
+                    if (index == 0) view.performHapticFeedback(effects[index])
+                    else view.postDelayed({
+                        if (view.isAttachedToWindow && view.hasWindowFocus()) view.performHapticFeedback(effects[index])
+                    }, at)
+                }
+            }
         }
+    } else {
+        haptic.performHapticFeedback(if (lightweight) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress)
+    }
+}
+
+@Composable
+internal fun npHapticClick(onClick: () -> Unit): () -> Unit = npActionWithHaptics(HapticStyle.TICK, onClick)
+
+@Composable
+private fun npActionWithHaptics(style: HapticStyle, onClick: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val feedback = LocalHapticFeedback.current
+    val view = LocalView.current
+    return {
+        triggerHaptic(context, feedback, style, view)
+        onClick()
     }
 }
 
@@ -857,9 +941,27 @@ class MainActivity : ComponentActivity() {
         prefs.edit().putString("workouts_v1", arr.toString()).apply()
     }
 
+    @Suppress("DEPRECATION")
+    private fun applyTransparentNavigationBar() {
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         NPlannerDriveBackup.applyPendingRestore(this)
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            navigationBarStyle = androidx.activity.SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
+        applyTransparentNavigationBar()
         NPlannerAppearance.initialize(this)
         seedEditableWorkoutTemplates(this)
         // Room is now the primary and only user-data store.
@@ -878,15 +980,15 @@ class MainActivity : ComponentActivity() {
                 else -> systemDark
             }
             // Single-activity app: snapshot-backed palette also works inside Canvas callbacks.
-            NPlannerAppearance.applyPalette(effectiveDark)
+            LaunchedEffect(effectiveDark) { NPlannerAppearance.animatePalette(effectiveDark) }
             androidx.compose.runtime.SideEffect {
                 @Suppress("DEPRECATION")
                 window.statusBarColor = NPlannerAppearance.palette.background.toArgb()
-                @Suppress("DEPRECATION")
-                window.navigationBarColor = NPlannerAppearance.palette.background.toArgb()
+                applyTransparentNavigationBar()
                 androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !effectiveDark
-                    isAppearanceLightNavigationBars = !effectiveDark
+                    val lightBackground = NPlannerAppearance.palette.background.luminance() > .36f
+                    isAppearanceLightStatusBars = lightBackground
+                    isAppearanceLightNavigationBars = lightBackground
                 }
             }
             // Read language here so all visible screens update without recreating the Activity.
@@ -925,6 +1027,7 @@ class MainActivity : ComponentActivity() {
     private fun NPlanner(ndot: FontFamily) {
         val context = LocalContext.current
         val haptic = LocalHapticFeedback.current
+        val feedbackView = LocalView.current
         var rules by remember { mutableStateOf(loadRules()) }
         var exercises by remember { mutableStateOf(loadExercises()) }
         var workouts by remember { mutableStateOf(loadWorkouts(exercises)) }
@@ -936,8 +1039,12 @@ class MainActivity : ComponentActivity() {
         var editingRule by remember { mutableStateOf<Rule?>(null) }
         var dotHeadings by remember { mutableStateOf(prefs.getBoolean("use_ndot_headings", false)) }
         var orbit by remember { mutableStateOf(prefs.getString("progress_style", "bars") == "orbit") }
+        var animateTodayCount by remember { mutableStateOf(prefs.getBoolean("animate_today_count", true)) }
         var historyDots by remember { mutableStateOf(prefs.getString("history_style", "dots") == "dots") }
         var testMode by remember { mutableStateOf(prefs.getBoolean("test_mode_multi_weekly", false)) }
+        var winterSnowMode by remember {
+            mutableStateOf(WinterSnowMode.fromStored(prefs.getString(WINTER_SNOW_KEY, null)))
+        }
 
         LaunchedEffect(Unit) { while (true) { date = LocalDate.now(); nowMin = minuteOfDay(); delay(30_000) } }
 
@@ -990,20 +1097,27 @@ class MainActivity : ComponentActivity() {
                 .coerceIn(0, totalOf(rule))
         }
 
-        fun daySnapshot(d: LocalDate, details: Boolean = true): DaySnapshot {
-            val dayKey = d.toString()
+        fun daySnapshot(d: LocalDate): DaySnapshot {
             val allDailyForDay = rules.filter { r ->
-                r.kind != RuleKind.WEEKLY && (details || !r.optional) &&
+                r.kind != RuleKind.WEEKLY &&
                     (if (r.kind == RuleKind.ONE_TIME) {
                         val due = oneTimeDue(r)
                         val completedOn = prefs.getString("one_time_done_date:${r.id}", "").orEmpty()
                             .takeIf(String::isNotBlank)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                         due != null && !d.isBefore(due) && (completedOn == null || !d.isAfter(completedOn))
                     } else d.dayOfWeek.value in r.days) &&
-                    (r.createdDate.isBlank() || r.createdDate <= dayKey)
+                    (r.createdDate.isBlank() || r.createdDate <= d.toString())
             }
             val mandatoryDailyForDay = allDailyForDay.filterNot { it.optional }
-            val weeklyDoneOnDay = if (details) weeklyRules.filter { doneTodayForWeekly(it, d) } else emptyList()
+            val weeklyOnDay = if (d.isAfter(date)) emptyList() else rules.asSequence()
+                .filter { it.kind == RuleKind.WEEKLY && (it.createdDate.isBlank() || it.createdDate <= d.toString()) }
+                .mapNotNull { rule ->
+                    val checked = doneTodayForWeekly(rule, d)
+                    val paused = prefs.getBoolean("wk_skip:${d}:${rule.id}", false)
+                    if (!checked && !paused && (d != date || rule.archived)) null
+                    else CalendarWeeklyEntry(rule.id, rule.name, weeklyProgressThroughDay(rule, d),
+                        totalOf(rule), checked, paused)
+                }.toList()
             // Flexible weekly goals are shown as x/target in the day details, but they do
             // not decide whether the day itself is complete.
             val doneDaily = mandatoryDailyForDay.count { doneCount(it, d) >= totalOf(it) }
@@ -1011,8 +1125,8 @@ class MainActivity : ComponentActivity() {
                 date = d,
                 done = doneDaily,
                 total = mandatoryDailyForDay.size,
-                dailyRules = if (details) allDailyForDay else emptyList(),
-                weeklyDoneRules = weeklyDoneOnDay
+                dailyRules = allDailyForDay,
+                weeklyEntries = weeklyOnDay
             )
         }
 
@@ -1022,15 +1136,7 @@ class MainActivity : ComponentActivity() {
             snap.dailyRules.forEach { r ->
                 items.put(JSONArray().put(r.name).put(doneCount(r, d)).put(totalOf(r)).put(if (r.optional) 1 else 0))
             }
-            snap.weeklyDoneRules.forEach { r ->
-                items.put(
-                    JSONArray()
-                        .put("${r.name} (Wochenziel)")
-                        .put(weeklyProgressThroughDay(r, d))
-                        .put(totalOf(r))
-                        .put(1)
-                )
-            }
+            snap.weeklyEntries.filter { it.checked || it.paused }.forEach { items.put(it.toSnapshotJson()) }
             val obj = JSONObject().put("done", snap.done).put("total", snap.total).put("items", items)
             prefs.edit().putString("snap:${d}", obj.toString()).apply()
         }
@@ -1053,62 +1159,12 @@ class MainActivity : ComponentActivity() {
                         snap.dailyRules.forEach { r ->
                             items.put(JSONArray().put(r.name).put(doneCount(r, d)).put(totalOf(r)).put(if (r.optional) 1 else 0))
                         }
-                        snap.weeklyDoneRules.forEach { r ->
-                            items.put(
-                    JSONArray()
-                        .put("${r.name} (Wochenziel)")
-                        .put(weeklyProgressThroughDay(r, d))
-                        .put(totalOf(r))
-                        .put(1)
-                )
-                        }
+                        snap.weeklyEntries.filter { it.checked || it.paused }.forEach { items.put(it.toSnapshotJson()) }
                         prefs.edit().putString("snap:${d}", obj.put("items", items).toString()).apply()
                     }
                 }
                 d = d.plusDays(1)
             }
-        }
-
-        // A summary keeps the historical counting rules but builds no task list.
-        fun readDaySummary(d: LocalDate): DaySnapshot {
-            fun summary(done: Int, total: Int) = DaySnapshot(d, done, total, emptyList(), emptyList())
-            if (d.isAfter(date)) return summary(0, 0)
-            if (d == date) return daySnapshot(d, details = false)
-            val live by lazy(LazyThreadSafetyMode.NONE) { daySnapshot(d, details = false) }
-            val raw = prefs.getString("snap:$d", null) ?: return live
-            return runCatching {
-                val obj = JSONObject(raw)
-                val items = obj.optJSONArray("items")
-                var hasValidItems = false
-                var done = 0
-                var total = 0
-                if (items != null) {
-                    for (i in 0 until items.length()) {
-                        try {
-                            val item = items.getJSONArray(i)
-                            val name = item.getString(0)
-                            val isWeekly = name.endsWith(" (Wochenziel)")
-                            if (isWeekly && weeklyRules.any { it.name == name.removeSuffix(" (Wochenziel)") }) {
-                                hasValidItems = true
-                                continue
-                            }
-                            val count = item.getInt(1)
-                            val target = item.getInt(2)
-                            hasValidItems = true
-                            if (!isWeekly && item.optInt(3) != 1) {
-                                done += count.coerceAtMost(target)
-                                total += target
-                            }
-                        } catch (_: org.json.JSONException) {
-                            // Same invalid-row handling as the detail reader.
-                        }
-                    }
-                }
-                if (hasValidItems) summary(done, total) else summary(
-                    runCatching { obj.getInt("done") }.getOrElse { live.done },
-                    runCatching { obj.getInt("total") }.getOrElse { live.total }
-                )
-            }.getOrElse { live }
         }
 
         fun readDaySnapshot(d: LocalDate): DaySnapshot {
@@ -1121,45 +1177,78 @@ class MainActivity : ComponentActivity() {
                     val sDone = o.optInt("done", live.done)
                     val sTotal = o.optInt("total", live.total)
                     val arr = o.optJSONArray("items")
-                    val items = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
-                        runCatching {
-                            val a = arr.getJSONArray(i)
-                            val storedName = a.getString(0)
-                            val weeklyRule = if (storedName.endsWith(" (Wochenziel)")) {
-                                weeklyRules.firstOrNull { it.name == storedName.removeSuffix(" (Wochenziel)") }
-                            } else null
-                            HistoricalTask(
-                                name = storedName,
-                                done = weeklyRule?.let { weeklyProgressThroughDay(it, d) } ?: a.getInt(1),
-                                target = weeklyRule?.let(::totalOf) ?: a.getInt(2),
-                                optional = weeklyRule != null || a.optInt(3) == 1
-                            )
-                        }.getOrNull()
+                    val items = mutableListOf<HistoricalTask>()
+                    val weekly = mutableListOf<CalendarWeeklyEntry>()
+                    val legacySuffix = " (Wochenziel)"
+                    for (i in 0 until (arr?.length() ?: 0)) {
+                        val item = arr?.optJSONArray(i) ?: continue
+                        val name = item.optString(0)
+                        if (name.isBlank()) continue
+                        val count = item.optInt(1)
+                        val target = item.optInt(2, 1)
+                        val metadata = item.optJSONObject(4)
+                        when {
+                            metadata?.optString("kind") == "weekly" -> weekly.add(CalendarWeeklyEntry(
+                                metadata.optString("id"), name, count, target,
+                                metadata.optBoolean("checked"), metadata.optBoolean("paused")
+                            ))
+                            metadata == null && item.optInt(3) == 1 && name.endsWith(legacySuffix) -> {
+                                val label = name.removeSuffix(legacySuffix)
+                                val candidates = live.weeklyEntries.filter { it.name == label && it.checked }
+                                weekly.add(CalendarWeeklyEntry(candidates.singleOrNull()?.id, label,
+                                    count, target, checked = true, paused = false))
+                            }
+                            else -> items.add(HistoricalTask(name, count, target, item.optInt(3) == 1))
+                        }
                     }
-                    val requiredItems = items.filterNot { it.optional || it.name.endsWith(" (Wochenziel)") }
+                    val knownIds = weekly.mapNotNull { it.id }.toSet()
+                    val legacyNames = weekly.filter { it.id == null }.map { it.name }.toSet()
+                    val additions = live.weeklyEntries.filter { it.id !in knownIds && it.name !in legacyNames }
+                    val requiredItems = items.filterNot { it.optional }
                     val repairedDone = if (items.isNotEmpty()) requiredItems.sumOf { it.done.coerceAtMost(it.target) } else sDone
                     val repairedTotal = if (items.isNotEmpty()) requiredItems.sumOf { it.target } else sTotal
-                    live.copy(done = repairedDone, total = repairedTotal, historicalTasks = items)
+                    live.copy(done = repairedDone, total = repairedTotal, historicalTasks = items,
+                        weeklyEntries = weekly + additions)
                 }.getOrNull()
                 if (parsed != null) return parsed
             }
             return live
         }
 
-        fun fireFeedback(becameDone: Boolean, becameUndone: Boolean) {
-            if (becameDone) {
-                val snap = daySnapshot(date)
-                triggerHaptic(
-                    context = context,
-                    haptic = haptic,
-                    style = if (snap.total > 0 && snap.done >= snap.total) HapticStyle.DAY_COMPLETE else HapticStyle.TASK_DONE
-                )
-            } else if (becameUndone) {
-                triggerHaptic(context = context, haptic = haptic, style = HapticStyle.UNDO)
+        fun fireFeedback(becameDone: Boolean, becameUndone: Boolean, dayFinished: Boolean = false) {
+            val style = when {
+                dayFinished -> HapticStyle.DAY_COMPLETE
+                becameDone -> HapticStyle.TASK_DONE
+                becameUndone -> HapticStyle.UNDO
+                else -> return
             }
+            triggerHaptic(context, haptic, style, feedbackView)
+        }
+
+        fun weeklyPauseKey(rule: Rule) = "wk_skip:${date}:${rule.id}"
+
+        fun isWeeklyPaused(rule: Rule): Boolean = prefs.getBoolean(weeklyPauseKey(rule), false)
+
+        fun currentTodayProgress() = calculateTodayProgress(
+            dailyRules, weeklyRules, { doneCount(it) }, { doneTodayForWeekly(it) }, ::isWeeklyPaused
+        )
+
+        fun toggleWeeklyPause(rule: Rule) {
+            if (rule.kind != RuleKind.WEEKLY || rule.archived || doneTodayForWeekly(rule)) return
+            val paused = isWeeklyPaused(rule)
+            if (!paused && doneCount(rule) >= totalOf(rule)) return
+            val wasComplete = currentTodayProgress().complete
+            val editor = prefs.edit()
+            if (paused) editor.remove(weeklyPauseKey(rule)) else editor.putBoolean(weeklyPauseKey(rule), true)
+            editor.apply()
+            persistTodaySnapshot(date)
+            tick++
+            fireFeedback(!paused, paused, !paused && !wasComplete && currentTodayProgress().complete)
         }
 
         fun stepWeeklyRule(rule: Rule, delta: Int) {
+            if (isWeeklyPaused(rule)) return
+            val wasDayComplete = currentTodayProgress().complete
             val target = totalOf(rule)
             val current = doneCount(rule)
             val checkedToday = doneTodayForWeekly(rule)
@@ -1178,7 +1267,11 @@ class MainActivity : ComponentActivity() {
                 e.apply()
                 persistTodaySnapshot(date)
                 tick++
-                fireFeedback(becameDone = delta > 0, becameUndone = delta < 0)
+                fireFeedback(
+                    becameDone = delta > 0,
+                    becameUndone = delta < 0,
+                    dayFinished = delta > 0 && !wasDayComplete && currentTodayProgress().complete
+                )
             } else {
                 if (delta > 0 && !checkedToday && current < target) {
                     val next = (current + 1).coerceIn(0, target)
@@ -1188,7 +1281,11 @@ class MainActivity : ComponentActivity() {
                     e.apply()
                     persistTodaySnapshot(date)
                     tick++
-                    fireFeedback(becameDone = true, becameUndone = false)
+                    fireFeedback(
+                        becameDone = true,
+                        becameUndone = false,
+                        dayFinished = !wasDayComplete && currentTodayProgress().complete
+                    )
                 } else if (delta < 0 && checkedToday && current > 0) {
                     val next = (current - 1).coerceIn(0, target)
                     e.putInt(weekCountKey(rule), next)
@@ -1228,18 +1325,20 @@ class MainActivity : ComponentActivity() {
                     becameUndone = wasDone
                 }
             }
+            val wasDayComplete = currentTodayProgress().complete
             e.apply()
             persistTodaySnapshot(date)
             tick++
-            fireFeedback(becameDone = becameDone, becameUndone = becameUndone)
+            val dayFinished = becameDone && !wasDayComplete && currentTodayProgress().complete
+            fireFeedback(becameDone, becameUndone, dayFinished)
         }
 
         fun deleteRule(ruleId: String) {
+            triggerHaptic(context, haptic, HapticStyle.DELETE, feedbackView)
             freezeHistoryBeforeRuleChange()
             rules = rules.filterNot { it.id == ruleId }
             saveRules(rules)
             persistTodaySnapshot(date)
-            triggerHaptic(context, haptic, HapticStyle.UNDO)
             tick++
         }
 
@@ -1247,6 +1346,7 @@ class MainActivity : ComponentActivity() {
         val pageScrollStates = remember { List(4) { ScrollState(0) } }
         val scope = rememberCoroutineScope()
         var pageOrder by remember { mutableStateOf(listOf(0, 1, 2, 3)) }
+        val navCompact by remember { derivedStateOf { val logical=pageOrder.getOrElse(pagerState.currentPage){pagerState.currentPage}.coerceIn(0,3); pageScrollStates[logical].value > 56 } }
         var directTarget by remember { mutableStateOf<Int?>(null) }
         var navigationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
@@ -1290,21 +1390,22 @@ class MainActivity : ComponentActivity() {
                             rules = dailyRules,
                             weekly = weeklyRules,
                             count = ::doneCount,
-                            doneTodayWeekly = ::doneTodayForWeekly,
+                            doneTodayWeekly = { doneTodayForWeekly(it) },
+                            pausedTodayWeekly = ::isWeeklyPaused,
+                            onToggleWeeklyPause = ::toggleWeeklyPause,
                             testMode = testMode,
                             onStepWeeklyRule = ::stepWeeklyRule,
                             onToggle = ::toggle,
                             nowMin = nowMin,
                             orbit = orbit,
+                            animateCount = animateTodayCount,
                             tick = tick
                         )
                         1 -> HistoryScreen(
                             ndot = ndot,
                             today = date,
                             historyDots = historyDots,
-                            summaryFor = ::readDaySummary,
                             snapshotFor = ::readDaySnapshot,
-                            historyRules = rules,
                             doneCountFor = ::doneCount,
                             onHapticTick = { triggerHaptic(context, haptic, HapticStyle.TICK) },
                             tick = tick
@@ -1359,7 +1460,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     saveWorkouts(workouts)
                                 }
-                                triggerHaptic(context, haptic, HapticStyle.DAY_COMPLETE)
+                                triggerHaptic(context, haptic, HapticStyle.TASK_DONE)
                             },
                             onDeleteExercise = { exId ->
                                 exercises.find { it.id == exId }?.mediaPath?.takeIf { it.isNotBlank() }?.let { path ->
@@ -1428,27 +1529,44 @@ class MainActivity : ComponentActivity() {
                             rules = rules.filterNot { it.archived },
                             useDotHeadings = dotHeadings,
                             onHeadingStyleChange = { enabled ->
+                                val changed = dotHeadings != enabled
                                 dotHeadings = enabled
                                 prefs.edit().putBoolean("use_ndot_headings", enabled).apply()
-                                triggerHaptic(context, haptic, HapticStyle.TICK)
+                                if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
                             orbit = orbit,
+                            animateCount = animateTodayCount,
+                            onAnimateCountChange = { enabled ->
+                                animateTodayCount = enabled
+                                prefs.edit().putBoolean("animate_today_count", enabled).apply()
+                                triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
+                            },
                             onProgressStyleChange = { useOrbit ->
+                                val changed = orbit != useOrbit
                                 orbit = useOrbit
                                 prefs.edit().putString("progress_style", if (useOrbit) "orbit" else "bars").apply()
-                                triggerHaptic(context, haptic, HapticStyle.TICK)
+                                if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
                             historyDots = historyDots,
                             onHistoryStyleChange = { useDots ->
+                                val changed = historyDots != useDots
                                 historyDots = useDots
                                 prefs.edit().putString("history_style", if (useDots) "dots" else "calendar").apply()
-                                triggerHaptic(context, haptic, HapticStyle.TICK)
+                                if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
+                            },
+                            winterSnowMode = winterSnowMode,
+                            onWinterSnowModeChange = { mode ->
+                                if (winterSnowMode != mode) {
+                                    winterSnowMode = mode
+                                    prefs.edit().putString(WINTER_SNOW_KEY, mode.name).apply()
+                                }
                             },
                             testMode = testMode,
                             onTestModeChange = { enabled ->
+                                val changed = testMode != enabled
                                 testMode = enabled
                                 prefs.edit().putBoolean("test_mode_multi_weekly", enabled).apply()
-                                triggerHaptic(context, haptic, HapticStyle.TICK)
+                                if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
                             onMove = { from, to ->
                                 if (from in rules.indices && to in rules.indices && from != to) {
@@ -1474,6 +1592,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val canBlurNav = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && feedbackView.isHardwareAccelerated
+        val navBackdrop = rememberGraphicsLayer()
+        var backdropOrigin by remember { mutableStateOf(Offset.Zero) }
         CompositionLocalProvider(LocalDotHeadings provides dotHeadings) {
             Box(Modifier.fillMaxSize().background(Bg)) {
                 HorizontalPager(
@@ -1481,13 +1602,31 @@ class MainActivity : ComponentActivity() {
                     key = { slot -> pageOrder[slot] },
                     beyondViewportPageCount = 1,
                     userScrollEnabled = directTarget == null,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().then(
+                        if (canBlurNav) Modifier
+                            .onGloballyPositioned { backdropOrigin = it.positionInRoot() }
+                            .drawWithContent {
+                                navBackdrop.record { this@drawWithContent.drawContent() }
+                                drawLayer(navBackdrop)
+                            }
+                            .background(Bg)
+                        else Modifier
+                    )
                 ) { slot ->
                     PageContent(pageOrder[slot])
+                }
+                if (winterSnowMode.showsSnow(date)) {
+                    WinterSnowOverlay(
+                        glyphStyle = dotHeadings,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
                 }
                 GlyphNav(
                     pagerState = pagerState,
                     directTarget = directTarget,
+                    compact = navCompact,
+                    backdrop = if (canBlurNav) navBackdrop else null,
+                    backdropOrigin = { backdropOrigin },
                     select = ::selectPage,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
@@ -1509,7 +1648,8 @@ class MainActivity : ComponentActivity() {
                     }
                     saveRules(rules)
                     persistTodaySnapshot(date)
-                    triggerHaptic(context, haptic, HapticStyle.TASK_DONE)
+                    tick++
+                    triggerHaptic(context, haptic, HapticStyle.CONFIRM, feedbackView)
                     addDialog = false
                     editingRule = null
                 }
@@ -1520,19 +1660,27 @@ class MainActivity : ComponentActivity() {
 
 private data class HistoricalTask(val name: String, val done: Int, val target: Int, val optional: Boolean)
 
+private data class CalendarWeeklyEntry(
+    val id: String?, val name: String, val count: Int, val target: Int,
+    val checked: Boolean, val paused: Boolean
+) {
+    fun toSnapshotJson(): JSONArray = JSONArray().put(name).put(count).put(target).put(1).put(
+        JSONObject().put("kind", "weekly").put("id", id).put("checked", checked).put("paused", paused)
+    )
+}
+
 private data class DaySnapshot(
     val date: LocalDate,
     val done: Int,
     val total: Int,
     val dailyRules: List<Rule>,
-    val weeklyDoneRules: List<Rule>,
+    val weeklyEntries: List<CalendarWeeklyEntry>,
     val historicalTasks: List<HistoricalTask> = emptyList()
 ) {
     val state: DayCompletionState
         get() = when {
-            total <= 0 -> DayCompletionState.NONE
-            done >= total -> DayCompletionState.ALL
-            done > 0 -> DayCompletionState.PARTIAL
+            total > 0 && done >= total -> DayCompletionState.ALL
+            done > 0 || weeklyEntries.any { it.checked } -> DayCompletionState.PARTIAL
             else -> DayCompletionState.NONE
         }
 }
@@ -1560,36 +1708,89 @@ private fun DisplayTitle(
 }
 
 @Composable
-private fun DisplayCount(done: Int, total: Int, ndot: FontFamily, fontSize: TextUnit) {
+private fun DisplayCount(
+    done: Int, total: Int, ndot: FontFamily, fontSize: TextUnit, animate: Boolean = false
+) {
     val useDot = LocalDotHeadings.current
     val family = if (useDot) ndot else LocalClassicHeadings.current
     val weight = if (useDot) FontWeight.Normal else FontWeight.Light
     val spacing = if (useDot) 1.sp else (-0.8).sp
     val digitSlots = maxOf(1, total.toString().length, done.toString().length)
-    val numberWidth = (fontSize.value * 0.64f * digitSlots).dp
-    val slashWidth = (fontSize.value * 0.42f).dp
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // The classic font needs its natural line metrics before the slots are clipped.
+    val digitStyle = TextStyle(fontFamily = family, fontWeight = weight, fontSize = fontSize,
+        lineHeight = if (useDot) fontSize else TextUnit.Unspecified,
+        letterSpacing = spacing, fontFeatureSettings = "tnum",
+        platformStyle = PlatformTextStyle(includeFontPadding = !useDot))
+    val slashStyle = digitStyle.copy(letterSpacing = 0.sp)
+    val numberWidth = with(density) {
+        ('0'..'9').maxOf { measurer.measure(it.toString(), style = digitStyle, maxLines = 1).size.width }
+            .times(digitSlots).toDp() + 2.dp
+    }
+    val slashWidth = with(density) {
+        measurer.measure("/", style = slashStyle, maxLines = 1).size.width.toDp() +
+            fontSize.toPx().toDp() * (if (useDot) .30f else .14f)
+    }
+    val verticalInset = if (useDot) 0.dp else 2.dp
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        Box(Modifier.width(numberWidth), contentAlignment = Alignment.CenterEnd) {
-            Text(done.toString(), color = White, fontFamily = family, fontWeight = weight,
-                fontSize = fontSize, lineHeight = fontSize, letterSpacing = spacing,
-                maxLines = 1, softWrap = false, style = TextStyle(fontFeatureSettings = "tnum",
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)))
+        Box(Modifier.width(numberWidth).clipToBounds().padding(vertical = verticalInset),
+            contentAlignment = Alignment.CenterEnd) {
+            CountWheelNumber(done, White, digitStyle, animate, Alignment.CenterEnd)
         }
-        Box(Modifier.width(slashWidth), contentAlignment = Alignment.Center) {
-            Text("/", color = npNeutral(0xFF5A5A5A), fontFamily = family, fontWeight = weight,
-                fontSize = fontSize, lineHeight = fontSize, maxLines = 1,
-                style = TextStyle(fontFeatureSettings = "tnum",
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)))
+        Box(Modifier.width(slashWidth).clipToBounds().padding(vertical = verticalInset),
+            contentAlignment = Alignment.Center) {
+            Text("/", color = npNeutral(0xFF5A5A5A), style = slashStyle, maxLines = 1, softWrap = false)
         }
-        Box(Modifier.width(numberWidth), contentAlignment = Alignment.CenterStart) {
-            Text(total.toString(), color = npNeutral(0xFF5A5A5A), fontFamily = family,
-                fontWeight = weight, fontSize = fontSize, lineHeight = fontSize,
-                letterSpacing = spacing, maxLines = 1, softWrap = false,
-                style = TextStyle(fontFeatureSettings = "tnum",
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)))
+        Box(Modifier.width(numberWidth).clipToBounds().padding(vertical = verticalInset),
+            contentAlignment = Alignment.CenterStart) {
+            CountWheelNumber(total, npNeutral(0xFF5A5A5A), digitStyle, animate, Alignment.CenterStart)
         }
     }
 }
+
+@Composable
+private fun CountWheelNumber(
+    number: Int, color: Color, style: TextStyle, animate: Boolean, alignment: Alignment
+) {
+    if (!animate) {
+        Text(number.toString(), color = color, style = style, maxLines = 1, softWrap = false)
+        return
+    }
+    var current by remember { mutableIntStateOf(number) }
+    var outgoing by remember { mutableIntStateOf(number) }
+    val position = remember { Animatable(1f) }
+    LaunchedEffect(number) {
+        if (number != current) {
+            outgoing = current
+            current = number
+            position.snapTo(0f)
+            position.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+        }
+    }
+    val direction = if (current >= outgoing) 1f else -1f
+    Box(Modifier.clearAndSetSemantics { contentDescription = number.toString() }, contentAlignment = alignment) {
+        if (current != outgoing && position.value < 1f) {
+            Text(outgoing.toString(), color = color, style = style, maxLines = 1, softWrap = false,
+                modifier = Modifier.graphicsLayer {
+                    val fraction = position.value
+                    translationY = -direction * size.height * .57f * fraction
+                    rotationX = direction * 24f * fraction
+                    cameraDistance = 32.dp.toPx()
+                    alpha = 1f - fraction
+                })
+        }
+        Text(current.toString(), color = color, style = style, maxLines = 1, softWrap = false,
+            modifier = Modifier.graphicsLayer {
+                val remaining = 1f - position.value
+                translationY = direction * size.height * .57f * remaining
+                rotationX = -direction * 24f * remaining
+                cameraDistance = 32.dp.toPx()
+                alpha = position.value
+            })
+    }
+}
+
 @Composable
 private fun Screen(
     ndot: FontFamily,
@@ -1598,14 +1799,15 @@ private fun Screen(
     subtitle: String,
     scrollable: Boolean = true,
     compactHeader: Boolean = false,
+    headerGap: Dp = if (compactHeader) 8.dp else 14.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val base = Modifier
         .fillMaxSize()
         .statusBarsPadding()
         .padding(horizontal = 22.dp)
-        .padding(top = if (compactHeader) 8.dp else 12.dp, bottom = if (compactHeader) 92.dp else 102.dp)
-    Column(if (scrollable) base.verticalScroll(LocalPageScroll.current ?: rememberScrollState()) else base) {
+        .padding(top = if (compactHeader) 8.dp else 12.dp)
+    Column(if (scrollable) base.imePadding().verticalScroll(LocalPageScroll.current ?: rememberScrollState()) else base) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).background(Red, CircleShape))
             Spacer(Modifier.width(9.dp))
@@ -1618,9 +1820,38 @@ private fun Screen(
             fontSize = if (compactHeader) 34.sp else 38.sp
         )
         Text(subtitle, color = Muted, fontSize = if (compactHeader) 12.sp else 13.sp)
-        Spacer(Modifier.height(if (compactHeader) 8.dp else 14.dp))
+        Spacer(Modifier.height(headerGap))
         content()
+        if (scrollable) FloatingNavScrollClearance()
     }
+}
+
+@Composable
+private fun FloatingNavScrollClearance() {
+    // Scrollable space, never a fixed strip over the page.
+    val systemBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    Spacer(Modifier.height(maxOf(24.dp, systemBottom + 8.dp) + 62.dp + 12.dp))
+}
+
+private data class TodayProgress(val done: Int, val total: Int) {
+    val complete: Boolean get() = total > 0 && done == total
+}
+
+// Only the mandatory entries shown in Today's progress count towards its celebration.
+// A weekly goal requires today's checkmark, not completion of the whole week.
+private fun calculateTodayProgress(
+    daily: List<Rule>,
+    weekly: List<Rule>,
+    count: (Rule) -> Int,
+    checkedToday: (Rule) -> Boolean,
+    pausedToday: (Rule) -> Boolean
+): TodayProgress {
+    val mandatoryDaily = daily.filterNot { it.optional }
+    val mandatoryWeekly = weekly.filter { !it.optional && (checkedToday(it) || pausedToday(it) || count(it) < totalOf(it)) }
+    return TodayProgress(
+        done = mandatoryDaily.count { count(it) >= totalOf(it) } + mandatoryWeekly.count { checkedToday(it) || pausedToday(it) },
+        total = mandatoryDaily.size + mandatoryWeekly.size
+    )
 }
 
 @Composable
@@ -1631,26 +1862,24 @@ private fun TodayScreen(
     weekly: List<Rule>,
     count: (Rule) -> Int,
     doneTodayWeekly: (Rule) -> Boolean,
+    pausedTodayWeekly: (Rule) -> Boolean,
+    onToggleWeeklyPause: (Rule) -> Unit,
     testMode: Boolean,
     onStepWeeklyRule: (Rule, Int) -> Unit,
     onToggle: (Rule) -> Unit,
     nowMin: Int,
     orbit: Boolean,
+    animateCount: Boolean,
     tick: Int
 ) {
     val mandatoryDaily = remember(rules) { rules.filterNot { it.optional } }
     val optionalDaily = remember(rules) { rules.filter { it.optional } }
 
-    val activeMandatoryWeeklyForToday = remember(weekly, date, tick) {
-        weekly.filter { !it.optional && (doneTodayWeekly(it) || count(it) < totalOf(it)) }
+    val todayProgress = remember(rules, weekly, date, tick) {
+        calculateTodayProgress(rules, weekly, count, doneTodayWeekly, pausedTodayWeekly)
     }
-    val dailyDone = remember(mandatoryDaily, date, tick) { mandatoryDaily.count { count(it) >= totalOf(it) } }
-    val weeklyDoneToday = remember(activeMandatoryWeeklyForToday, date, tick) {
-        activeMandatoryWeeklyForToday.count { doneTodayWeekly(it) }
-    }
-
-    val totalToday = mandatoryDaily.size + activeMandatoryWeeklyForToday.size
-    val doneToday = dailyDone + weeklyDoneToday
+    val totalToday = todayProgress.total
+    val doneToday = todayProgress.done
     val progress by animateFloatAsState(
         targetValue = if (totalToday == 0) 1f else doneToday.toFloat() / totalToday,
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
@@ -1683,7 +1912,8 @@ private fun TodayScreen(
         title = npString(R.string.np_2ae2ac311151),
         subtitle = date.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", npLocale())),
         scrollable = false,
-        compactHeader = orbit
+        compactHeader = orbit,
+        headerGap = if (orbit) 4.dp else 6.dp
     ) {
         if (orbit) {
             ProgressOrbit(
@@ -1695,7 +1925,8 @@ private fun TodayScreen(
                 boxHeight = 156.dp,
                 strokeWidth = 6.dp,
                 countFontSize = 38.sp,
-                segmented = true
+                segmented = true,
+                animateCount = animateCount
             )
             Text(
                 status,
@@ -1704,8 +1935,7 @@ private fun TodayScreen(
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp)
             )
         } else {
-            Spacer(Modifier.height(12.dp))
-            ProgressBars(doneToday, totalToday, ndot)
+            ProgressBars(doneToday, totalToday, ndot, animateCount)
             Text(status, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
         }
         Spacer(Modifier.height(if (orbit) 4.dp else 8.dp))
@@ -1795,73 +2025,41 @@ private fun TodayScreen(
                     tick = tick,
                     ruleCount = count,
                     doneTodayWeekly = doneTodayWeekly,
+                    pausedTodayWeekly = pausedTodayWeekly,
+                    onToggleWeeklyPause = onToggleWeeklyPause,
                     testMode = testMode,
                     onStepRule = onStepWeeklyRule,
                     compact = orbit
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            FloatingNavScrollClearance()
         }
     }
 }
 
 @Composable
-private fun ProgressBars(done: Int, total: Int, ndot: FontFamily) {
-    val animatedDone by animateFloatAsState(targetValue = done.toFloat(),
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
-        label = "bar_progress")
+private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
+    val animatedDone by animateFloatAsState(done.toFloat(), spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow), label = "bar_progress")
     val completed = total > 0 && done >= total
-    val pulse = remember { Animatable(0f) }
-    LaunchedEffect(completed) {
-        if (completed) {
-            pulse.snapTo(0f)
-            pulse.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
-        }
-    }
+    val celebration = remember { Animatable(1f) }
+    LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2750, easing = androidx.compose.animation.core.LinearEasing)) } }
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            DisplayCount(done, total, ndot, 84.sp)
-            Text(if (completed) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475),
-                color = Muted, fontFamily = FontFamily.Default, fontSize = 10.sp, letterSpacing = 2.sp,
-                modifier = Modifier.padding(bottom = 6.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+            DisplayCount(done, total, ndot, 84.sp, animate = animateCount)
+            Text(if (completed) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475), color = Muted, fontFamily = FontFamily.Default, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 6.dp))
         }
-        Spacer(Modifier.height(18.dp))
-        Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) {
+        Spacer(Modifier.height(16.dp))
+        Box(Modifier.fillMaxWidth().height(38.dp), contentAlignment = Alignment.Center) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (total > 10) 3.dp else 6.dp)) {
                 repeat(total.coerceAtLeast(1)) { i ->
-                    val fill = if (total == 0) 1f else (animatedDone - i).coerceIn(0f, 1f)
-                    Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp))
-                        .background(npNeutral(0xFF2A2A2A))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(White, RoundedCornerShape(5.dp)))
-                    }
+                    val fill = if (total == 0) 1f else (animatedDone - i).coerceIn(0f,1f)
+                    val c = if (completed && celebration.value < .88f) { val phase=((celebration.value*8f-i*.46f)%2f+2f)%2f; androidx.compose.ui.graphics.lerp(White,Red,if(phase<1f)phase else 2f-phase) } else White
+                    Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(6.dp)).background(npNeutral(0xFF2A2A2A))) { Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(c,RoundedCornerShape(6.dp))) }
                 }
             }
-            if (completed && pulse.value < 1f) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val p = pulse.value
-                    val x = size.width * p
-                    drawRoundRect(
-                        color = Red.copy(alpha = (1f - p) * .75f),
-                        topLeft = Offset((x - 22.dp.toPx()).coerceAtLeast(0f), size.height/2f - 6.dp.toPx()),
-                        size = Size(44.dp.toPx(), 12.dp.toPx()),
-                        cornerRadius = CornerRadius(6.dp.toPx())
-                    )
-                    val seed = listOf(.12f,.25f,.40f,.57f,.73f,.88f)
-                    seed.forEachIndexed { idx, f ->
-                        val local = ((p - f) * 4f).coerceIn(0f,1f)
-                        if (local > 0f && local < 1f) {
-                            val px = size.width*f
-                            val dir = if (idx % 2 == 0) -1f else 1f
-                            drawCircle(
-                                color = if (idx % 3 == 0) Red else White,
-                                radius = (2.2f - local).coerceAtLeast(.7f).dp.toPx(),
-                                center = Offset(px + dir*local*12.dp.toPx(), size.height/2f + dir*local*10.dp.toPx()),
-                                alpha = 1f-local
-                            )
-                        }
-                    }
-                }
+            if (completed && celebration.value < .82f) Canvas(Modifier.fillMaxSize()) {
+                val burst=((celebration.value-.18f)/.58f).coerceIn(0f,1f)
+                repeat(20) { i -> val base=(i+.5f)/20f; val stagger=(i%5)*.04f; val q=((burst-stagger)/(1f-stagger)).coerceIn(0f,1f); if(q>0f&&q<1f){ val dir=if(i%2==0)-1f else 1f; val x=size.width*base+kotlin.math.sin(i*2.1).toFloat()*q*8.dp.toPx(); val y=size.height/2+dir*(5.dp.toPx()+q*14.dp.toPx()); if(i%4==0)drawRoundRect(Red.copy(alpha=1f-q),Offset(x-3.dp.toPx(),y),Size(6.dp.toPx(),2.dp.toPx()),CornerRadius(1.dp.toPx())) else drawCircle(White.copy(alpha=1f-q),if(i%3==0)1.8.dp.toPx() else 1.1.dp.toPx(),Offset(x,y)) } }
             }
         }
     }
@@ -1876,14 +2074,21 @@ private fun ProgressOrbit(
     boxHeight: Dp = 156.dp,
     strokeWidth: Dp = 6.dp,
     countFontSize: TextUnit = 38.sp,
-    segmented: Boolean = true
+    segmented: Boolean = true,
+    animateCount: Boolean = false
 ) {
     val complete = total > 0 && done >= total
     val celebration = remember { Animatable(1f) }
+    var previouslyComplete by remember { mutableStateOf(complete) }
     LaunchedEffect(complete) {
-        if (complete) {
+        val justCompleted = complete && !previouslyComplete
+        previouslyComplete = complete
+        if (justCompleted) {
+            if (animateCount) kotlinx.coroutines.delay(240L)
             celebration.snapTo(0f)
-            celebration.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+            celebration.animateTo(1f, tween(1850, easing = androidx.compose.animation.core.LinearEasing))
+        } else {
+            celebration.snapTo(1f)
         }
     }
     Box(Modifier.fillMaxWidth().height(boxHeight), contentAlignment = Alignment.Center) {
@@ -1902,8 +2107,14 @@ private fun ProgressOrbit(
                     drawArc(npNeutral(0xFF2A2A2A), segStart, sweepDeg, false,
                         Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                     val fill = (animatedSegments - i).coerceIn(0f, 1f)
-                    if (fill > 0f) drawArc(White, segStart, sweepDeg * fill, false,
+                    if (fill > 0f) {
+                        val celebrationColor = if (complete && celebration.value < .88f) {
+                            val phase = ((celebration.value * 8f - i * .45f) % 2f + 2f) % 2f
+                            androidx.compose.ui.graphics.lerp(White, Red, if (phase < 1f) phase else 2f - phase)
+                        } else White
+                        drawArc(celebrationColor, segStart, sweepDeg * fill, false,
                         Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                    }
                 }
             } else {
                 drawArc(
@@ -1915,8 +2126,12 @@ private fun ProgressOrbit(
                     size = arcSize,
                     style = Stroke(stroke, cap = StrokeCap.Round)
                 )
+                val completionRingColor = if (complete && celebration.value < .88f) {
+                    val phase = (celebration.value * 6f) % 2f
+                    androidx.compose.ui.graphics.lerp(White, Red, if (phase < 1f) phase else 2f-phase)
+                } else White
                 drawArc(
-                    color = White,
+                    color = completionRingColor,
                     startAngle = -90f,
                     sweepAngle = 360f * progress.coerceIn(0f, 1f),
                     useCenter = false,
@@ -1926,75 +2141,36 @@ private fun ProgressOrbit(
                 )
             }
         }
-        if (complete && celebration.value < .74f) {
-            val pop = (celebration.value / .28f).coerceIn(0f,1f)
+        if (complete && celebration.value < .88f) {
             Canvas(Modifier.size(ringSize)) {
-                val center = Offset(size.width/2f,size.height/2f)
-                val scale = 0.75f + .25f * kotlin.math.sin(pop * Math.PI.toFloat()/2f)
-                val c = Path().apply {
-                    moveTo(center.x-size.width*.13f*scale, center.y)
-                    lineTo(center.x-size.width*.025f*scale, center.y+size.height*.105f*scale)
-                    lineTo(center.x+size.width*.17f*scale, center.y-size.height*.13f*scale)
-                }
-                drawPath(c, White, style=Stroke(5.dp.toPx(), cap=StrokeCap.Round, join=StrokeJoin.Round))
-                val burst=((celebration.value-.12f)/.48f).coerceIn(0f,1f)
-                repeat(12) { i ->
-                    val a=(i*30.0-90.0)*Math.PI/180.0
-                    val r=size.minDimension*(.24f+.23f*burst)
-                    val x=center.x+kotlin.math.cos(a).toFloat()*r
-                    val y=center.y+kotlin.math.sin(a).toFloat()*r
-                    val len=(5f+if(i%3==0)5f else 0f).dp.toPx()*(1f-burst*.35f)
-                    val dx=kotlin.math.cos(a).toFloat()*len; val dy=kotlin.math.sin(a).toFloat()*len
-                    drawLine(if(i%4==0) Red else White,Offset(x-dx/2,y-dy/2),Offset(x+dx/2,y+dy/2),
-                        if(i%3==0) 2.5.dp.toPx() else 1.7.dp.toPx(),StrokeCap.Round,alpha=1f-burst)
+                // The glyph stays in place. Only the individual dots light up.
+                val pattern = listOf(
+                    -5 to 0, -4 to 1, -3 to 2, -2 to 3, -1 to 4,
+                    0 to 3, 1 to 2, 2 to 1, 3 to 0, 4 to -1, 5 to -2, 6 to -3
+                )
+                val step = size.minDimension * .048f
+                val time = celebration.value
+                val fade = ((.88f - time) / .12f).coerceIn(0f, 1f)
+                pattern.forEachIndexed { index, (x, y) ->
+                    val lighting = ((time - index * .035f) / .10f).coerceIn(0f, 1f)
+                    if (lighting > 0f) {
+                        val tip = ((1f - lighting) * 1.4f).coerceIn(0f, 1f)
+                        val color = androidx.compose.ui.graphics.lerp(White, Red, tip)
+                        drawCircle(
+                            color = color,
+                            radius = step * .37f,
+                            center = Offset(center.x + (x - .5f) * step, center.y + (y - .5f) * step),
+                            alpha = lighting * fade
+                        )
+                    }
                 }
             }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                DisplayCount(done, total, ndot, countFontSize)
+                DisplayCount(done, total, ndot, countFontSize, animate = animateCount)
                 Text(if (complete) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475),
                     color = Muted, fontFamily = FontFamily.Default, fontSize = 9.sp, letterSpacing = 2.sp)
             }
-        }
-    }
-}
-
-@Composable
-private fun DayCompleteCelebration(ndot: FontFamily, compact: Boolean, title: String, subtitle: String) {
-    val ring = remember { Animatable(0f) }
-    val check = remember { Animatable(0f) }
-    val content = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        ring.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
-        check.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
-        content.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
-    }
-    Column(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(if (compact) 74.dp else 86.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val radius = size.minDimension * 0.48f
-                drawCircle(Red.copy(alpha = (1f - ring.value) * .22f), radius * ring.value,
-                    center, style = Stroke(2.dp.toPx()))
-                drawCircle(White, radius * .58f * check.value.coerceAtLeast(.01f), center,
-                    style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-                if (check.value > .25f) {
-                    val local = ((check.value - .25f) / .75f).coerceIn(0f, 1f)
-                    val p1 = Offset(size.width*.34f,size.height*.51f)
-                    val p2 = Offset(size.width*.46f,size.height*.63f)
-                    val p3 = Offset(size.width*.69f,size.height*.37f)
-                    if (local <= .38f) drawLine(White,p1,Offset(p1.x+(p2.x-p1.x)*(local/.38f),p1.y+(p2.y-p1.y)*(local/.38f)),3.dp.toPx(),StrokeCap.Round)
-                    else { drawLine(White,p1,p2,3.dp.toPx(),StrokeCap.Round); val second=(local-.38f)/.62f
-                        drawLine(White,p2,Offset(p2.x+(p3.x-p2.x)*second,p2.y+(p3.y-p2.y)*second),3.dp.toPx(),StrokeCap.Round) }
-                }
-            }
-        }
-        Column(Modifier.graphicsLayer { alpha=content.value; translationY=(1f-content.value)*14.dp.toPx() },
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            DisplayTitle(title, ndot, fontSize = 28.sp)
-            Text(subtitle, color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
         }
     }
 }
@@ -2103,67 +2279,13 @@ private fun TaskRow(
 }
 
 @Composable
-private fun StepCounter(
-    count: Int,
-    target: Int,
-    canDec: Boolean,
-    canInc: Boolean,
-    onStep: (Int) -> Unit
-) {
-    val safeTarget = target.coerceAtLeast(1)
-    val clamped = count.coerceIn(0, safeTarget)
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(Panel2)
-                .clickable(enabled = canDec) { onStep(-1) },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "−",
-                color = if (canDec) White else npNeutral(0xFF4C4C4C),
-                fontSize = 18.sp,
-                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-            )
-        }
-        Text(
-            "${clamped} / ${safeTarget}",
-            color = if (clamped >= safeTarget) Red else Color.LightGray,
-            fontFamily = FontFamily.Default,
-            fontSize = 16.sp,
-            fontWeight = if (clamped >= safeTarget) FontWeight.Medium else FontWeight.Normal
-        )
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(if (canInc) White else Panel2)
-                .clickable(enabled = canInc) { onStep(1) },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "+",
-                color = if (canInc) Bg else npNeutral(0xFF4C4C4C),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-            )
-        }
-    }
-}
-
-@Composable
 private fun WeeklyCard(
     weekly: List<Rule>,
     tick: Int,
     ruleCount: (Rule) -> Int,
     doneTodayWeekly: (Rule) -> Boolean,
+    pausedTodayWeekly: (Rule) -> Boolean,
+    onToggleWeeklyPause: (Rule) -> Unit,
     testMode: Boolean,
     onStepRule: (Rule, Int) -> Unit,
     compact: Boolean = false
@@ -2179,6 +2301,7 @@ private fun WeeklyCard(
                     val target = totalOf(rule)
                     val count = ruleCount(rule).coerceIn(0, target)
                     val checkedToday = doneTodayWeekly(rule)
+                    val paused = pausedTodayWeekly(rule)
                     val canDec = if (testMode) count > 0 else (checkedToday && count > 0)
                     val canInc = if (testMode) count < target else (!checkedToday && count < target)
                     WeeklyRow(
@@ -2187,8 +2310,11 @@ private fun WeeklyCard(
                         target = target,
                         checkedToday = checkedToday,
                         testMode = testMode,
-                        canDec = canDec,
-                        canInc = canInc,
+                        canDec = !paused && canDec,
+                        canInc = !paused && canInc,
+                        paused = paused,
+                        canPause = !checkedToday && count < target,
+                        onTogglePause = { onToggleWeeklyPause(rule) },
                         compact = compact,
                         onStep = { delta -> onStepRule(rule, delta) }
                     )
@@ -2210,12 +2336,17 @@ private fun WeeklyRow(
     testMode: Boolean,
     canDec: Boolean,
     canInc: Boolean,
+    paused: Boolean,
+    canPause: Boolean,
+    onTogglePause: () -> Unit,
     compact: Boolean = false,
     onStep: (Int) -> Unit
 ) {
     val weekDone = count >= target
     val optSuffix = if (rule.optional) npString(R.string.np_f7fb4627b990) else ""
+    val german = npLocale().language == "de"
     val statusText = when {
+        paused -> if (german) "Heute pausiert" else "Skipped today"
         weekDone -> npString(R.string.np_d9da98f8078e , target, optSuffix)
         checkedToday && !testMode -> npString(R.string.np_0acd32441928 , target, optSuffix)
         testMode -> npString(R.string.np_e4e95c845760 , target, optSuffix)
@@ -2239,26 +2370,99 @@ private fun WeeklyRow(
                 color = Muted,
                 fontSize = 10.sp
             )
-            Row(
-                Modifier.padding(top = if (compact) 6.dp else 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            val emptyDot = npNeutral(0xFF333333)
+            val filledDot = Red
+            val progressLabel = if (german) "$count von $target Einheiten" else "$count of $target sessions"
+            Canvas(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 9.dp).height(6.dp)
+                .semantics { contentDescription = progressLabel }) {
+                val pitch = minOf(12.dp.toPx(), size.width / target.coerceAtLeast(1))
+                val radius = minOf(3.dp.toPx(), pitch * .32f)
                 repeat(target) { idx ->
-                    Box(
-                        Modifier
-                            .size(6.dp)
-                            .background(if (idx < count) Red else npNeutral(0xFF333333), CircleShape)
-                    )
+                    drawCircle(if (idx < count) filledDot else emptyDot, radius,
+                        Offset(radius + idx * pitch, center.y))
                 }
             }
+
         }
-        StepCounter(
-            count = count,
-            target = target,
-            canDec = canDec,
-            canInc = canInc,
-            onStep = onStep
-        )
+        Spacer(Modifier.width(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WeeklyActionButton(
+                label = if (paused) (if (german) "Pause aufheben" else "Undo skip")
+                    else (if (german) "Heute pausieren" else "Skip today"),
+                enabled = paused || canPause,
+                selected = paused,
+                onClick = onTogglePause
+            ) { ink ->
+                Canvas(Modifier.size(18.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val stroke = 1.8.dp.toPx()
+                    if (paused) {
+                        drawLine(ink, Offset(w * .30f, h * .22f), Offset(w * .30f, h * .78f), stroke, StrokeCap.Round)
+                        drawLine(ink, Offset(w * .70f, h * .22f), Offset(w * .70f, h * .78f), stroke, StrokeCap.Round)
+                    } else {
+                        val arrow = Path().apply {
+                            moveTo(w * .19f, h * .21f)
+                            lineTo(w * .61f, h * .50f)
+                            lineTo(w * .19f, h * .79f)
+                            close()
+                        }
+                        drawPath(arrow, ink)
+                        drawLine(ink, Offset(w * .79f, h * .22f), Offset(w * .79f, h * .78f), stroke, StrokeCap.Round)
+                    }
+                }
+            }
+            WeeklyActionButton(
+                label = if (german) "Einheit zurücknehmen" else "Remove session",
+                enabled = canDec, onClick = { onStep(-1) }
+            ) { ink -> WeeklyStepGlyph(ink, plus = false) }
+            WeeklyActionButton(
+                label = if (german) "Einheit hinzufügen" else "Add session",
+                enabled = canInc, primary = true, onClick = { onStep(1) }
+            ) { ink -> WeeklyStepGlyph(ink, plus = true) }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyActionButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    primary: Boolean = false,
+    glyph: @Composable (Color) -> Unit
+) {
+    val fill = when {
+        selected -> White
+        primary && enabled -> White
+        else -> Panel2
+    }
+    val ink = when {
+        selected -> Bg
+        !enabled -> Muted.copy(alpha = .55f)
+        primary -> Bg
+        else -> White
+    }
+    Box(
+        Modifier.size(48.dp)
+            .clip(CircleShape)
+            .semantics { contentDescription = label }
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(34.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+            glyph(ink)
+        }
+    }
+}
+
+@Composable
+private fun WeeklyStepGlyph(ink: Color, plus: Boolean) {
+    Canvas(Modifier.size(16.dp)) {
+        val stroke = 1.8.dp.toPx()
+        drawLine(ink, Offset(size.width * .20f, center.y), Offset(size.width * .80f, center.y), stroke, StrokeCap.Round)
+        if (plus) drawLine(ink, Offset(center.x, size.height * .20f), Offset(center.x, size.height * .80f), stroke, StrokeCap.Round)
     }
 }
 
@@ -2269,9 +2473,7 @@ private fun HistoryScreen(
     ndot: FontFamily,
     today: LocalDate,
     historyDots: Boolean,
-    summaryFor: (LocalDate) -> DaySnapshot,
     snapshotFor: (LocalDate) -> DaySnapshot,
-    historyRules: List<Rule>,
     doneCountFor: (Rule, LocalDate) -> Int,
     onHapticTick: () -> Unit,
     tick: Int
@@ -2279,7 +2481,7 @@ private fun HistoryScreen(
     var yearScope by remember { mutableStateOf(false) }
     var currentMonth by remember { mutableStateOf(YearMonth.from(today)) }
     var currentYear by remember { mutableIntStateOf(today.year) }
-    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var selectedDate by remember { mutableStateOf(today) }
 
     val subtitle = if (yearScope) {
         npString(R.string.np_606a26e6f91d , currentYear)
@@ -2307,7 +2509,6 @@ private fun HistoryScreen(
                 }
                 ChoiceChip(npString(R.string.np_956a6e5ab6c7), yearScope, Modifier.width(82.dp)) {
                     if (!yearScope) {
-                        selectedDate = null
                         yearScope = true
                         currentYear = currentMonth.year
                         onHapticTick()
@@ -2325,7 +2526,6 @@ private fun HistoryScreen(
                         .clip(CircleShape)
                         .background(Panel)
                         .clickable {
-                            selectedDate = null
                             if (yearScope) currentYear -= 1 else currentMonth = currentMonth.minusMonths(1)
                             onHapticTick()
                         },
@@ -2339,7 +2539,6 @@ private fun HistoryScreen(
                         .clip(CircleShape)
                         .background(if (canGoNext) Panel else npNeutral(0xFF101010))
                         .clickable(enabled = canGoNext) {
-                            selectedDate = null
                             if (yearScope) currentYear += 1 else currentMonth = currentMonth.plusMonths(1)
                             onHapticTick()
                         },
@@ -2351,9 +2550,9 @@ private fun HistoryScreen(
         Spacer(Modifier.height(14.dp))
 
         if (!yearScope) {
-            val monthSnapshots = remember(currentMonth, today, tick, historyRules) {
+            val monthSnapshots = remember(currentMonth, tick) {
                 (1..currentMonth.lengthOfMonth()).map { day ->
-                    summaryFor(currentMonth.atDay(day))
+                    snapshotFor(currentMonth.atDay(day))
                 }
             }
             val perfectDays = monthSnapshots.count { !it.date.isAfter(today) && it.state == DayCompletionState.ALL }
@@ -2449,21 +2648,24 @@ private fun HistoryScreen(
                 }
             }
 
-            selectedDate?.takeIf { YearMonth.from(it) == currentMonth && !it.isAfter(today) }?.let { day ->
-                val snap = remember(day, today, tick, historyRules) { snapshotFor(day) }
-                Spacer(Modifier.height(14.dp))
-                DayDetailCard(snap, day == today, doneCountFor, ndot)
-            }
+            val selectedSnap = remember(selectedDate, tick) { snapshotFor(selectedDate) }
+            Spacer(Modifier.height(14.dp))
+            DayDetailCard(
+                snap = selectedSnap,
+                isToday = selectedDate == today,
+                doneCountFor = doneCountFor,
+                ndot = ndot
+            )
         } else {
             // Jahresrueckblick
-            val yearData = remember(currentYear, today, tick, historyRules) {
+            val yearData = remember(currentYear, tick) {
                 var allCount = 0
                 var partialCount = 0
                 var noneCount = 0
                 val daysInYear = Year.of(currentYear).length()
                 val allYearSnaps = (1..daysInYear).map { dayOfYear ->
                     val d = LocalDate.ofYearDay(currentYear, dayOfYear)
-                    val s = summaryFor(d)
+                    val s = snapshotFor(d)
                     if (!d.isAfter(today)) {
                         when (s.state) {
                             DayCompletionState.ALL -> allCount++
@@ -2473,10 +2675,15 @@ private fun HistoryScreen(
                     }
                     s
                 }
-                allYearSnaps to Triple(allCount, partialCount, noneCount)
+                val months = (1..12).map { m ->
+                    val ym = YearMonth.of(currentYear, m)
+                    val snaps = (1..ym.lengthOfMonth()).map { d -> snapshotFor(ym.atDay(d)) }
+                    ym to snaps
+                }
+                Triple(allYearSnaps, months, Triple(allCount, partialCount, noneCount))
             }
 
-            val (allYearSnaps, counts) = yearData
+            val (allYearSnaps, monthsList, counts) = yearData
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MiniYearStat(npString(R.string.np_dba8c7f0f351), "${counts.first}", Red, Modifier.weight(1f), ndot)
                 MiniYearStat("TEILWEISE", "${counts.second}", White, Modifier.weight(1f), ndot)
@@ -2550,20 +2757,19 @@ private fun HistoryScreen(
                     }
                 }
 
-                selectedDate?.takeIf { it.year == currentYear && !it.isAfter(today) }?.let { day ->
-                    val snap = remember(day, today, tick, historyRules) { snapshotFor(day) }
-                    Spacer(Modifier.height(12.dp))
-                    DayDetailCard(snap, day == today, doneCountFor, ndot)
+                // Detail-Karte auch beim Tippen auf einen Punkt in der Jahres-Matrix
+                val selectedYearSnap = remember(selectedDate, tick) {
+                    snapshotFor(if (selectedDate.year == currentYear) selectedDate else today)
                 }
+                Spacer(Modifier.height(12.dp))
+                DayDetailCard(
+                    snap = selectedYearSnap,
+                    isToday = selectedYearSnap.date == today,
+                    doneCountFor = doneCountFor,
+                    ndot = ndot
+                )
             } else {
-                // Reuse the summaries already computed for the year.
-                val monthsList = remember(currentYear, allYearSnaps) {
-                    (1..12).map { m ->
-                        val ym = YearMonth.of(currentYear, m)
-                        val start = ym.atDay(1).dayOfYear - 1
-                        ym to allYearSnaps.subList(start, start + ym.lengthOfMonth())
-                    }
-                }
+                // Kalender-Ansicht nach Monaten
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     monthsList.chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2576,7 +2782,9 @@ private fun HistoryScreen(
                                         .weight(1f)
                                         .clickable {
                                             currentMonth = ym
-                                            selectedDate = null
+                                            val targetDay = today.dayOfMonth.coerceAtMost(ym.lengthOfMonth())
+                                            val candidate = ym.atDay(targetDay)
+                                            selectedDate = if (candidate.isAfter(today)) today else candidate
                                             yearScope = false
                                             onHapticTick()
                                         }
@@ -2849,7 +3057,7 @@ private fun DayDetailCard(
                         }
                     }
                 }
-            } else if (snap.dailyRules.isNotEmpty() || snap.weeklyDoneRules.isNotEmpty()) {
+            } else if (snap.dailyRules.isNotEmpty()) {
                 HorizontalDivider(color = npNeutral(0xFF282828), modifier = Modifier.padding(vertical = 12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     snap.dailyRules.forEach { r ->
@@ -2875,17 +3083,23 @@ private fun DayDetailCard(
                             )
                         }
                     }
-                    snap.weeklyDoneRules.forEach { w ->
+                }
+            }
+            if (snap.weeklyEntries.isNotEmpty()) {
+                HorizontalDivider(color = npNeutral(0xFF282828), modifier = Modifier.padding(vertical = 12.dp))
+                val german = npLocale().language == "de"
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    snap.weeklyEntries.forEach { goal ->
+                        val status = when {
+                            goal.paused -> if (german) "Pausiert" else "Skipped"
+                            goal.checked -> "\u2713  ${goal.count}/${goal.target}"
+                            else -> "${goal.count}/${goal.target}"
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(7.dp).background(Red, CircleShape))
+                            Box(Modifier.size(7.dp).background(if (goal.checked) Red else npNeutral(0xFF333333), CircleShape))
                             Spacer(Modifier.width(10.dp))
-                            Text(
-                                if (w.optional) npString(R.string.np_1ecdf65a05c3 , w.name) else npString(R.string.np_0164e250ee12 , w.name),
-                                color = White,
-                                fontSize = 13.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text("✓", color = Red, fontFamily = FontFamily.Default, fontSize = 12.sp)
+                            Text(goal.name, color = White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text(status, color = if (goal.checked) Red else Muted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -4050,7 +4264,7 @@ private fun AmrapSummaryDialog(result: JSONObject, ndot: FontFamily, onDelete: (
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp), color = Panel,
             shape = RoundedCornerShape(28.dp)) {
-            Column(Modifier.padding(18.dp).heightIn(max = 610.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.padding(18.dp).heightIn(max = 610.dp).imePadding().verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(Red, CircleShape))
                     Spacer(Modifier.width(9.dp))
@@ -4110,7 +4324,7 @@ private fun AmrapSummaryDialog(result: JSONObject, ndot: FontFamily, onDelete: (
                     if (i < items.length() - 1) HorizontalDivider(color = npNeutral(0xFF303030))
                 }
                 Spacer(Modifier.height(14.dp))
-                Button(onClick = onClose, modifier = Modifier.fillMaxWidth().height(48.dp),
+                Button(onClick = npHapticClick(onClose), modifier = Modifier.fillMaxWidth().height(48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg),
                     shape = RoundedCornerShape(16.dp)) { Text(npString(R.string.np_5b769ca72f3c)) }
             }
@@ -4390,7 +4604,7 @@ private fun WorkoutSessionSummary(
     val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .85f
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(16.dp).height(height), color = Panel, shape = RoundedCornerShape(28.dp)) {
-            Column(Modifier.padding(18.dp)) {
+            Column(Modifier.padding(18.dp).imePadding()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(npString(R.string.np_47dfd446bfe8), color = Red, fontSize = 10.sp, modifier = Modifier.weight(1f))
                     if (onDelete != null) IconButton(onClick = onDelete,
@@ -4468,7 +4682,7 @@ private fun WorkoutSessionSummary(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = onClose, modifier = Modifier.fillMaxWidth().height(48.dp),
+                Button(onClick = npHapticClick(onClose), modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
                     Text(npString(R.string.np_5b769ca72f3c))
                 }
@@ -4727,8 +4941,8 @@ private fun WorkoutSheetDialog(
                     Text(if (isActive) npString(R.string.np_3d6849f8dec5) else npString(R.string.np_115e71776c64), color = if (isActive) Red else Muted,
                         fontFamily = FontFamily.Default, fontSize = 10.sp, letterSpacing = 1.3.sp,
                         modifier = Modifier.weight(1f))
-                    IconButton(onClick = onSaveTemplate, modifier = Modifier.semantics { contentDescription = npString(R.string.np_7295825fe629) }) { WorkoutTemplateIcon() }
-                    IconButton(onClick = onEditWorkout, modifier = Modifier.semantics { contentDescription = npString(R.string.np_6c4a58f36192) }) { WorkoutActionIcon(WorkoutAction.EDIT) }
+                    IconButton(onClick = npHapticClick(onSaveTemplate), modifier = Modifier.semantics { contentDescription = npString(R.string.np_7295825fe629) }) { WorkoutTemplateIcon() }
+                    IconButton(onClick = npHapticClick(onEditWorkout), modifier = Modifier.semantics { contentDescription = npString(R.string.np_6c4a58f36192) }) { WorkoutActionIcon(WorkoutAction.EDIT) }
                     IconButton(onClick = { confirmDelete = true }, modifier = Modifier.semantics { contentDescription = npString(R.string.np_081c6a21268a) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
                 }
                 DisplayTitle(workout.name, ndot, fontSize = 25.sp)
@@ -4741,10 +4955,10 @@ private fun WorkoutSheetDialog(
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(color = Panel2, shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).clickable(onClick = onAddExistingExercise)) {
+                        modifier = Modifier.weight(1f).clickable(onClick = npHapticClick(onAddExistingExercise))) {
                         Text(npString(R.string.np_afafcf8171c4), color = White, fontSize = 12.sp, modifier = Modifier.padding(13.dp))
                     }
-                    Surface(color = Panel2, shape = RoundedCornerShape(14.dp), modifier = Modifier.clickable(onClick = onAddNewExercise)) {
+                    Surface(color = Panel2, shape = RoundedCornerShape(14.dp), modifier = Modifier.clickable(onClick = npHapticClick(onAddNewExercise))) {
                         Text(npString(R.string.np_694aa76eb977), color = White, fontSize = 12.sp, modifier = Modifier.padding(13.dp))
                     }
                 }
@@ -4752,7 +4966,7 @@ private fun WorkoutSheetDialog(
                     color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 9.dp, bottom = 10.dp))
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
-                        .onGloballyPositioned { coords ->
+                        .imePadding().onGloballyPositioned { coords ->
                             viewportTop = coords.positionInRoot().y
                             viewportBottom = viewportTop + coords.size.height
                         }.verticalScroll(scroll),
@@ -5052,7 +5266,7 @@ private fun WorkoutEditorDialog(
             color = Panel,
             shape = RoundedCornerShape(28.dp)
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(22.dp)) {
                 Text(npString(R.string.np_365b02b7539f), color = Red, fontSize = 10.sp,
                     fontFamily = FontFamily.Default, letterSpacing = 1.3.sp)
                 Spacer(Modifier.height(6.dp))
@@ -5336,7 +5550,7 @@ private fun ExerciseDetailDialog(
             color = Panel,
             shape = RoundedCornerShape(28.dp)
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(22.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(exerciseKindLabel(exercise.kind).uppercase(npLocale()), color = Red,
                         fontFamily = FontFamily.Default, fontSize = 10.sp, modifier = Modifier.weight(1f))
@@ -5349,7 +5563,7 @@ private fun ExerciseDetailDialog(
                                 onClick = { showExerciseActions = false; onRemoveFromWorkout() })
                         }
                     }
-                    IconButton(onClick = onEditExercise) { WorkoutActionIcon(WorkoutAction.EDIT) }
+                    IconButton(onClick = npHapticClick(onEditExercise)) { WorkoutActionIcon(WorkoutAction.EDIT) }
                     IconButton(onClick = { confirmExerciseDelete = true }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
                 }
                 DisplayTitle(exercise.name.uppercase(npLocale()), ndot, fontSize = 26.sp)
@@ -5799,7 +6013,7 @@ private fun NewExerciseDialog(
             color = Panel,
             shape = RoundedCornerShape(28.dp)
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(22.dp)) {
                 DisplayTitle(if (initialExercise == null) npString(R.string.np_12b67bb6f916) else npString(R.string.np_e3417b4e7753), ndot, fontSize = 24.sp)
                 if (!targetWorkoutName.isNullOrBlank()) {
                     Spacer(Modifier.height(4.dp))
@@ -6076,7 +6290,7 @@ private fun AiExerciseImportDialog(
             color = Panel,
             shape = RoundedCornerShape(28.dp)
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(22.dp)) {
                 DisplayTitle(npString(R.string.np_f330ec3da298), ndot, fontSize = 24.sp)
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -6160,10 +6374,15 @@ private enum class NavGlyph { TODAY, HISTORY, TRAINING, SETUP }
 private fun GlyphNav(
     pagerState: androidx.compose.foundation.pager.PagerState,
     directTarget: Int?,
+    compact: Boolean,
+    backdrop: GraphicsLayer?,
+    backdropOrigin: () -> Offset,
     select: (Int) -> Unit,
     modifier: Modifier
 ) {
     val glyphs = listOf(NavGlyph.TODAY, NavGlyph.HISTORY, NavGlyph.TRAINING, NavGlyph.SETUP)
+    val navHaptic = LocalHapticFeedback.current
+    val navContext = LocalContext.current
 
     val targetFraction = if (directTarget != null) {
         directTarget.toFloat()
@@ -6180,73 +6399,95 @@ private fun GlyphNav(
         label = "nav_pill_slide"
     )
 
+    val navWidth by animateDpAsState(if (compact) 264.dp else 322.dp, tween(220), label = "nav_width")
+    val navHeight by animateDpAsState(if (compact) 52.dp else 62.dp, tween(220), label = "nav_height")
+    val navBottom by animateDpAsState(if (compact) 30.dp else 24.dp, tween(220), label = "nav_bottom")
+    val minBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() } + 8.dp
+    val shape = RoundedCornerShape(percent = 50)
+    val dark = Bg.luminance() < .5f
+    val highlight = if (dark) Color.White else Color(0xFF333335)
     Surface(
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 38.dp, vertical = 14.dp)
-            .widthIn(max = 330.dp)
-            .fillMaxWidth()
-            .height(62.dp),
-        color = npNeutral(0xE6252525),
-        shape = RoundedCornerShape(34.dp),
-        shadowElevation = 14.dp
+        modifier = modifier.padding(bottom = maxOf(navBottom, minBottom)).width(navWidth).height(navHeight),
+        color = Color.Transparent,
+        shape = shape,
+        border = androidx.compose.foundation.BorderStroke(1.dp, highlight.copy(alpha = .23f)),
+        shadowElevation = 0.dp
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(6.dp)
-        ) {
-            val spacing = 4.dp
-            val pillWidth = (maxWidth - spacing * 3) / 4f
-            val pillOffset = (pillWidth + spacing) * pillFraction
-
-            Box(
+        Box(Modifier.fillMaxSize().clip(shape)) {
+            if (backdrop != null) {
+                var navOrigin by remember { mutableStateOf(Offset.Zero) }
+                Canvas(
+                    Modifier.matchParentSize()
+                        .onGloballyPositioned { navOrigin = it.positionInRoot() }
+                        .blur(16.dp)
+                ) {
+                    val offset = navOrigin - backdropOrigin()
+                    translate(left = -offset.x, top = -offset.y) { drawLayer(backdrop) }
+                }
+            }
+            val tint = if (dark) Color(0xFF242429) else Color(0xFFF2F2F1)
+            val opacity = if (backdrop == null) .85f else .62f
+            Box(Modifier.matchParentSize().background(tint.copy(alpha = opacity)))
+            BoxWithConstraints(
                 modifier = Modifier
-                    .offset(x = pillOffset)
-                    .width(pillWidth)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(White)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(spacing)
+                    .fillMaxSize()
+                    .padding(6.dp)
             ) {
-                glyphs.forEachIndexed { i, glyph ->
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val distance = kotlin.math.abs(pillFraction - i).coerceIn(0f, 1f)
-                    val activeWeight = 1f - distance
-                    val activeTab = directTarget ?: pagerState.currentPage
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (activeTab == i) 1.06f else 0.96f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                        label = "nav_icon_scale"
-                    )
-                    val iconColor = androidx.compose.ui.graphics.lerp(
-                        npNeutral(0xFF969696),
-                        Bg,
-                        activeWeight
-                    )
+                val spacing = 4.dp
+                val pillWidth = (maxWidth - spacing * 3) / 4f
+                val pillOffset = (pillWidth + spacing) * pillFraction
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = null
-                            ) { select(i) },
-                        contentAlignment = Alignment.Center
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = pillOffset)
+                        .width(pillWidth)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(White)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing)
+                ) {
+                    glyphs.forEachIndexed { i, glyph ->
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val distance = kotlin.math.abs(pillFraction - i).coerceIn(0f, 1f)
+                        val activeWeight = 1f - distance
+                        val activeTab = directTarget ?: pagerState.currentPage
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (activeTab == i) 1.06f else 0.96f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                            label = "nav_icon_scale"
+                        )
+                        val iconColor = androidx.compose.ui.graphics.lerp(
+                            npNeutral(0xFF969696),
+                            Bg,
+                            activeWeight
+                        )
+
                         Box(
-                            Modifier.graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
-                            }
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) {
+                                        triggerHaptic(navContext, navHaptic, HapticStyle.TICK)
+                                        select(i)
+                                    },
+                            contentAlignment = Alignment.Center
                         ) {
-                            NavIcon(glyph, iconColor)
+                            Box(
+                                Modifier.graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                            ) {
+                                NavIcon(glyph, iconColor)
+                            }
                         }
                     }
                 }
@@ -6439,15 +6680,96 @@ private fun ProgressStyleTile(
 }
 
 @Composable
+private fun WinterSnowSettings(mode: WinterSnowMode, onModeChange: (WinterSnowMode) -> Unit) {
+    val german = npLocale().language == "de"
+    Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (german) "Winterschnee" else "Winter snow", color = White,
+                fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(
+                if (german) "Auto: 1. Dezember bis Ende Februar. An: ganzjährig."
+                else "Auto: December 1 through the end of February. On: all year.",
+                color = Muted, fontSize = 11.sp, lineHeight = 16.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val choices = listOf(
+                    WinterSnowMode.AUTO to "Auto",
+                    WinterSnowMode.ON to if (german) "An" else "On",
+                    WinterSnowMode.OFF to if (german) "Aus" else "Off"
+                )
+                choices.forEach { (choice, label) ->
+                    ChoiceChip(label, mode == choice, Modifier.weight(1f)) { onModeChange(choice) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WinterSnowOverlay(glyphStyle: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "winter_snow")
+    // Each particle completes an integer number of passes per loop, so the loop joins cleanly.
+    val time = transition.animateFloat(
+        initialValue = 0f, targetValue = 120f,
+        animationSpec = infiniteRepeatable(animation = tween(120_000, easing = LinearEasing)),
+        label = "snow_drift"
+    )
+    val ink = White
+    val darkBackground = Bg.luminance() < .5f
+    val bandHeight = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() } + 140.dp
+    Canvas(modifier.fillMaxWidth().height(bandHeight).clipToBounds()) {
+        val elapsed = time.value
+        val margin = 12.dp.toPx()
+        val usableWidth = (size.width - margin * 2f).coerceAtLeast(0f)
+        for (index in 0 until 13) {
+            val duration = when (index % 4) { 0 -> 12f; 1 -> 15f; 2 -> 20f; else -> 24f }
+            val fall = (elapsed / duration + (index * .381966f) % 1f) % 1f
+            val fade = minOf(fall / .15f, (1f - fall) / .30f, 1f)
+            val tint = ink.copy(alpha = fade * (if (darkBackground) .28f else .20f))
+            val radius = (2.7f + (index % 4) * .55f).dp.toPx()
+            val wave = elapsed / 120f * (2f * Math.PI.toFloat())
+            val x = margin + usableWidth * ((index * .618034f + .13f) % 1f) +
+                sin(wave * (13 + index % 4) + index) * 7.dp.toPx()
+            val y = fall * (size.height + radius * 2f) - radius
+            val middle = Offset(x, y)
+            val turn = if (glyphStyle) index * .23f else wave * (2 + index % 3) + index * .31f
+            val strokeWidth = .65.dp.toPx()
+            val dotRadius = (radius * .13f).coerceAtLeast(.48.dp.toPx())
+            if (glyphStyle) drawCircle(tint, dotRadius, middle)
+            for (arm in 0 until 6) {
+                val angle = turn + arm * (Math.PI.toFloat() / 3f)
+                val ray = Offset(cos(angle), sin(angle))
+                if (glyphStyle) {
+                    drawCircle(tint, dotRadius, middle + ray * (radius * .51f))
+                    drawCircle(tint, dotRadius, middle + ray * radius)
+                } else {
+                    drawLine(tint, middle, middle + ray * radius, strokeWidth, StrokeCap.Round)
+                    val branch = middle + ray * (radius * .66f)
+                    for (side in -1..1 step 2) {
+                        val fork = angle + side * .74f
+                        val end = branch + Offset(cos(fork), sin(fork)) * (radius * .37f)
+                        drawLine(tint, branch, end, strokeWidth, StrokeCap.Round)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SetupScreen(
     ndot: FontFamily,
     rules: List<Rule>,
     useDotHeadings: Boolean,
     onHeadingStyleChange: (Boolean) -> Unit,
     orbit: Boolean,
+    animateCount: Boolean,
+    onAnimateCountChange: (Boolean) -> Unit,
     onProgressStyleChange: (Boolean) -> Unit,
     historyDots: Boolean,
     onHistoryStyleChange: (Boolean) -> Unit,
+    winterSnowMode: WinterSnowMode,
+    onWinterSnowModeChange: (WinterSnowMode) -> Unit,
     testMode: Boolean,
     onTestModeChange: (Boolean) -> Unit,
     onMove: (Int, Int) -> Unit,
@@ -6474,15 +6796,22 @@ private fun SetupScreen(
         }
     }
 
-    Screen(ndot, npString(R.string.np_b0bae95080a9), npString(R.string.np_5fbb9f0b064b), npString(R.string.np_b86312ffdb86)) {
+    Screen(ndot, npString(R.string.np_b0bae95080a9), npString(R.string.np_5fbb9f0b064b),
+        npString(R.string.np_b86312ffdb86), headerGap = 8.dp) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(npString(R.string.np_2af464a2d2d7), color = Muted, fontFamily = FontFamily.Default, fontSize = 10.sp, letterSpacing = 1.7.sp)
-            TextButton(onClick = onAdd) {
-                Text(npString(R.string.np_06df2fea07b8), color = White, fontFamily = FontFamily.Default, fontSize = 11.sp, letterSpacing = 1.7.sp)
+            val addLabel = if (npLocale().language == "de") "Aufgabe hinzuf\u00fcgen" else "Add task"
+            IconButton(
+                onClick = npHapticClick(onAdd),
+                modifier = Modifier.size(48.dp).semantics { contentDescription = addLabel }
+            ) {
+                Box(Modifier.size(36.dp).background(White, CircleShape), contentAlignment = Alignment.Center) {
+                    WeeklyStepGlyph(Bg, plus = true)
+                }
             }
         }
 
@@ -6590,62 +6919,85 @@ private fun SetupScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        SectionLabel(npString(R.string.np_b8331e795763))
-        NPlannerAppearanceSettings()
-        Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text(npString(R.string.np_29db02be308f), fontSize = 16.sp, color = White, fontWeight = FontWeight.Medium)
-                Text(npString(R.string.np_ed3994287ff4), fontSize = 11.sp, color = Muted)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(false to npString(R.string.np_2cc58a112d0a), true to npString(R.string.np_db4262bdee36)).forEach { (dot, label) ->
-                        Surface(
-                            modifier = Modifier.weight(1f).clickable { onHeadingStyleChange(dot) },
-                            color = if (useDotHeadings == dot) White else Panel2,
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text(
-                                text = (if (useDotHeadings == dot) "✓  " else "") + label,
-                                color = if (useDotHeadings == dot) Bg else White,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                DisplayTitle(npString(R.string.np_42c1112fd679), ndot, fontSize = 25.sp)
-            }
-        }
-        Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text(npString(R.string.np_27afe8e47ea3), fontSize = 16.sp, color = White, fontWeight = FontWeight.Medium)
-                Text(npString(R.string.np_e35fa12ca640), fontSize = 11.sp, color = Muted)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ProgressStyleTile(npString(R.string.np_e51bd6be1fe7), !orbit, Modifier.weight(1f), { onProgressStyleChange(false) }) { fg, track -> MiniBars(fg, track) }
-                    ProgressStyleTile(npString(R.string.np_78ba515b2614), orbit, Modifier.weight(1f), { onProgressStyleChange(true) }) { fg, track -> MiniRing(fg, track) }
-                }
-            }
-        }
-        Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text(npString(R.string.np_418ebf21947a), fontSize = 16.sp, color = White, fontWeight = FontWeight.Medium)
-                Text(npString(R.string.np_349e9979c0db), fontSize = 11.sp, color = Muted)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ProgressStyleTile(npString(R.string.np_b6dafaa1c8b5), historyDots, Modifier.weight(1f), { onHistoryStyleChange(true) }) { fg, track -> MiniHistoryDots(fg, track) }
-                    ProgressStyleTile(npString(R.string.np_33fe92f625e5), !historyDots, Modifier.weight(1f), { onHistoryStyleChange(false) }) { fg, track -> MiniHistoryCalendar(fg, track) }
-                }
-            }
+        if (rules.size > 1) {
+            Text(
+                npString(R.string.np_3839958189dd),
+                color = Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)
+            )
         }
 
-        Spacer(Modifier.height(16.dp))
-        SectionLabel(if (npLocale().language == "de") "DATENSICHERUNG" else "BACKUP")
+        SectionLabel(npString(R.string.np_b8331e795763), topPadding = 24.dp, bottomPadding = 10.dp)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(npString(R.string.np_29db02be308f), fontSize = 16.sp, color = White, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(npString(R.string.np_ed3994287ff4), fontSize = 11.sp, color = Muted, lineHeight = 16.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(false to npString(R.string.np_2cc58a112d0a), true to npString(R.string.np_db4262bdee36)).forEach { (dot, label) ->
+                            Surface(
+                                modifier = Modifier.weight(1f).clickable { onHeadingStyleChange(dot) },
+                                color = if (useDotHeadings == dot) White else Panel2,
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text(
+                                    text = (if (useDotHeadings == dot) "✓  " else "") + label,
+                                    color = if (useDotHeadings == dot) Bg else White,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    DisplayTitle(npString(R.string.np_42c1112fd679), ndot, fontSize = 25.sp)
+                }
+            }
+            NPlannerColorModeSettings()
+            Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(npString(R.string.np_27afe8e47ea3), fontSize = 16.sp, color = White, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(npString(R.string.np_e35fa12ca640), fontSize = 11.sp, color = Muted, lineHeight = 16.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProgressStyleTile(npString(R.string.np_e51bd6be1fe7), !orbit, Modifier.weight(1f), { onProgressStyleChange(false) }) { fg, track -> MiniBars(fg, track) }
+                        ProgressStyleTile(npString(R.string.np_78ba515b2614), orbit, Modifier.weight(1f), { onProgressStyleChange(true) }) { fg, track -> MiniRing(fg, track) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val german = npLocale().language == "de"
+                        val animationLabel = if (german) "Zähleranimation" else "Counter animation"
+                        Text(animationLabel, color = White, fontSize = 13.sp,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp))
+                        Switch(checked = animateCount, onCheckedChange = onAnimateCountChange,
+                            modifier = Modifier.semantics { contentDescription = animationLabel })
+                    }
+                }
+            }
+            Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(npString(R.string.np_418ebf21947a), fontSize = 16.sp, color = White, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(npString(R.string.np_349e9979c0db), fontSize = 11.sp, color = Muted, lineHeight = 16.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProgressStyleTile(npString(R.string.np_b6dafaa1c8b5), historyDots, Modifier.weight(1f), { onHistoryStyleChange(true) }) { fg, track -> MiniHistoryDots(fg, track) }
+                        ProgressStyleTile(npString(R.string.np_33fe92f625e5), !historyDots, Modifier.weight(1f), { onHistoryStyleChange(false) }) { fg, track -> MiniHistoryCalendar(fg, track) }
+                    }
+                }
+            }
+            NPlannerLanguageSettings()
+        }
+        SectionLabel(if (npLocale().language == "de") "DATENSICHERUNG" else "BACKUP",
+            topPadding = 24.dp, bottomPadding = 10.dp)
         NPlannerDriveBackupSettings()
+        SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 24.dp, bottomPadding = 10.dp)
+        WinterSnowSettings(winterSnowMode, onWinterSnowModeChange)
         Spacer(Modifier.height(10.dp))
-        SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 22.dp, bottomPadding = 10.dp)
         Surface(
             color = Panel,
             shape = RoundedCornerShape(22.dp),
@@ -6680,13 +7032,7 @@ private fun SetupScreen(
             }
         }
 
-        Text(
-            npString(R.string.np_3839958189dd),
-            color = Muted,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 18.dp)
-        )
-        HorizontalDivider(color = npNeutral(0xFF242424), modifier = Modifier.padding(top = 6.dp))
+        HorizontalDivider(color = npNeutral(0xFF242424), modifier = Modifier.padding(top = 20.dp))
         Text(
             "${npString(R.string.np_69a89741235d)} $NPLANNER_VERSION",
             color = npNeutral(0xFFB6B6B6),
@@ -6702,7 +7048,7 @@ private fun SetupScreen(
 @Composable
 private fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = if (selected) onClick else npHapticClick(onClick)),
         color = if (selected) White else Panel2,
         shape = RoundedCornerShape(16.dp)
     ) {
@@ -6720,7 +7066,7 @@ private fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = Mo
 
 @Composable
 private fun TimeBox(label: String, minutes: Int, ndot: FontFamily, modifier: Modifier, onClick: () -> Unit) {
-    Surface(modifier = modifier.clickable(onClick = onClick), color = Panel2, shape = RoundedCornerShape(22.dp)) {
+    Surface(modifier = modifier.clickable(onClick = npHapticClick(onClick)), color = Panel2, shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.padding(horizontal = 19.dp, vertical = 14.dp)) {
             Text(label, color = Muted, fontSize = 10.sp)
             DisplayTitle(fmt(minutes), ndot, Modifier.padding(top = 4.dp), 28.sp)
@@ -6773,7 +7119,7 @@ private fun NewTaskDialog(
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), color = Panel, shape = RoundedCornerShape(28.dp)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(22.dp)) {
                 DisplayTitle(if (initialRule == null) npString(R.string.np_060813ffb8c9) else "AUFGABE BEARBEITEN", ndot, fontSize = 24.sp)
                 Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
