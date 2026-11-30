@@ -139,10 +139,17 @@ object NPlannerDriveBackup {
     fun disconnect(context:Context,onDone:()->Unit){GoogleSignIn.getClient(context,GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().requestScopes(Scope(DRIVE_SCOPE)).build()).signOut().addOnCompleteListener{setEnabled(context,false);context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().clear().apply();onDone()}}
     private fun token(context:Context,account:Account)=GoogleAuthUtil.getToken(context,account,"oauth2:$DRIVE_SCOPE")
     private fun createBackup(context:Context):File{
+        // SharedPreferences.apply() updates memory immediately but writes XML asynchronously.
+        // A manual backup can start before those pending writes reach disk. Force a real
+        // synchronous write/remove cycle so the ZIP always sees the same durable state as NPlanner.
+        val livePrefs=NPlannerStore.get(context)
+        val syncKey="__backup_sync_v2__"
+        check(livePrefs.edit().putLong(syncKey,System.currentTimeMillis()).commit()){"SharedPreferences konnten nicht synchronisiert werden"}
+        check(livePrefs.edit().remove(syncKey).commit()){"SharedPreferences konnten nicht finalisiert werden"}
         NPlannerDatabase.get(context).openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use{}
         val out=File(context.cacheDir,BACKUP_NAME)
         ZipOutputStream(out.outputStream().buffered()).use{zip->
-            zip.putNextEntry(ZipEntry("metadata.json"));zip.write(JSONObject().put("format","nplanner-backup").put("version",1).put("createdAt",System.currentTimeMillis()).put("package",context.packageName).toString().toByteArray());zip.closeEntry()
+            zip.putNextEntry(ZipEntry("metadata.json"));zip.write(JSONObject().put("format","nplanner-backup").put("version",2).put("createdAt",System.currentTimeMillis()).put("package",context.packageName).toString().toByteArray());zip.closeEntry()
             val db=context.getDatabasePath(DB_NAME);require(db.isFile){"NPlanner-Datenbank nicht gefunden"};zip.putNextEntry(ZipEntry(DB_NAME));db.inputStream().use{it.copyTo(zip)};zip.closeEntry()
             val prefsDir=File(context.applicationInfo.dataDir,"shared_prefs");prefsDir.listFiles()?.filter{it.extension=="xml"&&it.nameWithoutExtension!=PREFS}?.forEach{f->zip.putNextEntry(ZipEntry("shared_prefs/${f.name}"));f.inputStream().use{it.copyTo(zip)};zip.closeEntry()}
         };return out
