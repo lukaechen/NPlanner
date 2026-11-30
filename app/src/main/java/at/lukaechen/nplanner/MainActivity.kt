@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.83"
+private const val NPLANNER_VERSION = "0.83.1"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -4157,7 +4157,7 @@ private fun TrainingScreen(
                     if (clean.isNotBlank()) onUpdateWorkout(workout.copy(name = clean))
                 },
                 onRemoveExercise = { exerciseId ->
-                    if (!isActive && exerciseId in workout.exerciseIds) {
+                    if (exerciseId in workout.exerciseIds) {
                         onUpdateWorkout(workout.copy(
                             exerciseIds = workout.exerciseIds - exerciseId,
                             amrapTargets = workout.amrapTargets - exerciseId,
