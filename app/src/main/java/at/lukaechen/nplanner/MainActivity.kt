@@ -144,7 +144,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.72"
+private const val NPLANNER_VERSION = "0.73"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3380,6 +3380,7 @@ private fun TrainingScreen(
     val sessionPrefs = remember { NPlannerStore.get(context) }
     var activeWorkoutSessionId by remember { mutableStateOf(sessionPrefs.getString("active_workout", null)) }
     var sessionStartedAt by remember { mutableStateOf(sessionPrefs.getLong("started_at", 0L)) }
+    var restDeadline by remember { mutableLongStateOf(0L) }
     var workoutPausedAt by remember { mutableLongStateOf(sessionPrefs.getLong("workout_paused_at", 0L)) }
     var workoutPausedMs by remember { mutableLongStateOf(sessionPrefs.getLong("workout_paused_ms", 0L)) }
     fun toggleWorkoutClock() {
@@ -3412,6 +3413,7 @@ private fun TrainingScreen(
         sessionPrefs.edit().putString("classic_run_id", classicRunId).apply()
         activeWorkoutSessionId = id
         sessionStartedAt = System.currentTimeMillis()
+        restDeadline = 0L
         workoutPausedAt = 0L
         workoutPausedMs = 0L
         sessionPrefs.edit().putString("active_workout", id).putLong("started_at", sessionStartedAt)
@@ -3460,6 +3462,7 @@ private fun TrainingScreen(
         sessionPrefs.edit().remove("amrap_workout").apply()
         activeWorkoutSessionId = null
         sessionStartedAt = 0L
+        restDeadline = 0L
         workoutPausedAt = 0L
         workoutPausedMs = 0L
         sessionPrefs.edit().remove("active_workout").remove("started_at").remove("classic_run_id")
@@ -4020,6 +4023,8 @@ private fun TrainingScreen(
                 pausedAt = workoutPausedAt,
                 pausedMs = workoutPausedMs,
                 onTogglePause = ::toggleWorkoutClock,
+                restDeadline = restDeadline,
+                onRestDeadline = { restDeadline = it },
                 onPlan = { ex, kg, reps ->
                     onUpdateWorkout(workout.copy(
                         targetWeights = if (ex.kind == ExerciseKind.WEIGHT) workout.targetWeights + (ex.id to kg) else workout.targetWeights,
@@ -4949,7 +4954,7 @@ private fun SetNumberWheel(
                         .semantics { this.selected = isSelected }
                         .clickable { scope.launch { list.animateScrollToItem(index) } },
                         contentAlignment = Alignment.Center) {
-                        Text(valueLabel(index), color = primary,
+                        Text(valueLabel(index), color = primary, fontFamily = workoutNumberFont(),
                             fontSize = 23.sp, fontWeight = FontWeight.Medium,
                             style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1,
                             modifier = Modifier.graphicsLayer {
@@ -5064,7 +5069,7 @@ private fun WorkoutExerciseStack(
     logs: List<ExerciseLog>,
     today: String,
     isActive: Boolean,
-    reordering: Boolean,
+    onStartRest: (Int) -> Unit,
     onPlan: (Exercise, Float, Int) -> Unit,
     sessionId: String,
     scrollState: ScrollState,
@@ -5083,6 +5088,7 @@ private fun WorkoutExerciseStack(
         mutableStateOf(if (isActive) exercises.firstOrNull()?.id else null)
     }
     val german = npLocale().language == "de"
+    val preferences = NPlannerStore.get(LocalContext.current)
     val setsByExercise = remember(logs, workout.id, sessionId, isActive) {
         if (isActive) logs.filter { it.workoutId == workout.id && it.sessionId == sessionId }.groupBy { it.exerciseId }
         else emptyMap()
@@ -5156,7 +5162,7 @@ private fun WorkoutExerciseStack(
                 val ownLogs = setsByExercise[id].orEmpty()
                 val lastLog = ownLogs.lastOrNull() ?: if (ex.kind == ExerciseKind.CARDIO || ex.kind == ExerciseKind.TIMED)
                     logs.lastOrNull { it.exerciseId == id } else null
-                val expanded = !reordering && expandedId == id
+                val expanded = expandedId == id
                 Surface(
                     modifier = Modifier.fillMaxWidth().onSizeChanged { heights[id] = it.height }
                         .zIndex(if (dragging) 1f else 0f)
@@ -5167,7 +5173,7 @@ private fun WorkoutExerciseStack(
                 ) {
                     Column {
                         Row(
-                            Modifier.fillMaxWidth().then(if (reordering) Modifier.pointerInput(id) {
+                            Modifier.fillMaxWidth().then(if (exercises.size > 1) Modifier.pointerInput(id) {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = { local ->
                                         if (draggedId == null) {
@@ -5191,7 +5197,7 @@ private fun WorkoutExerciseStack(
                                     },
                                     onDragCancel = { order = latestExercises.map { it.id }; draggedId = null }
                                 )
-                            } else Modifier).clickable(enabled = !reordering,
+                            } else Modifier).clickable(
                                 onClick = npHapticClick { expandedId = if (expanded) null else id }
                             ).padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -5203,9 +5209,6 @@ private fun WorkoutExerciseStack(
                                 Text(if (isActive) npString(R.string.np_1221f3fe1563 , ownLogs.size) else npString(R.string.np_eb94cc90f3be , index + 1, exerciseKindLabel(ex.kind)),
                                     color = if (ownLogs.isNotEmpty()) Red else Muted, fontSize = 10.sp)
                             }
-                            if (reordering) {
-                                SessionControlGlyph("move", Muted)
-                            } else {
                             IconButton(onClick = { latestSelect(ex) }, modifier = Modifier.semantics { contentDescription = npString(R.string.np_e643fc8f64d5) }) { WorkoutInfoIcon() }
                             val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f,
                                 animationSpec = tween(160), label = "exerciseChevron")
@@ -5217,18 +5220,47 @@ private fun WorkoutExerciseStack(
                                 }
                                 drawPath(path, White, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                             }
-                            }
                         }
                         if (expanded) {
                             Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
                                 if (isActive && ex.kind != ExerciseKind.AMRAP) {
-                                    QuickWorkoutSet(ex, workout, today, lastLog, onQuickLog)
+                                    val restKey = "rest_target:${workout.id}:$id"
+                                    var restSeconds by remember(restKey) { mutableIntStateOf(preferences.getInt(restKey, 0).coerceIn(0, 600)) }
+                                    var editRest by remember(restKey) { mutableStateOf(false) }
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = { editRest = true }, modifier = Modifier.weight(1f)) {
+                                            Text(if (restSeconds == 0) (if (german) "Satzpause einstellen" else "Set rest time")
+                                                else (if (german) "Satzpause " else "Rest ") + workoutClockLabel(restSeconds * 1000L), color = Muted)
+                                        }
+                                        if (restSeconds > 0) SessionControlButton("play", if (german) "Satzpause starten" else "Start set rest") { onStartRest(restSeconds) }
+                                    }
+                                    if (editRest) RestSecondsDialog(restSeconds, onDismiss = { editRest = false }) { seconds ->
+                                        preferences.edit().putInt(restKey, seconds).apply()
+                                        restSeconds = seconds
+                                        editRest = false
+                                    }
+                                    QuickWorkoutSet(ex, workout, today, lastLog, { log ->
+                                        onQuickLog(log)
+                                        if (restSeconds > 0) onStartRest(restSeconds)
+                                    })
                                     LiveExerciseSets(workout, ex, ownLogs, today, onQuickLog)
                                 } else if (!isActive && ex.kind in listOf(ExerciseKind.WEIGHT, ExerciseKind.BODYWEIGHT)) {
                                     val weighted = ex.kind == ExerciseKind.WEIGHT
                                     val wheels = rememberSetWheelState(workout.targetWeights[id] ?: ex.targetWeightKg,
                                         workout.amrapTargets[id] ?: ex.targetReps)
                                     StrengthSetWheels(wheels, weighted)
+                                    val restKey = "rest_target:${workout.id}:$id"
+                                    var restSeconds by remember(restKey) { mutableIntStateOf(preferences.getInt(restKey, 0).coerceIn(0, 600)) }
+                                    var editRest by remember(restKey) { mutableStateOf(false) }
+                                    TextButton(onClick = { editRest = true }) {
+                                        Text(if (restSeconds == 0) (if (german) "Satzpause einstellen" else "Set rest time")
+                                            else (if (german) "Satzpause " else "Rest ") + workoutClockLabel(restSeconds * 1000L), color = Muted)
+                                    }
+                                    if (editRest) RestSecondsDialog(restSeconds, onDismiss = { editRest = false }) { seconds ->
+                                        preferences.edit().putInt(restKey, seconds).apply()
+                                        restSeconds = seconds
+                                        editRest = false
+                                    }
                                     Button(onClick = npHapticClick { if (!wheels.isMoving(weighted)) onPlan(ex, wheels.weightKg, wheels.reps) },
                                         enabled = !wheels.isMoving(weighted), modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
@@ -5340,23 +5372,77 @@ private fun WorkoutTimeTile(label: String, ms: Long, modifier: Modifier = Modifi
     Surface(modifier, color = Panel, shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
             Text(label, color = Muted, fontSize = 11.sp)
-            Text(workoutClockLabel(ms), color = White, fontSize = 21.sp, maxLines = 1,
+            Text(workoutClockLabel(ms), color = White, fontFamily = workoutNumberFont(), fontSize = 21.sp, maxLines = 1,
                 style = TextStyle(fontFeatureSettings = "tnum"))
         }
     }
 }
 
 @Composable
-private fun LiveWorkoutClock(start: Long, pausedAt: Long, pausedMs: Long, onToggle: () -> Unit) {
+private fun workoutNumberFont(): FontFamily {
+    val dot = remember { FontFamily(androidx.compose.ui.text.font.Font(resId = R.font.ndot_47)) }
+    return if (LocalDotHeadings.current) dot else LocalClassicHeadings.current
+}
+
+@Composable
+private fun LiveWorkoutClock(start: Long, pausedAt: Long, pausedMs: Long) {
     val german = npLocale().language == "de"
     var now by remember(start) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(start) { while (true) { now = System.currentTimeMillis(); delay(250L) } }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        WorkoutTimeTile(if (german) "Aktiv" else "Active", activeWorkoutMillis(start, now, pausedAt, pausedMs), Modifier.weight(1f))
-        WorkoutTimeTile(if (german) "Gesamt" else "Total", if (start > 0L) now - start else 0L, Modifier.weight(1f))
-        SessionControlButton(if (pausedAt > 0L) "play" else "pause",
-            if (pausedAt > 0L) (if (german) "Zeit fortsetzen" else "Resume timer")
-            else (if (german) "Zeit pausieren" else "Pause timer"), onToggle)
+    LaunchedEffect(start, pausedAt) {
+        now = System.currentTimeMillis()
+        if (pausedAt == 0L) while (true) { delay(250L); now = System.currentTimeMillis() }
+    }
+    WorkoutTimeTile(if (german) "Aktive Zeit" else "Active time",
+        activeWorkoutMillis(start, now, pausedAt, pausedMs), Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun RestSecondsDialog(initial: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    val german = npLocale().language == "de"
+    val wheel = rememberLazyListState(initialFirstVisibleItemIndex = (initial / 5).coerceIn(0, 120))
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = Panel, shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(if (german) "Satzpause" else "Rest between sets", color = White, fontSize = 18.sp)
+                Spacer(Modifier.height(8.dp))
+                SetNumberWheel(if (german) "Dauer" else "Duration", wheel, 121, Modifier.fillMaxWidth()) {
+                    if (it == 0) (if (german) "Aus" else "Off") else workoutClockLabel(it * 5000L)
+                }
+                Button(onClick = { if (!wheel.isScrollInProgress) onSave(centeredWheelIndex(wheel) * 5) },
+                    enabled = !wheel.isScrollInProgress, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (german) "Übernehmen" else "Apply")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RestTimerStrip(deadline: Long, onChange: (Long) -> Unit) {
+    if (deadline <= 0L) return
+    val german = npLocale().language == "de"
+    var remaining by remember(deadline) { mutableLongStateOf((deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)) }
+    var editing by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    LaunchedEffect(deadline) {
+        val running = remaining > 0L
+        while (remaining > 0L) {
+            delay(200L)
+            remaining = (deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        }
+        if (running) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) {
+            Text(if (remaining == 0L) (if (german) "Satzpause fertig" else "Rest complete")
+                else (if (german) "Satzpause  " else "Rest  ") + workoutClockLabel(remaining + 999L), color = White,
+                fontFamily = if (remaining > 0L) workoutNumberFont() else FontFamily.Default)
+        }
+        SessionControlButton("close", if (german) "Satzpause ausblenden" else "Dismiss rest timer") { onChange(0L) }
+    }
+    if (editing) RestSecondsDialog(((remaining + 4999L) / 5000L * 5L).toInt(), onDismiss = { editing = false }) { seconds ->
+        onChange(if (seconds == 0) 0L else android.os.SystemClock.elapsedRealtime() + seconds * 1000L)
+        editing = false
     }
 }
 
@@ -5374,6 +5460,8 @@ private fun WorkoutSheetDialog(
     pausedAt: Long,
     pausedMs: Long,
     onTogglePause: () -> Unit,
+    restDeadline: Long,
+    onRestDeadline: (Long) -> Unit,
     onPlan: (Exercise, Float, Int) -> Unit,
     sessionId: String,
     onStartWorkout: () -> Unit,
@@ -5386,7 +5474,6 @@ private fun WorkoutSheetDialog(
     onDeleteWorkout: () -> Unit
 ) {
     val german = npLocale().language == "de"
-    var reordering by remember(workout.id, sessionId, isActive) { mutableStateOf(false) }
     var confirmFinish by remember(workout.id, sessionId) { mutableStateOf(false) }
     var confirmDelete by remember(workout.id) { mutableStateOf(false) }
     val scroll = rememberScrollState()
@@ -5399,7 +5486,6 @@ private fun WorkoutSheetDialog(
                     Box(Modifier.size(6.dp).background(if (isActive && pausedAt == 0L) Red else Muted, CircleShape))
                     Spacer(Modifier.width(8.dp))
                     Text(when {
-                        reordering -> if (german) "SORTIEREN" else "REORDER"
                         isActive && pausedAt > 0L -> if (german) "PAUSE" else "PAUSED"
                         isActive -> npString(R.string.np_3d6849f8dec5)
                         else -> if (german) "VORBEREITUNG" else "PREPARATION"
@@ -5409,21 +5495,18 @@ private fun WorkoutSheetDialog(
                 DisplayTitle(workout.name, ndot, fontSize = 28.sp)
                 if (isActive) {
                     Spacer(Modifier.height(10.dp))
-                    LiveWorkoutClock(startedAt, pausedAt, pausedMs, onTogglePause)
+                    LiveWorkoutClock(startedAt, pausedAt, pausedMs)
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (german) "ÜBUNGEN" else "EXERCISES", color = Muted, fontSize = 10.sp,
                         letterSpacing = 1.3.sp, modifier = Modifier.weight(1f))
-                    if (reordering) {
-                        SessionControlButton("check", if (german) "Sortieren abschließen" else "Finish reordering") { reordering = false }
-                    } else {
-                        SessionControlButton("plus", if (german) "Aus Katalog hinzufügen" else "Add from catalog", onAddExistingExercise)
-                        if (exercises.size > 1) SessionControlButton("move", if (german) "Sortiermodus" else "Reorder mode") { reordering = true }
+                    SessionControlButton("plus", if (german) "Aus Katalog hinzufügen" else "Add from catalog", onAddExistingExercise)
+                    if (!isActive) {
                         IconButton(onClick = npHapticClick(onEditWorkout), modifier = Modifier.size(48.dp)
                             .semantics { contentDescription = npString(R.string.np_6c4a58f36192) }) { WorkoutActionIcon(WorkoutAction.EDIT) }
                         IconButton(onClick = npHapticClick(onSaveTemplate), modifier = Modifier.size(48.dp)
                             .semantics { contentDescription = npString(R.string.np_7295825fe629) }) { WorkoutTemplateIcon() }
-                        if (!isActive) IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(48.dp)
+                        IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(48.dp)
                             .semantics { contentDescription = npString(R.string.np_081c6a21268a) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
                     }
                 }
@@ -5431,20 +5514,29 @@ private fun WorkoutSheetDialog(
                     viewportTop = it.positionInRoot().y
                     viewportBottom = viewportTop + it.size.height
                 }.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (reordering) Text(if (german) "Gedrückt halten und ziehen" else "Touch and hold to drag", color = Muted, fontSize = 12.sp)
-                    else if (!isActive && workout.note.isNotBlank()) Text(workout.note, color = Muted, fontSize = 12.sp)
+                    if (!isActive && workout.note.isNotBlank()) Text(workout.note, color = Muted, fontSize = 12.sp)
                     if (exercises.isEmpty()) Text(npString(R.string.np_71482b1a8014), color = Muted, fontSize = 13.sp)
-                    else WorkoutExerciseStack(workout, exercises, logs, todayStr, isActive, reordering, onPlan,
+                    else WorkoutExerciseStack(workout, exercises, logs, todayStr, isActive,
+                        { seconds -> onRestDeadline(android.os.SystemClock.elapsedRealtime() + seconds * 1000L) }, onPlan,
                         sessionId, scroll, viewportTop, viewportBottom, onReorderExercises, onSelectExercise, onQuickLog)
                     Spacer(Modifier.height(6.dp))
                 }
-                if (!reordering) Button(onClick = npHapticClick { if (isActive) confirmFinish = true else onStartWorkout() },
-                    enabled = isActive || exercises.isNotEmpty(), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).height(48.dp),
+                if (isActive) RestTimerStrip(restDeadline, onRestDeadline)
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isActive) Button(onClick = npHapticClick(onTogglePause), modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
+                        SessionControlGlyph(if (pausedAt > 0L) "play" else "pause", Bg)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (pausedAt > 0L) (if (german) "Weiter" else "Resume") else (if (german) "Pause" else "Pause"), fontSize = 12.sp)
+                    }
+                    Button(onClick = npHapticClick { if (isActive) confirmFinish = true else onStartWorkout() },
+                    enabled = isActive || exercises.isNotEmpty(), modifier = Modifier.weight(if (isActive) 1.45f else 1f).height(48.dp),
                     shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(
                         containerColor = if (isActive) Panel2 else White, contentColor = if (isActive) White else Bg)) {
                     SessionControlGlyph(if (isActive) "stop" else "play", if (isActive) White else Bg)
                     Spacer(Modifier.width(8.dp))
-                    Text(npString(if (isActive) R.string.np_c843c5c939d0 else R.string.np_bca3386909f2))
+                    Text(if (isActive) (if (german) "Beenden" else "End") else npString(R.string.np_bca3386909f2), fontSize = 12.sp)
+                    }
                 }
             }
         }
