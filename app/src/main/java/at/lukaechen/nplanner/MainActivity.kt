@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.82"
+private const val NPLANNER_VERSION = "0.82.1"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -6190,10 +6190,13 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
                 Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(Red, CircleShape))
                     Spacer(Modifier.width(8.dp))
-                    QuickDialogTitle(if (type == null) (if (german) "Neues Workout" else "New workout") else when(type) {
+                    QuickDialogTitle(if (type == null) {
+                        if (german) "Neues Workout" else "New workout"
+                    } else when (type) {
                         QuickWorkoutType.WEIGHTS -> if (german) "Gewicht" else "Weights"
                         QuickWorkoutType.CALISTHENICS -> "Calisthenics"
                         QuickWorkoutType.CARDIO -> "Cardio"
+                        null -> if (german) "Neues Workout" else "New workout"
                     }, ndot, Modifier.weight(1f))
                     if (type != null) {
                         IconButton(onClick = npHapticClick { type = null },
