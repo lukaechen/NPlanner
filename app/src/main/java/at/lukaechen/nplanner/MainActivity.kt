@@ -7,6 +7,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.gestures.scrollBy
+import kotlinx.coroutines.flow.collect
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -137,7 +144,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.67"
+private const val NPLANNER_VERSION = "0.68"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -4776,32 +4783,26 @@ private fun WorkoutSessionSummary(
 
 private const val MAX_SET_WEIGHT_KG = 500
 private const val QUARTERS_PER_KG = 4
+private const val MAX_SET_WEIGHT_TICKS = MAX_SET_WEIGHT_KG * QUARTERS_PER_KG
 private const val MAX_SET_REPS = 500
 
 private class SetWheelState(
-    val whole: LazyListState,
-    val fraction: LazyListState,
+    val weight: LazyListState,
     val repetitions: LazyListState
 ) {
-    val wholeKg: Int get() = centeredWheelIndex(whole)
-    val weightKg: Float get() {
-        val kg = wholeKg
-        return if (kg == MAX_SET_WEIGHT_KG) kg.toFloat()
-        else kg + centeredWheelIndex(fraction).toFloat() / QUARTERS_PER_KG
-    }
+    val weightKg: Float get() = centeredWheelIndex(weight).toFloat() / QUARTERS_PER_KG
     val reps: Int get() = centeredWheelIndex(repetitions) + 1
     fun isMoving(withWeight: Boolean): Boolean = repetitions.isScrollInProgress ||
-        (withWeight && (whole.isScrollInProgress || fraction.isScrollInProgress))
+        (withWeight && weight.isScrollInProgress)
 }
 
 @Composable
 private fun rememberSetWheelState(initialWeight: Float, initialReps: Int): SetWheelState {
     val ticks = ((if (initialWeight.isFinite()) initialWeight else 0f)
         .coerceIn(0f, MAX_SET_WEIGHT_KG.toFloat()) * QUARTERS_PER_KG).roundToInt()
-    val whole = rememberLazyListState(initialFirstVisibleItemIndex = ticks / QUARTERS_PER_KG)
-    val fraction = rememberLazyListState(initialFirstVisibleItemIndex = ticks % QUARTERS_PER_KG)
-    val repetitions = rememberLazyListState(initialFirstVisibleItemIndex = initialReps.coerceIn(1, MAX_SET_REPS) - 1)
-    return remember(whole, fraction, repetitions) { SetWheelState(whole, fraction, repetitions) }
+    val weight = rememberLazyListState(initialFirstVisibleItemIndex = ticks)
+    val reps = rememberLazyListState(initialFirstVisibleItemIndex = initialReps.coerceIn(1, MAX_SET_REPS) - 1)
+    return remember(weight, reps) { SetWheelState(weight, reps) }
 }
 
 private fun centeredWheelIndex(list: LazyListState): Int {
@@ -4811,6 +4812,24 @@ private fun centeredWheelIndex(list: LazyListState): Int {
         ?: list.firstVisibleItemIndex
 }
 
+// A gesture started on a wheel stays there, even when it hits its bounds.
+private object SetWheelScrollBoundary : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        Offset(0f, available.y)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        Velocity(0f, available.y)
+}
+
+private fun playSetWheelTick(view: android.view.View, settle: Boolean) {
+    if (!view.isHapticFeedbackEnabled || !view.isAttachedToWindow) return
+    val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (settle) android.view.HapticFeedbackConstants.SEGMENT_TICK
+        else android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+    } else android.view.HapticFeedbackConstants.CLOCK_TICK
+    view.performHapticFeedback(effect)
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SetNumberWheel(
@@ -4818,31 +4837,88 @@ private fun SetNumberWheel(
     list: LazyListState,
     count: Int,
     modifier: Modifier = Modifier,
+    coarseStep: Int = 0,
     valueLabel: (Int) -> String
 ) {
     val rowHeight = 38.dp
-    val selected by remember(list) { derivedStateOf { centeredWheelIndex(list) } }
-    val fling = rememberSnapFlingBehavior(lazyListState = list)
+    val selectedIndex by remember(list) { derivedStateOf { centeredWheelIndex(list) } }
+    val view = LocalView.current
+    val snap = rememberSnapFlingBehavior(lazyListState = list)
+    val maxVelocity = with(LocalDensity.current) { 1450.dp.toPx() }
+    val fling = remember(snap, maxVelocity) {
+        object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                val scroll = this
+                return with(snap) { scroll.performFling(initialVelocity.coerceIn(-maxVelocity, maxVelocity)) }
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(list, view) {
+        var previousIndex = centeredWheelIndex(list)
+        var gestureStart: Int? = null
+        var lastTick = -1000L
+        snapshotFlow { centeredWheelIndex(list) to list.isScrollInProgress }.collect { (index, moving) ->
+            val now = android.os.SystemClock.uptimeMillis()
+            if (moving) {
+                if (gestureStart == null) gestureStart = previousIndex
+                if (index != previousIndex && now - lastTick >= 38L) {
+                    playSetWheelTick(view, settle = false)
+                    lastTick = now
+                }
+            } else {
+                if (gestureStart?.let { it != index } == true && now - lastTick >= 38L) {
+                    playSetWheelTick(view, settle = true)
+                    lastTick = now
+                }
+                gestureStart = null
+            }
+            previousIndex = index
+        }
+    }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().height(rowHeight * 3).clip(RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center) {
+        val secondary = Muted
+        val primary = White
+        Text(label, color = secondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center)
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().height(rowHeight * 3).clip(RoundedCornerShape(14.dp))
+            .nestedScroll(SetWheelScrollBoundary), contentAlignment = Alignment.Center) {
             Box(Modifier.align(Alignment.Center).fillMaxWidth().height(rowHeight)
-                .background(Panel2, RoundedCornerShape(12.dp)))
+                .background(primary.copy(alpha = 0.075f), RoundedCornerShape(12.dp)))
             LazyColumn(state = list, flingBehavior = fling,
                 contentPadding = PaddingValues(vertical = rowHeight), modifier = Modifier.fillMaxSize()) {
                 items(count) { index ->
-                    val isSelected = index == selected
+                    val isSelected = index == selectedIndex
+                    val emphasize by animateFloatAsState(if (isSelected) 1f else 0f, tween(125), label = "wheelFocus")
                     Box(Modifier.fillMaxWidth().height(rowHeight)
                         .semantics { this.selected = isSelected }
                         .clickable { scope.launch { list.animateScrollToItem(index) } },
                         contentAlignment = Alignment.Center) {
-                        Text(valueLabel(index), color = if (isSelected) White else Muted,
-                            fontSize = if (isSelected) 23.sp else 15.sp,
-                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                            style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1)
+                        Text(valueLabel(index), color = primary,
+                            fontSize = 23.sp, fontWeight = FontWeight.Medium,
+                            style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = 0.32f + 0.68f * emphasize
+                                scaleX = 0.78f + 0.22f * emphasize
+                                scaleY = scaleX
+                            })
+                    }
+                }
+            }
+        }
+        if (coarseStep > 0) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (direction in listOf(-1, 1)) {
+                    val labelText = if (direction < 0) "−5 kg" else "+5 kg"
+                    val enabled = !list.isScrollInProgress && if (direction < 0) selectedIndex > 0 else selectedIndex < count - 1
+                    Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = enabled) {
+                            val target = (centeredWheelIndex(list) + direction * coarseStep).coerceIn(0, count - 1)
+                            scope.launch { list.animateScrollToItem(target) }
+                        }, contentAlignment = Alignment.Center) {
+                        Text(labelText, color = if (enabled) secondary else secondary.copy(alpha = 0.45f),
+                            fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                     }
                 }
             }
@@ -4855,32 +4931,16 @@ private fun StrengthSetWheels(wheels: SetWheelState, withWeight: Boolean) {
     val locale = npLocale()
     val german = locale.language == "de"
     val separator = java.text.DecimalFormatSymbols.getInstance(locale).decimalSeparator
-    val wholeKg by remember(wheels) { derivedStateOf { wheels.wholeKg } }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val fractions = listOf("00", "25", "50", "75")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (withWeight) {
-            SetNumberWheel("kg", wheels.whole, MAX_SET_WEIGHT_KG + 1, Modifier.weight(1f)) { it.toString() }
-            val fractions = listOf("00", "25", "50", "75")
-            val fractionLabel = if (german) "Viertel-kg" else "Quarter kg"
-            if (wholeKg == MAX_SET_WEIGHT_KG) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(fractionLabel, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(6.dp))
-                    Box(Modifier.fillMaxWidth().height(114.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.fillMaxWidth().height(38.dp).background(Panel2, RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center) {
-                            Text("${separator}00", color = White, fontSize = 23.sp)
-                        }
-                    }
-                }
-            } else {
-                SetNumberWheel(fractionLabel, wheels.fraction, QUARTERS_PER_KG, Modifier.weight(1f)) {
-                    "$separator${fractions[it]}"
-                }
+            SetNumberWheel(if (german) "Gewicht (kg)" else "Weight (kg)", wheels.weight,
+                MAX_SET_WEIGHT_TICKS + 1, Modifier.weight(1.25f), coarseStep = 5 * QUARTERS_PER_KG) { ticks ->
+                "${ticks / QUARTERS_PER_KG}$separator${fractions[ticks % QUARTERS_PER_KG]}"
             }
         }
-        SetNumberWheel(if (german) "Wdh." else "Reps", wheels.repetitions, MAX_SET_REPS, Modifier.weight(1f)) {
-            (it + 1).toString()
-        }
+        SetNumberWheel(if (german) "Wiederholungen" else "Reps", wheels.repetitions,
+            MAX_SET_REPS, Modifier.weight(1f)) { (it + 1).toString() }
     }
 }
 
