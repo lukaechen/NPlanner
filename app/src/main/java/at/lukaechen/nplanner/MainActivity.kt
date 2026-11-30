@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.82.1"
+private const val NPLANNER_VERSION = "0.82.2"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3658,7 +3658,7 @@ private fun TrainingScreen(
                         Row(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             WorkoutTemplateIcon(false); Text("VORLAGEN", color = White, fontSize = 12.sp,
-                                letterSpacing = 1.sp, modifier = Modifier.weight(1f)); Text("›", color = Red, fontSize = 22.sp)
+                                letterSpacing = 1.sp, modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -5624,10 +5624,6 @@ private fun SessionControlGlyph(symbol: String, ink: Color = White) {
         }
         when (symbol) {
             "back" -> { line(.72f,.22f,.33f,.50f); line(.33f,.50f,.72f,.78f) }
-            "types" -> {
-                drawCircle(ink, 1.7.dp.toPx(), pt(.30f,.34f)); drawCircle(ink, 1.7.dp.toPx(), pt(.70f,.34f))
-                drawCircle(ink, 1.7.dp.toPx(), pt(.30f,.70f)); drawCircle(ink, 1.7.dp.toPx(), pt(.70f,.70f))
-            }
             "close" -> { line(.27f,.27f,.73f,.73f); line(.73f,.27f,.27f,.73f) }
             "plus" -> { line(.22f,.50f,.78f,.50f); line(.50f,.22f,.50f,.78f) }
             "pause" -> { line(.34f,.23f,.34f,.77f); line(.66f,.23f,.66f,.77f) }
@@ -6091,7 +6087,13 @@ private fun WorkoutTemplateManager(
                                     color = Muted, fontSize = 11.sp)
                                 Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("›", color = Red, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                                    Button(onClick = npHapticClick { onPersonal(key) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg),
+                                        shape = RoundedCornerShape(13.dp), contentPadding = PaddingValues(horizontal = 14.dp),
+                                        modifier = Modifier.height(40.dp).weight(1f)) {
+                                        Text(if (npLocale().language == "de") "VERWENDEN" else "USE", fontSize = 11.sp, letterSpacing = 1.sp)
+                                    }
+                                    Spacer(Modifier.width(6.dp))
                                     IconButton(onClick = { onEdit(key) },
                                         modifier = Modifier.semantics { contentDescription = npString(R.string.np_bd648e366f1c) }) {
                                         WorkoutActionIcon(WorkoutAction.EDIT)
@@ -6174,8 +6176,9 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
     var chosen by remember(type) { mutableStateOf(emptyList<String>()) }
     var query by remember(type) { mutableStateOf("") }
     val available = remember(type, exercises) { exercises.filter { ex -> when (type) {
-        QuickWorkoutType.WEIGHTS -> ex.kind == ExerciseKind.WEIGHT
-        QuickWorkoutType.CALISTHENICS -> ex.kind == ExerciseKind.BODYWEIGHT
+        QuickWorkoutType.WEIGHTS -> ex.kind == ExerciseKind.WEIGHT ||
+            (ex.kind == ExerciseKind.BODYWEIGHT && ex.targetWeightKg > 0f)
+        QuickWorkoutType.CALISTHENICS -> ex.kind == ExerciseKind.BODYWEIGHT && ex.targetWeightKg <= 0f
         QuickWorkoutType.CARDIO -> ex.kind == ExerciseKind.CARDIO
         null -> false
     } } }
@@ -6198,12 +6201,6 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
                         QuickWorkoutType.CARDIO -> "Cardio"
                         null -> if (german) "Neues Workout" else "New workout"
                     }, ndot, Modifier.weight(1f))
-                    if (type != null) {
-                        IconButton(onClick = npHapticClick { type = null },
-                            modifier = Modifier.size(42.dp).semantics {
-                                contentDescription = if (german) "Workout-Art ändern" else "Change workout type"
-                            }) { SessionControlGlyph("types", Muted) }
-                    }
                     SessionControlButton("close", if (german) "Schließen" else "Close", onDismiss)
                 }
                 if (type == null) {
