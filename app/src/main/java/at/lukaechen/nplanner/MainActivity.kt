@@ -144,7 +144,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.68"
+private const val NPLANNER_VERSION = "0.69"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -4837,7 +4837,6 @@ private fun SetNumberWheel(
     list: LazyListState,
     count: Int,
     modifier: Modifier = Modifier,
-    coarseStep: Int = 0,
     valueLabel: (Int) -> String
 ) {
     val rowHeight = 38.dp
@@ -4907,22 +4906,7 @@ private fun SetNumberWheel(
                 }
             }
         }
-        if (coarseStep > 0) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (direction in listOf(-1, 1)) {
-                    val labelText = if (direction < 0) "−5 kg" else "+5 kg"
-                    val enabled = !list.isScrollInProgress && if (direction < 0) selectedIndex > 0 else selectedIndex < count - 1
-                    Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = enabled) {
-                            val target = (centeredWheelIndex(list) + direction * coarseStep).coerceIn(0, count - 1)
-                            scope.launch { list.animateScrollToItem(target) }
-                        }, contentAlignment = Alignment.Center) {
-                        Text(labelText, color = if (enabled) secondary else secondary.copy(alpha = 0.45f),
-                            fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                    }
-                }
-            }
-        }
+
     }
 }
 
@@ -4935,7 +4919,7 @@ private fun StrengthSetWheels(wheels: SetWheelState, withWeight: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (withWeight) {
             SetNumberWheel(if (german) "Gewicht (kg)" else "Weight (kg)", wheels.weight,
-                MAX_SET_WEIGHT_TICKS + 1, Modifier.weight(1.25f), coarseStep = 5 * QUARTERS_PER_KG) { ticks ->
+                MAX_SET_WEIGHT_TICKS + 1, Modifier.weight(1.25f)) { ticks ->
                 "${ticks / QUARTERS_PER_KG}$separator${fractions[ticks % QUARTERS_PER_KG]}"
             }
         }
@@ -5158,6 +5142,101 @@ private fun WorkoutExerciseStack(
 }
 
 @Composable
+private fun ActiveWorkoutFocus(
+    workout: Workout,
+    exercises: List<Exercise>,
+    logs: List<ExerciseLog>,
+    currentSets: List<ExerciseLog>,
+    today: String,
+    selectedId: String?,
+    onSelectFocus: (String) -> Unit,
+    onExerciseInfo: (Exercise) -> Unit,
+    onQuickLog: (ExerciseLog) -> Unit
+) {
+    val german = npLocale().language == "de"
+    val setsByExercise = remember(currentSets) { currentSets.groupBy { it.exerciseId } }
+    val activeIndex = exercises.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+    val current = exercises[activeIndex]
+    val ownSets = setsByExercise[current.id].orEmpty()
+    var showSets by remember(current.id) { mutableStateOf(false) }
+    val lastLog = logs.lastOrNull { it.exerciseId == current.id }
+    val showSetHistory = npHapticClick { showSets = !showSets }
+
+    Surface(color = Panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (german) "ÜBUNG ${activeIndex + 1} / ${exercises.size}" else "EXERCISE ${activeIndex + 1} / ${exercises.size}",
+                        color = Red, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Text(current.name, color = White, fontSize = 20.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = npHapticClick { onExerciseInfo(current) }, modifier = Modifier.semantics {
+                    contentDescription = npString(R.string.np_e643fc8f64d5)
+                }) { WorkoutInfoIcon() }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (current.kind != ExerciseKind.AMRAP) {
+                QuickWorkoutSet(current, workout, today, lastLog, onQuickLog)
+            } else {
+                Text(exerciseSummary(current), color = Muted, fontSize = 12.sp)
+            }
+            if (ownSets.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = showSetHistory)
+                    .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (german) "Erfasst: ${ownSets.size}" else "Logged: ${ownSets.size}",
+                        color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(if (showSets) "−" else "+", color = White, fontSize = 16.sp)
+                }
+                val visible = if (showSets) ownSets else ownSets.takeLast(1)
+                visible.forEachIndexed { index, log ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(npString(R.string.np_67c4677dcedc, ownSets.size - visible.size + index + 1),
+                            color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text(logSummary(current, log), color = White, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    if (exercises.size > 1) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (activeIndex > 0) {
+                TextButton(onClick = npHapticClick { onSelectFocus(exercises[activeIndex - 1].id) }, modifier = Modifier.weight(1f)) {
+                    Text(if (german) "‹ Zurück" else "‹ Previous", color = Muted)
+                }
+            }
+            if (activeIndex < exercises.lastIndex) {
+                TextButton(onClick = npHapticClick { onSelectFocus(exercises[activeIndex + 1].id) }, modifier = Modifier.weight(1f)) {
+                    Text(if (german) "Weiter ›" else "Next ›", color = White)
+                }
+            }
+        }
+        Text(if (german) "ÜBUNGEN" else "EXERCISES", color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            exercises.forEachIndexed { index, exercise ->
+                val selected = index == activeIndex
+                val count = setsByExercise[exercise.id]?.size ?: 0
+                val choose = npHapticClick { onSelectFocus(exercise.id) }
+                Surface(color = if (selected) Panel2 else Panel, shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().semantics { this.selected = selected }.clickable(onClick = choose)) {
+                    Row(Modifier.heightIn(min = 46.dp).padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text((index + 1).toString().padStart(2, '0'), color = if (selected) Red else Muted, fontSize = 11.sp)
+                        Text(exercise.name, color = White, fontSize = 13.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (count > 0) Text("$count×", color = Muted, fontSize = 11.sp)
+                        if (!selected) Text("›", color = Muted, fontSize = 15.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun WorkoutSheetDialog(
     ndot: FontFamily,
     todayStr: String,
@@ -5181,6 +5260,11 @@ private fun WorkoutSheetDialog(
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val german = npLocale().language == "de"
+    var focusId by remember(workout.id, sessionId) { mutableStateOf<String?>(null) }
+    var managing by remember(workout.id, sessionId) { mutableStateOf(false) }
+    val activeFocus = isActive && !managing && exercises.isNotEmpty()
     var viewportTop by remember { mutableFloatStateOf(0f) }
     var viewportBottom by remember { mutableFloatStateOf(0f) }
     val maxHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .88f
@@ -5195,9 +5279,18 @@ private fun WorkoutSheetDialog(
                     Text(if (isActive) npString(R.string.np_3d6849f8dec5) else npString(R.string.np_115e71776c64), color = if (isActive) Red else Muted,
                         fontFamily = FontFamily.Default, fontSize = 10.sp, letterSpacing = 1.3.sp,
                         modifier = Modifier.weight(1f))
+                    if (isActive) {
+                        TextButton(onClick = npHapticClick {
+                            managing = !managing
+                            scope.launch { scroll.scrollTo(0) }
+                        }) { Text(if (managing) (if (german) "Zur Einheit" else "Back to session")
+                            else (if (german) "Verwalten" else "Manage"), color = Muted, fontSize = 12.sp) }
+                    }
+                    if (!isActive || managing) {
                     IconButton(onClick = npHapticClick(onSaveTemplate), modifier = Modifier.semantics { contentDescription = npString(R.string.np_7295825fe629) }) { WorkoutTemplateIcon() }
                     IconButton(onClick = npHapticClick(onEditWorkout), modifier = Modifier.semantics { contentDescription = npString(R.string.np_6c4a58f36192) }) { WorkoutActionIcon(WorkoutAction.EDIT) }
                     IconButton(onClick = { confirmDelete = true }, modifier = Modifier.semantics { contentDescription = npString(R.string.np_081c6a21268a) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
+                    }
                 }
                 DisplayTitle(workout.name, ndot, fontSize = 25.sp)
                 Text(if (isActive) npString(R.string.np_912b94c66246 , exercises.size, currentSets.size) else npString(R.string.np_40119a2c9c19 , exercises.size),
@@ -5207,17 +5300,19 @@ private fun WorkoutSheetDialog(
                         color = Muted, fontSize = 10.sp)
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(color = Panel2, shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).clickable(onClick = npHapticClick(onAddExistingExercise))) {
-                        Text(npString(R.string.np_afafcf8171c4), color = White, fontSize = 12.sp, modifier = Modifier.padding(13.dp))
+                if (!isActive || managing || exercises.isEmpty()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(color = Panel2, shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).clickable(onClick = npHapticClick(onAddExistingExercise))) {
+                            Text(npString(R.string.np_afafcf8171c4), color = White, fontSize = 12.sp, modifier = Modifier.padding(13.dp))
+                        }
+                        Surface(color = Panel2, shape = RoundedCornerShape(14.dp), modifier = Modifier.clickable(onClick = npHapticClick(onAddNewExercise))) {
+                            Text(npString(R.string.np_694aa76eb977), color = White, fontSize = 12.sp, modifier = Modifier.padding(13.dp))
+                        }
                     }
-                    Surface(color = Panel2, shape = RoundedCornerShape(14.dp), modifier = Modifier.clickable(onClick = npHapticClick(onAddNewExercise))) {
-                        Text(npString(R.string.np_694aa76eb977), color = White, fontSize = 12.sp, modifier = Modifier.padding(13.dp))
-                    }
+                    Text(npString(R.string.np_339a27327c34),
+                        color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 9.dp, bottom = 10.dp))
                 }
-                Text(npString(R.string.np_339a27327c34),
-                    color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 9.dp, bottom = 10.dp))
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
                         .imePadding().onGloballyPositioned { coords ->
@@ -5226,14 +5321,20 @@ private fun WorkoutSheetDialog(
                         }.verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (workout.note.isNotBlank()) Text(workout.note, color = Muted, fontSize = 12.sp,
+                    if (!activeFocus && workout.note.isNotBlank()) Text(workout.note, color = Muted, fontSize = 12.sp,
                         modifier = Modifier.padding(bottom = 4.dp))
                     if (exercises.isEmpty()) {
                         Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                             Text(npString(R.string.np_71482b1a8014),
                                 color = Muted, fontSize = 13.sp, modifier = Modifier.padding(18.dp))
                         }
-                    } else WorkoutExerciseStack(workout, exercises, logs, todayStr, isActive, sessionId, scroll,
+                    } else if (activeFocus) {
+                        ActiveWorkoutFocus(workout, exercises, logs, currentSets, todayStr, focusId,
+                            onSelectFocus = { id ->
+                                focusId = id
+                                scope.launch { scroll.scrollTo(0) }
+                            }, onExerciseInfo = onSelectExercise, onQuickLog = onQuickLog)
+                    } else WorkoutExerciseStack(workout, exercises, logs, todayStr, false, sessionId, scroll,
                         viewportTop, viewportBottom, onReorderExercises, onSelectExercise, onQuickLog)
                     Spacer(Modifier.height(2.dp))
                 }
