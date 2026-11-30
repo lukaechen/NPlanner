@@ -132,7 +132,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.65"
+private const val NPLANNER_VERSION = "0.66"
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
 private enum class WinterSnowMode {
@@ -1167,6 +1167,81 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        fun readDayStatus(d: LocalDate): DayCompletionState {
+            if (d.isAfter(date)) return DayCompletionState.NONE
+            val dayKey = d.toString()
+            val daily by lazy(LazyThreadSafetyMode.NONE) {
+                var done = 0
+                var total = 0
+                for (rule in rules) {
+                    if (rule.optional || rule.kind == RuleKind.WEEKLY ||
+                        (rule.createdDate.isNotBlank() && rule.createdDate > dayKey)) continue
+                    val applies = if (rule.kind == RuleKind.ONE_TIME) {
+                        val due = oneTimeDue(rule)
+                        val completedOn = prefs.getString("one_time_done_date:${rule.id}", "").orEmpty()
+                            .takeIf(String::isNotBlank)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                        due != null && !d.isBefore(due) && (completedOn == null || !d.isAfter(completedOn))
+                    } else d.dayOfWeek.value in rule.days
+                    if (!applies) continue
+                    total++
+                    if (doneCount(rule, d) >= totalOf(rule)) done++
+                }
+                done to total
+            }
+            fun hasWeeklyCheck(excluded: Set<String> = emptySet()) = rules.any { rule ->
+                rule.kind == RuleKind.WEEKLY && rule.id !in excluded &&
+                    (rule.createdDate.isBlank() || rule.createdDate <= dayKey) && doneTodayForWeekly(rule, d)
+            }
+            fun state(done: Int, total: Int, weekly: Boolean) = when {
+                total > 0 && done >= total -> DayCompletionState.ALL
+                done > 0 || weekly -> DayCompletionState.PARTIAL
+                else -> DayCompletionState.NONE
+            }
+            if (d.isBefore(date)) {
+                val raw = prefs.getString("snap:$dayKey", null)
+                if (raw != null) {
+                    val status = runCatching {
+                        val obj = JSONObject(raw)
+                        val rows = obj.optJSONArray("items")
+                        val savedWeeklyIds = mutableSetOf<String>()
+                        var hasDailyRows = false
+                        var weeklyChecked = false
+                        var done = 0
+                        var total = 0
+                        for (i in 0 until (rows?.length() ?: 0)) {
+                            val row = rows?.optJSONArray(i) ?: continue
+                            val name = row.optString(0)
+                            if (name.isBlank()) continue
+                            val optional = row.optInt(3) == 1
+                            val metadata = row.optJSONObject(4)
+                            when {
+                                metadata != null && metadata.optString("kind") == "weekly" -> {
+                                    savedWeeklyIds.add(metadata.optString("id"))
+                                    weeklyChecked = weeklyChecked || metadata.optBoolean("checked")
+                                }
+                                metadata == null && optional && name.endsWith(" (Wochenziel)") -> weeklyChecked = true
+                                else -> {
+                                    hasDailyRows = true
+                                    if (!optional) {
+                                        val target = row.optInt(2, 1)
+                                        done += row.optInt(1).coerceAtMost(target)
+                                        total += target
+                                    }
+                                }
+                            }
+                        }
+                        if (!hasDailyRows) {
+                            done = runCatching { obj.getInt("done") }.getOrElse { daily.first }
+                            total = runCatching { obj.getInt("total") }.getOrElse { daily.second }
+                        }
+                        state(done, total, weeklyChecked || hasWeeklyCheck(savedWeeklyIds))
+                    }.getOrNull()
+                    if (status != null) return status
+                }
+            }
+            return state(daily.first, daily.second, hasWeeklyCheck())
+        }
+
         fun readDaySnapshot(d: LocalDate): DaySnapshot {
             val live = daySnapshot(d)
             if (d == date || d.isAfter(date)) return live
@@ -1405,6 +1480,8 @@ class MainActivity : ComponentActivity() {
                             ndot = ndot,
                             today = date,
                             historyDots = historyDots,
+                            statusFor = ::readDayStatus,
+                            historyRules = rules,
                             snapshotFor = ::readDaySnapshot,
                             doneCountFor = ::doneCount,
                             onHapticTick = { triggerHaptic(context, haptic, HapticStyle.TICK) },
@@ -1684,6 +1761,8 @@ private data class DaySnapshot(
             else -> DayCompletionState.NONE
         }
 }
+
+private data class HistoryDay(val date: LocalDate, val state: DayCompletionState)
 
 private enum class DayCompletionState { ALL, PARTIAL, NONE }
 
@@ -2473,7 +2552,9 @@ private fun HistoryScreen(
     ndot: FontFamily,
     today: LocalDate,
     historyDots: Boolean,
+    statusFor: (LocalDate) -> DayCompletionState,
     snapshotFor: (LocalDate) -> DaySnapshot,
+    historyRules: List<Rule>,
     doneCountFor: (Rule, LocalDate) -> Int,
     onHapticTick: () -> Unit,
     tick: Int
@@ -2481,7 +2562,7 @@ private fun HistoryScreen(
     var yearScope by remember { mutableStateOf(false) }
     var currentMonth by remember { mutableStateOf(YearMonth.from(today)) }
     var currentYear by remember { mutableIntStateOf(today.year) }
-    var selectedDate by remember { mutableStateOf(today) }
+    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
 
     val subtitle = if (yearScope) {
         npString(R.string.np_606a26e6f91d , currentYear)
@@ -2503,12 +2584,14 @@ private fun HistoryScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ChoiceChip(npString(R.string.np_da13625eeb37), !yearScope, Modifier.width(82.dp)) {
                     if (yearScope) {
+                        selectedDate = null
                         yearScope = false
                         onHapticTick()
                     }
                 }
                 ChoiceChip(npString(R.string.np_956a6e5ab6c7), yearScope, Modifier.width(82.dp)) {
                     if (!yearScope) {
+                        selectedDate = null
                         yearScope = true
                         currentYear = currentMonth.year
                         onHapticTick()
@@ -2526,6 +2609,7 @@ private fun HistoryScreen(
                         .clip(CircleShape)
                         .background(Panel)
                         .clickable {
+                            selectedDate = null
                             if (yearScope) currentYear -= 1 else currentMonth = currentMonth.minusMonths(1)
                             onHapticTick()
                         },
@@ -2539,6 +2623,7 @@ private fun HistoryScreen(
                         .clip(CircleShape)
                         .background(if (canGoNext) Panel else npNeutral(0xFF101010))
                         .clickable(enabled = canGoNext) {
+                            selectedDate = null
                             if (yearScope) currentYear += 1 else currentMonth = currentMonth.plusMonths(1)
                             onHapticTick()
                         },
@@ -2550,9 +2635,9 @@ private fun HistoryScreen(
         Spacer(Modifier.height(14.dp))
 
         if (!yearScope) {
-            val monthSnapshots = remember(currentMonth, tick) {
+            val monthSnapshots = remember(currentMonth, today, historyRules, tick) {
                 (1..currentMonth.lengthOfMonth()).map { day ->
-                    snapshotFor(currentMonth.atDay(day))
+                    HistoryDay(currentMonth.atDay(day), statusFor(currentMonth.atDay(day)))
                 }
             }
             val perfectDays = monthSnapshots.count { !it.date.isAfter(today) && it.state == DayCompletionState.ALL }
@@ -2648,24 +2733,21 @@ private fun HistoryScreen(
                 }
             }
 
-            val selectedSnap = remember(selectedDate, tick) { snapshotFor(selectedDate) }
-            Spacer(Modifier.height(14.dp))
-            DayDetailCard(
-                snap = selectedSnap,
-                isToday = selectedDate == today,
-                doneCountFor = doneCountFor,
-                ndot = ndot
-            )
+            selectedDate?.takeIf { YearMonth.from(it) == currentMonth && !it.isAfter(today) }?.let { day ->
+                val snap = remember(day, today, historyRules, tick) { snapshotFor(day) }
+                Spacer(Modifier.height(14.dp))
+                DayDetailCard(snap, day == today, doneCountFor, ndot)
+            }
         } else {
             // Jahresrueckblick
-            val yearData = remember(currentYear, tick) {
+            val yearData = remember(currentYear, today, historyRules, tick) {
                 var allCount = 0
                 var partialCount = 0
                 var noneCount = 0
                 val daysInYear = Year.of(currentYear).length()
                 val allYearSnaps = (1..daysInYear).map { dayOfYear ->
                     val d = LocalDate.ofYearDay(currentYear, dayOfYear)
-                    val s = snapshotFor(d)
+                    val s = HistoryDay(d, statusFor(d))
                     if (!d.isAfter(today)) {
                         when (s.state) {
                             DayCompletionState.ALL -> allCount++
@@ -2675,15 +2757,10 @@ private fun HistoryScreen(
                     }
                     s
                 }
-                val months = (1..12).map { m ->
-                    val ym = YearMonth.of(currentYear, m)
-                    val snaps = (1..ym.lengthOfMonth()).map { d -> snapshotFor(ym.atDay(d)) }
-                    ym to snaps
-                }
-                Triple(allYearSnaps, months, Triple(allCount, partialCount, noneCount))
+                allYearSnaps to Triple(allCount, partialCount, noneCount)
             }
 
-            val (allYearSnaps, monthsList, counts) = yearData
+            val (allYearSnaps, counts) = yearData
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MiniYearStat(npString(R.string.np_dba8c7f0f351), "${counts.first}", Red, Modifier.weight(1f), ndot)
                 MiniYearStat("TEILWEISE", "${counts.second}", White, Modifier.weight(1f), ndot)
@@ -2757,19 +2834,19 @@ private fun HistoryScreen(
                     }
                 }
 
-                // Detail-Karte auch beim Tippen auf einen Punkt in der Jahres-Matrix
-                val selectedYearSnap = remember(selectedDate, tick) {
-                    snapshotFor(if (selectedDate.year == currentYear) selectedDate else today)
+                selectedDate?.takeIf { it.year == currentYear && !it.isAfter(today) }?.let { day ->
+                    val snap = remember(day, today, historyRules, tick) { snapshotFor(day) }
+                    Spacer(Modifier.height(12.dp))
+                    DayDetailCard(snap, day == today, doneCountFor, ndot)
                 }
-                Spacer(Modifier.height(12.dp))
-                DayDetailCard(
-                    snap = selectedYearSnap,
-                    isToday = selectedYearSnap.date == today,
-                    doneCountFor = doneCountFor,
-                    ndot = ndot
-                )
             } else {
-                // Kalender-Ansicht nach Monaten
+                val monthsList = remember(currentYear, allYearSnaps) {
+                    (1..12).map { month ->
+                        val ym = YearMonth.of(currentYear, month)
+                        val start = ym.atDay(1).dayOfYear - 1
+                        ym to allYearSnaps.subList(start, start + ym.lengthOfMonth())
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     monthsList.chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2782,9 +2859,7 @@ private fun HistoryScreen(
                                         .weight(1f)
                                         .clickable {
                                             currentMonth = ym
-                                            val targetDay = today.dayOfMonth.coerceAtMost(ym.lengthOfMonth())
-                                            val candidate = ym.atDay(targetDay)
-                                            selectedDate = if (candidate.isAfter(today)) today else candidate
+                                            selectedDate = null
                                             yearScope = false
                                             onHapticTick()
                                         }
@@ -2887,7 +2962,7 @@ private fun MonthDayCell(
 @Composable
 private fun YearMonthCard(
     ym: YearMonth,
-    snaps: List<DaySnapshot>,
+    snaps: List<HistoryDay>,
     today: LocalDate,
     modifier: Modifier = Modifier
 ) {
