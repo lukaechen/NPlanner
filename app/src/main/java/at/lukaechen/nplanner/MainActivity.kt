@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.82.4"
+private const val NPLANNER_VERSION = "0.83"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -4152,9 +4152,18 @@ private fun TrainingScreen(
                     }
                 },
                 onQuickLog = { log -> onLogSet(log.copy(workoutId = workout.id)) },
-                onEditWorkout = {
-                    onHapticTick()
-                    editingWorkout = workout
+                onRenameWorkout = { name ->
+                    val clean = name.trim()
+                    if (clean.isNotBlank()) onUpdateWorkout(workout.copy(name = clean))
+                },
+                onRemoveExercise = { exerciseId ->
+                    if (!isActive && exerciseId in workout.exerciseIds) {
+                        onUpdateWorkout(workout.copy(
+                            exerciseIds = workout.exerciseIds - exerciseId,
+                            amrapTargets = workout.amrapTargets - exerciseId,
+                            targetWeights = workout.targetWeights - exerciseId
+                        ))
+                    }
                 },
                 onDeleteWorkout = {
                     if (activeWorkoutSessionId == workout.id) finishWorkout()
@@ -5321,7 +5330,8 @@ private fun WorkoutExerciseStack(
     viewportBottom: Float,
     onReorder: (List<String>) -> Unit,
     onSelect: (Exercise) -> Unit,
-    onQuickLog: (ExerciseLog) -> Unit
+    onQuickLog: (ExerciseLog) -> Unit,
+    onRemoveExercise: ((String) -> Unit)? = null
 ) {
     val restInProgress = restDeadline > 0L || frozenRest > 0L
     var order by remember(workout.id) { mutableStateOf(exercises.map { it.id }) }
@@ -5457,6 +5467,11 @@ private fun WorkoutExerciseStack(
                                 Text(ex.name, color = White, fontSize = 15.sp, lineHeight = 19.sp)
                                 Text(if (isActive) npString(R.string.np_1221f3fe1563 , ownLogs.size) else npString(R.string.np_eb94cc90f3be , index + 1, exerciseKindLabel(ex.kind)),
                                     color = if (ownLogs.isNotEmpty()) Red else Muted, fontSize = 10.sp)
+                            }
+                            if (onRemoveExercise != null) {
+                                IconButton(onClick = npHapticClick { onRemoveExercise(id) }, modifier = Modifier.semantics {
+                                    contentDescription = if (german) "${ex.name} entfernen" else "Remove ${ex.name}"
+                                }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
                             }
                             IconButton(onClick = { latestSelect(ex) }, enabled = setFlow.running == null && setFlow.restFor == null, modifier = Modifier.semantics { contentDescription = npString(R.string.np_e643fc8f64d5) }) { WorkoutInfoIcon() }
                             val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f,
@@ -5868,7 +5883,8 @@ private fun WorkoutSheetDialog(
     onStartWorkout: (WorkoutLoggingMode) -> Unit,
     onFinishWorkout: () -> Unit,
     onAddExistingExercise: () -> Unit,
-    onEditWorkout: () -> Unit,
+    onRenameWorkout: (String) -> Unit,
+    onRemoveExercise: (String) -> Unit,
     onReorderExercises: (List<String>) -> Unit,
     onQuickLog: (ExerciseLog) -> Unit,
     onDeleteWorkout: () -> Unit
@@ -5876,6 +5892,8 @@ private fun WorkoutSheetDialog(
     val german = npLocale().language == "de"
     var confirmFinish by remember(workout.id, sessionId) { mutableStateOf(false) }
     var confirmDelete by remember(workout.id) { mutableStateOf(false) }
+    var renameWorkout by remember(workout.id) { mutableStateOf(false) }
+    var renameText by remember(workout.id, workout.name) { mutableStateOf(workout.name) }
     val scroll = rememberScrollState()
     var viewportTop by remember { mutableFloatStateOf(0f) }
     var viewportBottom by remember { mutableFloatStateOf(0f) }
@@ -5892,7 +5910,13 @@ private fun WorkoutSheetDialog(
                     }, color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
                     SessionControlButton("close", if (german) "Ansicht schließen" else "Close view", onDismiss)
                 }
-                DisplayTitle(workout.name, ndot, fontSize = 28.sp)
+                DisplayTitle(workout.name.uppercase(npLocale()), ndot, fontSize = 28.sp,
+                    modifier = Modifier.semantics {
+                        contentDescription = if (german) "Workout umbenennen" else "Rename workout"
+                    }.clickable(enabled = !isActive, onClick = npHapticClick {
+                        renameText = workout.name
+                        renameWorkout = true
+                    }))
                 if (isActive) {
                     Spacer(Modifier.height(10.dp))
                     if (loggingMode == WorkoutLoggingMode.LIVE) LiveWorkoutClock(startedAt, restDeadline, setFlow)
@@ -5903,8 +5927,6 @@ private fun WorkoutSheetDialog(
                         letterSpacing = 1.3.sp, modifier = Modifier.weight(1f))
                     SessionControlButton("plus", if (german) "Aus Katalog hinzufügen" else "Add from catalog", onAddExistingExercise)
                     if (!isActive) {
-                        IconButton(onClick = npHapticClick(onEditWorkout), modifier = Modifier.size(48.dp)
-                            .semantics { contentDescription = npString(R.string.np_6c4a58f36192) }) { WorkoutActionIcon(WorkoutAction.EDIT) }
                         IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(48.dp)
                             .semantics { contentDescription = npString(R.string.np_081c6a21268a) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
                     }
@@ -5938,7 +5960,8 @@ private fun WorkoutSheetDialog(
                     if (exercises.isEmpty()) Text(npString(R.string.np_71482b1a8014), color = Muted, fontSize = 13.sp)
                     else WorkoutExerciseStack(workout, exercises, logs, todayStr, isActive, loggingMode,
                         onStartSetRest, setFlow, restDeadline, frozenRest, pausedAt > 0L, onPlan,
-                        sessionId, scroll, viewportTop, viewportBottom, onReorderExercises, onSelectExercise, onQuickLog)
+                        sessionId, scroll, viewportTop, viewportBottom, onReorderExercises, onSelectExercise, onQuickLog,
+                        onRemoveExercise = if (isActive) null else onRemoveExercise)
                     Spacer(Modifier.height(70.dp))
                 }
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -5976,6 +5999,18 @@ private fun WorkoutSheetDialog(
             }
         }
     }
+    if (renameWorkout && !isActive) AlertDialog(
+        onDismissRequest = { renameWorkout = false }, containerColor = Panel,
+        title = { Text(if (german) "WORKOUT UMBENENNEN" else "RENAME WORKOUT", color = White, fontSize = 17.sp) },
+        text = {
+            OutlinedTextField(renameText, { renameText = it.take(48) }, singleLine = true,
+                label = { Text(if (german) "Name" else "Name") })
+        },
+        confirmButton = { TextButton(onClick = {
+            val clean = renameText.trim()
+            if (clean.isNotBlank()) { onRenameWorkout(clean); renameWorkout = false }
+        }) { Text(if (german) "Speichern" else "Save") } },
+        dismissButton = { TextButton(onClick = { renameWorkout = false }) { Text(npString(R.string.np_07af7cb30fca)) } })
     if (confirmFinish && isActive) AlertDialog(onDismissRequest = { confirmFinish = false }, containerColor = Panel,
         title = { Text(if (german) "Training beenden?" else "End workout?", color = White) },
         confirmButton = { TextButton(onClick = { confirmFinish = false; onFinishWorkout() }) { Text(npString(R.string.np_c843c5c939d0), color = Red) } },
