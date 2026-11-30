@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -144,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.73"
+private const val NPLANNER_VERSION = "0.74"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3381,6 +3382,7 @@ private fun TrainingScreen(
     var activeWorkoutSessionId by remember { mutableStateOf(sessionPrefs.getString("active_workout", null)) }
     var sessionStartedAt by remember { mutableStateOf(sessionPrefs.getLong("started_at", 0L)) }
     var restDeadline by remember { mutableLongStateOf(0L) }
+    val setFlow = remember(activeWorkoutSessionId) { PhoneSetFlow() }
     var workoutPausedAt by remember { mutableLongStateOf(sessionPrefs.getLong("workout_paused_at", 0L)) }
     var workoutPausedMs by remember { mutableLongStateOf(sessionPrefs.getLong("workout_paused_ms", 0L)) }
     fun toggleWorkoutClock() {
@@ -4024,6 +4026,7 @@ private fun TrainingScreen(
                 pausedMs = workoutPausedMs,
                 onTogglePause = ::toggleWorkoutClock,
                 restDeadline = restDeadline,
+                setFlow = setFlow,
                 onRestDeadline = { restDeadline = it },
                 onPlan = { ex, kg, reps ->
                     onUpdateWorkout(workout.copy(
@@ -4991,7 +4994,8 @@ private fun StrengthSetWheels(wheels: SetWheelState, withWeight: Boolean) {
 @Composable
 private fun QuickWorkoutSet(
     exercise: Exercise, workout: Workout, today: String, lastLog: ExerciseLog?,
-    onSave: (ExerciseLog) -> Unit, editing: ExerciseLog? = null
+    onSave: (ExerciseLog) -> Unit, editing: ExerciseLog? = null,
+    startingStrengthSet: Boolean = false
 ) {
     val weighted = exercise.kind == ExerciseKind.WEIGHT
     val strength = weighted || exercise.kind == ExerciseKind.BODYWEIGHT
@@ -5055,11 +5059,26 @@ private fun QuickWorkoutSet(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(46.dp)) {
             Text(when {
                 editing != null -> if (npLocale().language == "de") "Speichern" else "Save"
+                startingStrengthSet -> if (npLocale().language == "de") "Satz starten" else "Start set"
                 exercise.kind == ExerciseKind.CARDIO -> "+ EINTRAG"
                 else -> "+ SATZ"
             }, fontSize = 12.sp)
         }
     }
+}
+
+private class PhoneSetFlow {
+    var running by mutableStateOf<ExerciseLog?>(null)
+    var draft by mutableStateOf<ExerciseLog?>(null)
+    var restFor by mutableStateOf<String?>(null)
+}
+
+@Composable
+private fun PhoneSetAction(label: String, enabled: Boolean, action: () -> Unit) {
+    Button(onClick = npHapticClick(action), enabled = enabled,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) { Text(label) }
 }
 
 @Composable
@@ -5070,6 +5089,9 @@ private fun WorkoutExerciseStack(
     today: String,
     isActive: Boolean,
     onStartRest: (Int) -> Unit,
+    setFlow: PhoneSetFlow,
+    restInProgress: Boolean,
+    workoutPaused: Boolean,
     onPlan: (Exercise, Float, Int) -> Unit,
     sessionId: String,
     scrollState: ScrollState,
@@ -5085,7 +5107,7 @@ private fun WorkoutExerciseStack(
     var grabOffset by remember { mutableFloatStateOf(0f) }
     var listTop by remember { mutableFloatStateOf(0f) }
     var expandedId by remember(workout.id, sessionId, isActive) {
-        mutableStateOf(if (isActive) exercises.firstOrNull()?.id else null)
+        mutableStateOf(if (isActive) setFlow.running?.exerciseId ?: setFlow.restFor ?: exercises.firstOrNull()?.id else null)
     }
     val german = npLocale().language == "de"
     val preferences = NPlannerStore.get(LocalContext.current)
@@ -5198,7 +5220,11 @@ private fun WorkoutExerciseStack(
                                     onDragCancel = { order = latestExercises.map { it.id }; draggedId = null }
                                 )
                             } else Modifier).clickable(
-                                onClick = npHapticClick { expandedId = if (expanded) null else id }
+                                onClick = npHapticClick {
+                                    val lockedId = setFlow.running?.exerciseId ?: setFlow.restFor
+                                    if (lockedId == null) expandedId = if (expanded) null else id
+                                    else expandedId = lockedId
+                                }
                             ).padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -5209,7 +5235,7 @@ private fun WorkoutExerciseStack(
                                 Text(if (isActive) npString(R.string.np_1221f3fe1563 , ownLogs.size) else npString(R.string.np_eb94cc90f3be , index + 1, exerciseKindLabel(ex.kind)),
                                     color = if (ownLogs.isNotEmpty()) Red else Muted, fontSize = 10.sp)
                             }
-                            IconButton(onClick = { latestSelect(ex) }, modifier = Modifier.semantics { contentDescription = npString(R.string.np_e643fc8f64d5) }) { WorkoutInfoIcon() }
+                            IconButton(onClick = { latestSelect(ex) }, enabled = setFlow.running == null && setFlow.restFor == null, modifier = Modifier.semantics { contentDescription = npString(R.string.np_e643fc8f64d5) }) { WorkoutInfoIcon() }
                             val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f,
                                 animationSpec = tween(160), label = "exerciseChevron")
                             Canvas(Modifier.size(20.dp).graphicsLayer { rotationZ = arrowRotation }) {
@@ -5224,25 +5250,65 @@ private fun WorkoutExerciseStack(
                         if (expanded) {
                             Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
                                 if (isActive && ex.kind != ExerciseKind.AMRAP) {
-                                    val restKey = "rest_target:${workout.id}:$id"
-                                    var restSeconds by remember(restKey) { mutableIntStateOf(preferences.getInt(restKey, 0).coerceIn(0, 600)) }
-                                    var editRest by remember(restKey) { mutableStateOf(false) }
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        TextButton(onClick = { editRest = true }, modifier = Modifier.weight(1f)) {
-                                            Text(if (restSeconds == 0) (if (german) "Satzpause einstellen" else "Set rest time")
-                                                else (if (german) "Satzpause " else "Rest ") + workoutClockLabel(restSeconds * 1000L), color = Muted)
+                                    val running = setFlow.running
+                                    val pending = setFlow.restFor
+                                    val strength = ex.kind == ExerciseKind.WEIGHT || ex.kind == ExerciseKind.BODYWEIGHT
+                                    when {
+                                        running != null && running.exerciseId == id -> {
+                                            Text(if (german) "SATZ LÄUFT" else "SET IN PROGRESS", color = Red,
+                                                fontSize = 10.sp, letterSpacing = 1.3.sp)
+                                            DisplayTitle(logSummary(ex, running), workoutNumberFont(), fontSize = 23.sp)
+                                            PhoneSetAction(if (german) "Satz fertig" else "Finish set", !workoutPaused) {
+                                                if (setFlow.running?.id == running.id) {
+                                                    setFlow.running = null
+                                                    setFlow.restFor = id
+                                                    onQuickLog(running)
+                                                }
+                                            }
+                                            TextButton(onClick = {
+                                                setFlow.draft = running
+                                                setFlow.running = null
+                                            }) { Text(if (german) "Zurück zur Eingabe" else "Back to values", color = Muted) }
                                         }
-                                        if (restSeconds > 0) SessionControlButton("play", if (german) "Satzpause starten" else "Start set rest") { onStartRest(restSeconds) }
+                                        pending == id -> {
+                                            val restKey = "rest_target:${workout.id}:$id"
+                                            val initial = preferences.getInt(restKey, 0).coerceIn(0, 600)
+                                            val wheel = rememberLazyListState(initialFirstVisibleItemIndex = (initial / 5).coerceIn(0, 120))
+                                            SetNumberWheel(if (german) "Satzpause" else "Set rest", wheel, 121, Modifier.fillMaxWidth()) {
+                                                if (it == 0) (if (german) "Aus" else "Off") else workoutClockLabel(it * 5000L)
+                                            }
+                                            val restSeconds = centeredWheelIndex(wheel) * 5
+                                            PhoneSetAction(if (restSeconds > 0) (if (german) "Pause starten" else "Start rest")
+                                                else (if (german) "Ohne Pause weiter" else "Continue without rest"),
+                                                !wheel.isScrollInProgress && !workoutPaused) {
+                                                if (setFlow.restFor == id && !wheel.isScrollInProgress) {
+                                                    setFlow.restFor = null
+                                                    val seconds = centeredWheelIndex(wheel) * 5
+                                                    if (seconds > 0) onStartRest(seconds)
+                                                }
+                                            }
+                                            if (restSeconds > 0) TextButton(onClick = { setFlow.restFor = null }) {
+                                                Text(if (german) "Ohne Pause weiter" else "Skip rest", color = Muted)
+                                            }
+                                        }
+                                        running != null || pending != null || restInProgress || workoutPaused -> {
+                                            Text(when {
+                                                workoutPaused -> if (german) "Training pausiert" else "Workout paused"
+                                                restInProgress -> if (german) "Satzpause läuft" else "Rest in progress"
+                                                else -> if (german) "Andere Übung läuft" else "Another exercise is in progress"
+                                            }, color = Muted, fontSize = 12.sp)
+                                        }
+                                        strength -> {
+                                            val seed = setFlow.draft?.takeIf { it.exerciseId == id } ?: lastLog
+                                            QuickWorkoutSet(ex, workout, today, seed, onSave = { log ->
+                                                if (setFlow.running == null && setFlow.restFor == null) {
+                                                    setFlow.draft = null
+                                                    setFlow.running = log
+                                                }
+                                            }, startingStrengthSet = true)
+                                        }
+                                        else -> QuickWorkoutSet(ex, workout, today, lastLog, onSave = onQuickLog)
                                     }
-                                    if (editRest) RestSecondsDialog(restSeconds, onDismiss = { editRest = false }) { seconds ->
-                                        preferences.edit().putInt(restKey, seconds).apply()
-                                        restSeconds = seconds
-                                        editRest = false
-                                    }
-                                    QuickWorkoutSet(ex, workout, today, lastLog, { log ->
-                                        onQuickLog(log)
-                                        if (restSeconds > 0) onStartRest(restSeconds)
-                                    })
                                     LiveExerciseSets(workout, ex, ownLogs, today, onQuickLog)
                                 } else if (!isActive && ex.kind in listOf(ExerciseKind.WEIGHT, ExerciseKind.BODYWEIGHT)) {
                                     val weighted = ex.kind == ExerciseKind.WEIGHT
@@ -5421,24 +5487,45 @@ private fun RestSecondsDialog(initial: Int, onDismiss: () -> Unit, onSave: (Int)
 private fun RestTimerStrip(deadline: Long, onChange: (Long) -> Unit) {
     if (deadline <= 0L) return
     val german = npLocale().language == "de"
-    var remaining by remember(deadline) { mutableLongStateOf((deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)) }
+    var remaining by remember(deadline) { mutableLongStateOf(((deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L) + 999L) / 1000L * 1000L) }
+    val baseDuration = remember(deadline) { remaining.coerceAtLeast(1L) }
+    val fraction = remember(deadline) { mutableFloatStateOf(1f) }
     var editing by remember { mutableStateOf(false) }
     val view = LocalView.current
     LaunchedEffect(deadline) {
         val running = remaining > 0L
         while (remaining > 0L) {
-            delay(200L)
-            remaining = (deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            withFrameNanos { }
+            val left = (deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            fraction.floatValue = (left.toFloat() / baseDuration).coerceIn(0f, 1f)
+            remaining = if (left == 0L) 0L else ((left + 999L) / 1000L) * 1000L
         }
         if (running) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        editing = false
+        onChange(0L)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) {
             Text(if (remaining == 0L) (if (german) "Satzpause fertig" else "Rest complete")
-                else (if (german) "Satzpause  " else "Rest  ") + workoutClockLabel(remaining + 999L), color = White,
+                else (if (german) "Satzpause  " else "Rest  ") + workoutClockLabel(remaining), color = White,
                 fontFamily = if (remaining > 0L) workoutNumberFont() else FontFamily.Default)
         }
         SessionControlButton("close", if (german) "Satzpause ausblenden" else "Dismiss rest timer") { onChange(0L) }
+    }
+    val filledInk = Red
+    val emptyInk = Muted.copy(alpha = .35f)
+    Canvas(Modifier.fillMaxWidth().height(9.dp)) {
+        val step = size.width / 12f
+        val radius = minOf(2.7.dp.toPx(), step * .35f)
+        for (i in 0 until 12) {
+            val center = Offset(step * (i + .5f), size.height / 2f)
+            drawCircle(emptyInk, radius, center)
+            val fill = (fraction.floatValue * 12f - i).coerceIn(0f, 1f)
+            if (fill > 0f) {
+                val edge = center.x - radius + 2f * radius * fill
+                clipRect(right = edge) { drawCircle(filledInk, radius, center) }
+            }
+        }
     }
     if (editing) RestSecondsDialog(((remaining + 4999L) / 5000L * 5L).toInt(), onDismiss = { editing = false }) { seconds ->
         onChange(if (seconds == 0) 0L else android.os.SystemClock.elapsedRealtime() + seconds * 1000L)
@@ -5461,6 +5548,7 @@ private fun WorkoutSheetDialog(
     pausedMs: Long,
     onTogglePause: () -> Unit,
     restDeadline: Long,
+    setFlow: PhoneSetFlow,
     onRestDeadline: (Long) -> Unit,
     onPlan: (Exercise, Float, Int) -> Unit,
     sessionId: String,
@@ -5517,7 +5605,8 @@ private fun WorkoutSheetDialog(
                     if (!isActive && workout.note.isNotBlank()) Text(workout.note, color = Muted, fontSize = 12.sp)
                     if (exercises.isEmpty()) Text(npString(R.string.np_71482b1a8014), color = Muted, fontSize = 13.sp)
                     else WorkoutExerciseStack(workout, exercises, logs, todayStr, isActive,
-                        { seconds -> onRestDeadline(android.os.SystemClock.elapsedRealtime() + seconds * 1000L) }, onPlan,
+                        { seconds -> onRestDeadline(android.os.SystemClock.elapsedRealtime() + seconds * 1000L) },
+                        setFlow, restDeadline > 0L, pausedAt > 0L, onPlan,
                         sessionId, scroll, viewportTop, viewportBottom, onReorderExercises, onSelectExercise, onQuickLog)
                     Spacer(Modifier.height(6.dp))
                 }
