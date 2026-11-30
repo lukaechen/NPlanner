@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.79"
+private const val NPLANNER_VERSION = "0.80"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3647,20 +3647,23 @@ private fun TrainingScreen(
         when (subPage) {
             // ================= UNTERSEITE 0: WORKOUTS (HAUPTFOKUS) =================
             0 -> {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = Panel2, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f)
-                        .clickable(role = androidx.compose.ui.semantics.Role.Button,
-                            onClick = npHapticClick { showTemplateManager = true })) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            WorkoutTemplateIcon(filled = false)
-                            Text(npString(R.string.np_7e022f02cec6), color = White, fontSize = 14.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(color = White, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).clickable(onClick = npHapticClick {
+                        requestedPersonalTemplate = null; showNewWorkoutDialog = true
+                    })) {
+                        Column(Modifier.padding(15.dp)) {
+                            Text("+ NEUES WORKOUT", color = Bg, fontSize = 12.sp)
+                            Text(if (npLocale().language == "de") "Schrittweise erstellen" else "Create step by step",
+                                color = npNeutral(0xFF555555), fontSize = 10.sp)
                         }
                     }
-                    SessionControlButton("plus", npString(R.string.np_08a05cd11652)) {
-                        requestedPersonalTemplate = null
-                        showNewWorkoutDialog = true
+                    Surface(color = Panel2, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).clickable(onClick = npHapticClick {
+                        showTemplateManager = true
+                    })) {
+                        Column(Modifier.padding(15.dp)) {
+                            WorkoutTemplateIcon(filled = false); Spacer(Modifier.height(4.dp))
+                            Text("VORLAGEN", color = White, fontSize = 12.sp)
+                        }
                     }
                 }
                 SectionLabel(npString(R.string.np_7238de321955), topPadding = 22.dp, bottomPadding = 10.dp)
@@ -5610,6 +5613,7 @@ private fun SessionControlGlyph(symbol: String, ink: Color = White) {
             drawLine(ink, pt(x, y), pt(ex, ey), 1.7.dp.toPx(), StrokeCap.Round)
         }
         when (symbol) {
+            "back" -> { line(.72f,.22f,.33f,.50f); line(.33f,.50f,.72f,.78f) }
             "close" -> { line(.27f,.27f,.73f,.73f); line(.73f,.27f,.27f,.73f) }
             "plus" -> { line(.22f,.50f,.78f,.50f); line(.50f,.22f,.50f,.78f) }
             "pause" -> { line(.34f,.23f,.34f,.77f); line(.66f,.23f,.66f,.77f) }
@@ -6124,29 +6128,65 @@ private fun ExerciseSelectionMark(selected: Boolean) {
     }
 }
 
+private enum class QuickWorkoutType { WEIGHTS, CALISTHENICS, CARDIO }
+
 @Composable
 private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List<Exercise>,
     onDismiss: () -> Unit, onContinue: (List<String>) -> Unit) {
     val german = npLocale().language == "de"
-    var chosen by remember { mutableStateOf(emptyList<String>()) }
+    var type by remember { mutableStateOf<QuickWorkoutType?>(null) }
+    var chosen by remember(type) { mutableStateOf(emptyList<String>()) }
+    var query by remember(type) { mutableStateOf("") }
+    var muscle by remember(type) { mutableStateOf<String?>(null) }
+    val available = remember(type, exercises) { exercises.filter { ex -> when (type) {
+        QuickWorkoutType.WEIGHTS -> ex.kind == ExerciseKind.WEIGHT
+        QuickWorkoutType.CALISTHENICS -> ex.kind == ExerciseKind.BODYWEIGHT
+        QuickWorkoutType.CARDIO -> ex.kind == ExerciseKind.CARDIO
+        null -> false
+    } } }
+    val muscles = remember(available) { available.map { it.primaryMuscleId }.filter { it.isNotBlank() }.distinct().sortedBy(::muscleName) }
+    val shown = remember(available, query, muscle) { available.filter { it.name.contains(query.trim(), true) &&
+        (muscle == null || it.primaryMuscleId == muscle) }.sortedBy { it.name.lowercase(Locale.ROOT) } }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    DisplayTitle(title, ndot, Modifier.weight(1f), fontSize = 25.sp)
+                    if (type != null) SessionControlButton("back", if (german) "Zurück" else "Back") { type = null }
+                    DisplayTitle(if (type == null) (if (german) "Neues Workout" else "New workout") else when(type) {
+                        QuickWorkoutType.WEIGHTS -> if (german) "Gewicht-Training" else "Weights"
+                        QuickWorkoutType.CALISTHENICS -> "Calisthenics"
+                        else -> "Cardio"
+                    }, ndot, Modifier.weight(1f), fontSize = 25.sp)
                     SessionControlButton("close", if (german) "Schließen" else "Close", onDismiss)
                 }
-                Column(Modifier.weight(1f).fillMaxWidth()) {
-                    ExerciseCatalogFilter(exercises, chosen.toSet(), fillSpace = true) { ex ->
-                        chosen = if (ex.id in chosen) chosen - ex.id else chosen + ex.id
+                if (type == null) {
+                    Text(if (german) "Was möchtest du trainieren?" else "What do you want to train?", color = Muted,
+                        fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+                    listOf(QuickWorkoutType.WEIGHTS, QuickWorkoutType.CALISTHENICS, QuickWorkoutType.CARDIO).forEach { option ->
+                        val kind = when(option) { QuickWorkoutType.WEIGHTS -> ExerciseKind.WEIGHT; QuickWorkoutType.CALISTHENICS -> ExerciseKind.BODYWEIGHT; else -> ExerciseKind.CARDIO }
+                        val label = when(option) { QuickWorkoutType.WEIGHTS -> if(german) "Gewicht-Training" else "Weights"; QuickWorkoutType.CALISTHENICS -> "Calisthenics"; else -> "Cardio" }
+                        val hint = when(option) { QuickWorkoutType.WEIGHTS -> if(german) "Hanteln, Geräte, Zusatzgewicht" else "Weights and machines"; QuickWorkoutType.CALISTHENICS -> if(german) "Eigengewicht" else "Bodyweight"; else -> if(german) "Kurzes Ausdauerprotokoll" else "Quick endurance log" }
+                        Surface(color=Panel, shape=RoundedCornerShape(20.dp), modifier=Modifier.fillMaxWidth().padding(vertical=4.dp).clickable(onClick=npHapticClick{type=option})) {
+                            Row(Modifier.padding(16.dp), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.size(42.dp).background(Panel2,CircleShape),contentAlignment=Alignment.Center){ExerciseKindIcon(kind)}
+                                Column(Modifier.weight(1f)){Text(label,color=White,fontSize=16.sp);Text(hint,color=Muted,fontSize=11.sp)}
+                                Text("›",color=Red,fontSize=24.sp)
+                            }
+                        }
                     }
-                }
-                Button(onClick = npHapticClick { if (chosen.isNotEmpty()) onContinue(chosen) }, enabled = chosen.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).height(48.dp),
-                    shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
-                    Text(if (german) "Weiter (${chosen.size})" else "Continue (${chosen.size})")
-                    Spacer(Modifier.width(6.dp))
-                    SessionControlGlyph("skip", Bg)
+                } else {
+                    OutlinedTextField(query,{query=it},placeholder={Text(if(german)"Übung suchen" else "Find exercise")},singleLine=true,modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                    if(type==QuickWorkoutType.WEIGHTS && muscles.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        listOf<String?>(null).plus(muscles).forEach{id->ChoiceChip(id?.let(::muscleName)?:if(german)"Alle" else "All",muscle==id){muscle=id}}
+                    }
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) { items(shown.size,key={shown[it].id}){i-> val ex=shown[i];val selected=ex.id in chosen
+                        Row(Modifier.fillMaxWidth().heightIn(min=50.dp).clickable(onClick=npHapticClick{chosen=if(selected)chosen-ex.id else chosen+ex.id}).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                            ExerciseKindIcon(ex.kind);Text(ex.name,color=White,modifier=Modifier.weight(1f));ExerciseSelectionMark(selected)
+                        }
+                    } }
+                    Button(onClick=npHapticClick{if(chosen.isNotEmpty())onContinue(chosen)},enabled=chosen.isNotEmpty(),modifier=Modifier.fillMaxWidth().padding(vertical=8.dp).height(48.dp),shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=White,contentColor=Bg)){
+                        Text(if(german)"Workout erstellen (${chosen.size})" else "Create workout (${chosen.size})")
+                    }
                 }
             }
         }
