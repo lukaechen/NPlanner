@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.82.3"
+private const val NPLANNER_VERSION = "0.82.4"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -4212,19 +4212,33 @@ onEdit = { key ->
           launchingTemplateKey?.let { templateKey ->
           val raw = resultPrefs.getString(templateKey, null)
           val obj = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
-          if (obj == null) launchingTemplateKey = null else TemplateUseDialog(
-              ndot = ndot,
-              template = obj,
-              allExercises = exercises,
-              onDismiss = { launchingTemplateKey = null; showTemplateManager = true },
-              onUse = { selectedIds, kind, seconds, targets, weights, name, note ->
-                  val created = Workout(UUID.randomUUID().toString(), name, selectedIds, note, kind, seconds, targets, weights)
-                  onCreateWorkout(created)
-                  launchingTemplateKey = null
-                  openWorkoutId = created.id
+          LaunchedEffect(templateKey, raw) {
+              launchingTemplateKey = null
+              if (obj == null) {
+                  showTemplateManager = true
+                  return@LaunchedEffect
               }
-          )
+              val catalog = parseNpefExercises(obj.optJSONObject("catalog")?.toString().orEmpty()).getOrDefault(emptyList())
+              val sourceIds = obj.optJSONArray("sourceIds") ?: JSONArray()
+              val resolved = catalog.mapIndexedNotNull { i, ex ->
+                  exercises.find { it.id == sourceIds.optString(i) }
+                      ?: exercises.find { it.name.equals(ex.name, true) && it.kind == ex.kind }
+              }
+              if (resolved.isEmpty()) {
+                  Toast.makeText(context, if (npLocale().language == "de") "Keine passenden Übungen gefunden" else "No matching exercises found", Toast.LENGTH_SHORT).show()
+                  showTemplateManager = true
+                  return@LaunchedEffect
+              }
+              val kind = runCatching { WorkoutKind.valueOf(obj.optString("kind")) }.getOrDefault(WorkoutKind.CLASSIC)
+              val targets = resolved.associate { ex -> ex.id to (catalog.firstOrNull { it.name.equals(ex.name, true) }?.targetReps ?: ex.targetReps) }
+              val weights = resolved.associate { ex -> ex.id to (catalog.firstOrNull { it.name.equals(ex.name, true) }?.targetWeightKg ?: ex.targetWeightKg) }
+              val created = Workout(UUID.randomUUID().toString(), obj.optString("name"), resolved.map { it.id }, obj.optString("note"),
+                  kind, obj.optInt("duration"), targets, weights)
+              onCreateWorkout(created)
+              openWorkoutId = created.id
+          }
       }
+
 editingTemplateKey?.let { templateKey ->
         key(templateKey) {
             WorkoutEditorDialog(
@@ -6287,70 +6301,6 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
                         colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
                         Text(if (german) "ERSTELLEN · ${chosen.size}" else "CREATE · ${chosen.size}", fontSize = 11.sp, letterSpacing = .7.sp)
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TemplateUseDialog(ndot: FontFamily, template: JSONObject, allExercises: List<Exercise>, onDismiss: () -> Unit,
-    onUse: (List<String>, WorkoutKind, Int, Map<String, Int>, Map<String, Float>, String, String) -> Unit) {
-    val german = npLocale().language == "de"
-    val parsed = remember(template.toString()) {
-        parseNpefExercises(template.optJSONObject("catalog")?.toString().orEmpty()).getOrDefault(emptyList())
-    }
-    val sourceIds = template.optJSONArray("sourceIds") ?: JSONArray()
-    val resolved = remember(parsed, allExercises, template.toString()) { parsed.mapIndexedNotNull { i, ex ->
-        allExercises.find { it.id == sourceIds.optString(i) }
-            ?: allExercises.find { it.name.equals(ex.name, true) && it.kind == ex.kind }
-    } }
-    val kind = runCatching { WorkoutKind.valueOf(template.optString("kind")) }.getOrDefault(WorkoutKind.CLASSIC)
-    val seconds = template.optInt("duration")
-    val targets = resolved.associate { ex -> ex.id to (parsed.firstOrNull { it.name.equals(ex.name, true) }?.targetReps ?: ex.targetReps) }
-    val weights = resolved.associate { ex -> ex.id to (parsed.firstOrNull { it.name.equals(ex.name, true) }?.targetWeightKg ?: ex.targetWeightKg) }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = Panel, shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).background(Red, CircleShape)); Spacer(Modifier.width(8.dp))
-                    QuickDialogTitle(if (german) "Vorlage verwenden" else "Use template", ndot, Modifier.weight(1f))
-                    SessionControlButton("close", if (german) "Schließen" else "Close", onDismiss)
-                }
-                Spacer(Modifier.height(10.dp))
-                Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
-                    Text(template.optString("name").uppercase(npLocale()), color = White, fontSize = 17.sp,
-                        lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text("${resolved.size} " + if (german) "Übungen · ${workoutKindLabel(kind)}" else "exercises · ${workoutKindLabel(kind)}",
-                        color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
-                    template.optString("note").takeIf { it.isNotBlank() }?.let {
-                        Text(it, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 9.dp))
-                    }
-                    Spacer(Modifier.height(13.dp))
-                    resolved.forEachIndexed { index, ex ->
-                        val source = parsed.getOrNull(index)
-                        Surface(color = Panel2, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
-                            Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text((index + 1).toString().padStart(2, '0'), color = Red, fontSize = 10.sp, modifier = Modifier.width(28.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(ex.name, color = White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    val detail = when (ex.kind) {
-                                        ExerciseKind.WEIGHT -> "${fmtKg(source?.targetWeightKg ?: ex.targetWeightKg)} × ${source?.targetReps ?: ex.targetReps}"
-                                        ExerciseKind.BODYWEIGHT -> if (german) "${source?.targetReps ?: ex.targetReps} Wdh." else "${source?.targetReps ?: ex.targetReps} reps"
-                                        ExerciseKind.CARDIO, ExerciseKind.TIMED, ExerciseKind.AMRAP -> workoutClockLabel((source?.targetSeconds ?: ex.targetSeconds) * 1000L)
-                                    }
-                                    Text(detail, color = Muted, fontSize = 10.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(13.dp))
-                Button(onClick = npHapticClick {
-                    onUse(resolved.map { it.id }, kind, seconds, targets, weights, template.optString("name"), template.optString("note"))
-                }, enabled = resolved.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(46.dp),
-                    shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
-                    Text(if (german) "VERWENDEN" else "USE", fontSize = 11.sp, letterSpacing = .8.sp)
                 }
             }
         }
