@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.75.1"
+private const val NPLANNER_VERSION = "0.75.2"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3431,7 +3431,7 @@ private fun TrainingScreen(
     var showAddExistingExercise by remember { mutableStateOf(false) }
     var openWorkoutId by remember { mutableStateOf<String?>(null) }
     var amrapWorkoutId by remember { mutableStateOf<String?>(sessionPrefs.getString("amrap_workout", null)) }
-    fun beginWorkout(id: String, motivation: Int? = null) {
+    fun beginWorkout(id: String) {
         if (activeWorkoutSessionId == id) { openWorkoutId = id; return }
         if (activeWorkoutSessionId != null) {
             Toast.makeText(context, npString(R.string.np_bbfb23b841a2), Toast.LENGTH_SHORT).show()
@@ -3446,7 +3446,6 @@ private fun TrainingScreen(
         frozenRest = 0L
         sessionPrefs.edit().putString("active_workout", id).putLong("started_at", sessionStartedAt)
             .putLong("workout_mono_start_v75", workoutMonotonicNow())
-            .putInt("workout_motivation_v75", motivation ?: -1)
             .remove("workout_set_ms_v75").remove("workout_rest_ms_v75")
             .remove("workout_paused_at").remove("workout_paused_ms").apply()
         openWorkoutId = id
@@ -3486,8 +3485,6 @@ private fun TrainingScreen(
             val result = workoutSessionSnapshot(finishedWorkout, exercises, sets, sessionStartedAt, endedAt, classicRunId)
                 .put("activeMs", timing.active).put("setRestMs", timing.rest)
                 .put("preparationMs", timing.preparation).put("elapsedMs", timing.total)
-            sessionPrefs.getInt("workout_motivation_v75", -1).takeIf { it in 0..10 }
-                ?.let { result.put("motivation", it) }
             resultPrefs.edit().putString("workout_session:${classicRunId}", result.toString()).apply()
             resultRevision++
             selectedWorkoutResult = result
@@ -4021,7 +4018,6 @@ private fun TrainingScreen(
 
     selectedWorkoutResult?.let { result ->
         val runId = result.optString("runId")
-        val stored = !result.optBoolean("legacy") && runId.isNotBlank()
         val resultKey = "workout_session:$runId"
         val templateKey = "workout_template:session:$runId"
         val template = workoutTemplateFromResult(result, exercises)
@@ -4059,11 +4055,6 @@ private fun TrainingScreen(
                     }
                 }
                 onEditCompletedLog(corrected)
-                persistResult(updated)
-            },
-            onRating = if (!stored) null else { rating ->
-                val updated = JSONObject(result.toString())
-                if (rating == null) updated.remove("feeling") else updated.put("feeling", rating)
                 persistResult(updated)
             },
             onSaveTemplate = saveTemplateAction,
@@ -4117,7 +4108,7 @@ private fun TrainingScreen(
                     ))
                 },
                 sessionId = classicRunId,
-                onStartWorkout = { motivation -> beginWorkout(workout.id, motivation) },
+                onStartWorkout = { beginWorkout(workout.id) },
                 onFinishWorkout = { finishWorkout() },
                 onAddExistingExercise = { showAddExistingExercise = true },
                 onSelectExercise = { ex ->
@@ -4129,17 +4120,6 @@ private fun TrainingScreen(
                     if (orderedIds.size == workout.exerciseIds.size && orderedIds.toSet() == workout.exerciseIds.toSet()) {
                         onUpdateWorkout(workout.copy(exerciseIds = orderedIds))
                     }
-                },
-                onSaveTemplate = {
-                    val latest = workout.exerciseIds.mapNotNull { id ->
-                        logs.lastOrNull { it.exerciseId == id && it.workoutId == workout.id }?.let { id to it }
-                    }.toMap()
-                    val snapshot = workout.copy(
-                        amrapTargets = workout.amrapTargets + latest.mapValues { it.value.reps.coerceAtLeast(1) },
-                        targetWeights = workout.targetWeights + latest.mapValues { it.value.weightKg }
-                    )
-                    savePersonalWorkoutTemplate(context, snapshot, exercises)
-                    Toast.makeText(context, npString(R.string.np_eafdd7e6d735), Toast.LENGTH_SHORT).show()
                 },
                 onQuickLog = { log -> onLogSet(log.copy(workoutId = workout.id)) },
                 onEditWorkout = {
@@ -4745,7 +4725,7 @@ private fun WorkoutInfoIcon() {
 }
 
 @Composable
-private fun WorkoutTemplateIcon() {
+private fun WorkoutTemplateIcon(filled: Boolean) {
     Canvas(Modifier.size(20.dp)) {
         val stroke = 1.7.dp.toPx()
         val w = size.width; val h = size.height
@@ -4754,7 +4734,8 @@ private fun WorkoutTemplateIcon() {
             lineTo(w*.75f,h*.88f); lineTo(w*.50f,h*.70f)
             lineTo(w*.25f,h*.88f); close()
         }
-        drawPath(bookmark, White, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (filled) drawPath(bookmark, Red)
+        else drawPath(bookmark, White, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -4804,7 +4785,6 @@ private fun workoutSetLabel(set: JSONObject, kind: ExerciseKind): String = when 
 private fun WorkoutSessionSummary(
     result: JSONObject, ndot: FontFamily, exercises: List<Exercise>, logs: List<ExerciseLog>,
     onEdit: (ExerciseLog) -> Unit,
-    onRating: ((Int?) -> Unit)?,
     onSaveTemplate: (() -> Unit)?,
     onEditTemplate: (() -> Unit)?,
     onDelete: (() -> Unit)? = null,
@@ -4820,6 +4800,19 @@ private fun WorkoutSessionSummary(
             Column(Modifier.padding(18.dp).imePadding()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(npString(R.string.np_47dfd446bfe8), color = Red, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    val templateAction = onEditTemplate ?: onSaveTemplate
+                    if (templateAction != null) {
+                        val saved = onEditTemplate != null
+                        val label = if (saved) {
+                            if (german) "Gespeicherte Vorlage bearbeiten" else "Edit saved template"
+                        } else {
+                            if (german) "Als Vorlage speichern" else "Save as template"
+                        }
+                        IconButton(onClick = npHapticClick(templateAction),
+                            modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
+                            WorkoutTemplateIcon(filled = saved)
+                        }
+                    }
                     if (onDelete != null) IconButton(onClick = onDelete,
                         modifier = Modifier.semantics { contentDescription = npString(R.string.np_e0ad4c95450e) }) {
                         WorkoutActionIcon(WorkoutAction.DELETE, Red)
@@ -4861,23 +4854,6 @@ private fun WorkoutSessionSummary(
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (onRating != null) {
-                        result.optInt("motivation", -1).takeIf { it in 0..10 }?.let {
-                            Text(if (german) "Motivation vor dem Training: $it/10" else "Before: $it/10", color = Muted, fontSize = 12.sp)
-                        }
-                        WorkoutCheckIn(if (german) "Wie fühlst du dich jetzt?" else "How do you feel now?",
-                            result.optInt("feeling", -1).takeIf { it in 0..10 }, onRating)
-                    }
-                    if (onSaveTemplate != null || onEditTemplate != null) {
-                        if (onSaveTemplate != null && onEditTemplate == null) TextButton(onClick = onSaveTemplate) {
-                            WorkoutTemplateIcon(); Spacer(Modifier.width(8.dp))
-                            Text(if (german) "Als Vorlage speichern" else "Save as template")
-                        }
-                        if (onEditTemplate != null) TextButton(onClick = onEditTemplate) {
-                            WorkoutActionIcon(WorkoutAction.EDIT); Spacer(Modifier.width(8.dp))
-                            Text(if (german) "Vorlage bearbeiten" else "Edit template")
-                        }
-                    }
                     if (items.length() == 0) Text(npString(R.string.np_afbb7532e92a), color = Muted, fontSize = 13.sp)
                     for (i in 0 until items.length()) {
                         val item = items.getJSONObject(i)
@@ -4959,26 +4935,6 @@ private fun workoutTemplateFromResult(result: JSONObject, exercises: List<Exerci
     return Workout("session-template", result.optString("name"), ids.distinct(), result.optString("note"),
         runCatching { WorkoutKind.valueOf(result.optString("kind")) }.getOrDefault(WorkoutKind.CLASSIC),
         result.optInt("durationSeconds"), reps, weights)
-}
-
-@Composable
-private fun WorkoutCheckIn(question: String, score: Int?, onScore: (Int?) -> Unit) {
-    val german = npLocale().language == "de"
-    Surface(color = Panel2, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(question, color = White, fontSize = 14.sp)
-            Text(if (german) "Freiwillig · 0 = niedrig, 10 = hoch" else "Optional · 0 = low, 10 = high", color = Muted, fontSize = 11.sp)
-            (0..10).chunked(6).forEach { scores ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    scores.forEach { value ->
-                        ChoiceChip(value.toString(), score == value, Modifier.weight(1f)
-                            .semantics { selected = score == value }) { onScore(if (score == value) null else value) }
-                    }
-                    if (scores.size == 5) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
 }
 
 private const val MAX_SET_WEIGHT_KG = 500
@@ -5617,6 +5573,15 @@ private fun SessionControlGlyph(symbol: String, ink: Color = White) {
                 line(.31f,.18f,.31f,.80f); line(.31f,.18f,.14f,.35f); line(.31f,.18f,.48f,.35f)
                 line(.69f,.20f,.69f,.82f); line(.69f,.82f,.52f,.65f); line(.69f,.82f,.86f,.65f)
             }
+            "skip" -> {
+                drawPath(Path().apply {
+                    moveTo(size.width * .20f, size.height * .18f)
+                    lineTo(size.width * .68f, size.height * .50f)
+                    lineTo(size.width * .20f, size.height * .82f)
+                    close()
+                }, ink)
+                line(.80f,.21f,.80f,.79f)
+            }
             "stop" -> drawRoundRect(ink, pt(.26f,.26f), Size(size.width * .48f,size.height * .48f), CornerRadius(1.7.dp.toPx()))
             "play" -> drawPath(Path().apply {
                 moveTo(size.width * .32f,size.height * .18f)
@@ -5711,29 +5676,35 @@ private fun RestTimerStrip(deadline: Long, onChange: (Long) -> Unit) {
         editing = false
         onChange(0L)
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) {
-            Text(if (remaining == 0L) (if (german) "Satzpause fertig" else "Rest complete")
-                else (if (german) "Satzpause  " else "Rest  ") + workoutClockLabel(remaining), color = White,
-                fontFamily = if (remaining > 0L) workoutNumberFont() else FontFamily.Default)
-        }
-        TextButton(onClick = npHapticClick { onChange(0L) }) {
-            Text(if (german) "Pause beenden" else "End rest", color = White, fontSize = 12.sp)
-        }
-    }
+    val timeLabel = workoutClockLabel(remaining)
+    val editLabel = if (german) "Restzeit $timeLabel ändern" else "Adjust remaining time $timeLabel"
+    val skipLabel = if (german) "Satzpause überspringen" else "Skip set rest"
     val filledInk = Red
-    val emptyInk = Muted.copy(alpha = .35f)
-    Canvas(Modifier.fillMaxWidth().height(9.dp)) {
-        val step = size.width / 12f
-        val radius = minOf(2.7.dp.toPx(), step * .35f)
-        for (i in 0 until 12) {
-            val center = Offset(step * (i + .5f), size.height / 2f)
-            drawCircle(emptyInk, radius, center)
-            val fill = (fraction.floatValue * 12f - i).coerceIn(0f, 1f)
-            if (fill > 0f) {
-                val edge = center.x - radius + 2f * radius * fill
-                clipRect(right = edge) { drawCircle(filledInk, radius, center) }
+    val emptyInk = Muted.copy(alpha = .30f)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(timeLabel, color = White, fontSize = 30.sp, fontFamily = workoutNumberFont(),
+                style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1,
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .semantics { contentDescription = editLabel }
+                    .clickable(onClick = npHapticClick { editing = true }))
+            Canvas(Modifier.fillMaxWidth().height(9.dp)) {
+                val count = (size.width / 7.dp.toPx()).toInt().coerceIn(1, 40)
+                val step = size.width / count
+                val radius = minOf(2.2.dp.toPx(), step * .34f)
+                val progress = fraction.floatValue * count
+                for (i in 0 until count) {
+                    val point = Offset(step * (i + .5f), size.height / 2f)
+                    val fill = (progress - i).coerceIn(0f, 1f)
+                    drawCircle(emptyInk, radius, point)
+                    if (fill > 0f) drawCircle(filledInk.copy(alpha = fill), radius, point)
+                }
             }
+        }
+        WeeklyActionButton(label = skipLabel, enabled = remaining > 0L,
+            onClick = npHapticClick { onChange(0L) }, primary = true) { ink ->
+            SessionControlGlyph("skip", ink)
         }
     }
     if (editing) RestSecondsDialog(((remaining + 4999L) / 5000L * 5L).toInt(), onDismiss = { editing = false }) { seconds ->
@@ -5761,17 +5732,15 @@ private fun WorkoutSheetDialog(
     frozenRest: Long,
     onPlan: (Exercise, Float, Int) -> Unit,
     sessionId: String,
-    onStartWorkout: (Int?) -> Unit,
+    onStartWorkout: () -> Unit,
     onFinishWorkout: () -> Unit,
     onAddExistingExercise: () -> Unit,
     onEditWorkout: () -> Unit,
     onReorderExercises: (List<String>) -> Unit,
-    onSaveTemplate: () -> Unit,
     onQuickLog: (ExerciseLog) -> Unit,
     onDeleteWorkout: () -> Unit
 ) {
     val german = npLocale().language == "de"
-    var motivation by remember(workout.id, sessionId) { mutableStateOf<Int?>(null) }
     var confirmFinish by remember(workout.id, sessionId) { mutableStateOf(false) }
     var confirmDelete by remember(workout.id) { mutableStateOf(false) }
     val scroll = rememberScrollState()
@@ -5802,8 +5771,6 @@ private fun WorkoutSheetDialog(
                     if (!isActive) {
                         IconButton(onClick = npHapticClick(onEditWorkout), modifier = Modifier.size(48.dp)
                             .semantics { contentDescription = npString(R.string.np_6c4a58f36192) }) { WorkoutActionIcon(WorkoutAction.EDIT) }
-                        IconButton(onClick = npHapticClick(onSaveTemplate), modifier = Modifier.size(48.dp)
-                            .semantics { contentDescription = npString(R.string.np_7295825fe629) }) { WorkoutTemplateIcon() }
                         IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(48.dp)
                             .semantics { contentDescription = npString(R.string.np_081c6a21268a) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
                     }
@@ -5812,9 +5779,6 @@ private fun WorkoutSheetDialog(
                     viewportTop = it.positionInRoot().y
                     viewportBottom = viewportTop + it.size.height
                 }.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!isActive && workout.kind != WorkoutKind.AMRAP && exercises.isNotEmpty()) {
-                        WorkoutCheckIn(if (german) "Wie motiviert bist du?" else "How motivated are you?", motivation) { motivation = it }
-                    }
                     if (!isActive && workout.note.isNotBlank()) Text(workout.note, color = Muted, fontSize = 12.sp)
                     if (exercises.isEmpty()) Text(npString(R.string.np_71482b1a8014), color = Muted, fontSize = 13.sp)
                     else WorkoutExerciseStack(workout, exercises, logs, todayStr, isActive,
@@ -5831,7 +5795,7 @@ private fun WorkoutSheetDialog(
                         Spacer(Modifier.width(6.dp))
                         Text(if (pausedAt > 0L) (if (german) "Weiter" else "Resume") else (if (german) "Pause" else "Pause"), fontSize = 12.sp)
                     }
-                    Button(onClick = npHapticClick { if (isActive) confirmFinish = true else onStartWorkout(motivation) },
+                    Button(onClick = npHapticClick { if (isActive) confirmFinish = true else onStartWorkout() },
                     enabled = isActive || exercises.isNotEmpty(), modifier = Modifier.weight(if (isActive) 1.45f else 1f).height(48.dp),
                     shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(
                         containerColor = if (isActive) Panel2 else White, contentColor = if (isActive) White else Bg)) {
@@ -6049,7 +6013,6 @@ private fun WorkoutEditorDialog(
     var durationText by remember { mutableStateOf((initialDurationSeconds / 60).takeIf { it > 0 }?.toString() ?: "20") }
     var selectedIds by remember { mutableStateOf(initialSelectedIds) }
     var selectedOrder by remember { mutableStateOf(initialSelectedIds.toList()) }
-    var saveAsTemplate by remember { mutableStateOf(false) }
     var selectedWeights by remember { mutableStateOf(initialWeights) }
     var pendingPresetExercises by remember { mutableStateOf<List<Exercise>>(emptyList()) }
     val personalPrefs = remember { NPlannerStore.get(context) }
@@ -6155,7 +6118,7 @@ private fun WorkoutEditorDialog(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.fillMaxWidth())
                             }
-                            TextButton(onClick = { selectedPresetName = ""; saveAsTemplate = false }) {
+                            TextButton(onClick = { selectedPresetName = "" }) {
                                 Text(npString(R.string.np_49892ed3adbb), color = White, fontSize = 12.sp)
                             }
                         }
@@ -6259,13 +6222,6 @@ private fun WorkoutEditorDialog(
                     modifier = Modifier.padding(top = 8.dp))
 
                 Spacer(Modifier.height(12.dp))
-                if (!editingTemplate && selectedPresetName.isBlank()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(npString(R.string.np_f711c4662ae4), color = White, fontSize = 13.sp)
-                        Text(npString(R.string.np_fba7bf471cf9), color = Muted, fontSize = 10.sp)
-                    }
-                    Switch(checked = saveAsTemplate, enabled = selectedIds.isNotEmpty(), onCheckedChange = { saveAsTemplate = it })
-                }
                 Text(if (selectedPresetName.isNotBlank())
                     npString(R.string.np_7396ed26d384)
                     else if (isNew && workoutKind == WorkoutKind.AMRAP)
@@ -6285,12 +6241,6 @@ private fun WorkoutEditorDialog(
                             val finalName = name.trim().ifBlank { fallback }
                             val orderedIds = (selectedOrder.filter { it in selectedIds } + selectedIds.filterNot { it in selectedOrder }).distinct()
                             val duration = if (workoutKind == WorkoutKind.CLASSIC) 0 else (durationText.toIntOrNull() ?: 20).coerceIn(1, 480) * 60
-                            if (saveAsTemplate && orderedIds.isNotEmpty()) {
-                                savePersonalWorkoutTemplate(context,
-                                    Workout(UUID.randomUUID().toString(), finalName, orderedIds, note.trim(), workoutKind,
-                                        duration, selectedPresetTargets.filterKeys { it in selectedIds }, selectedWeights.filterKeys { it in selectedIds }),
-                                    (allExercises + pendingPresetExercises).distinctBy { it.id })
-                            }
                             onSave(finalName, note.trim(), orderedIds, workoutKind,
                                 if (workoutKind == WorkoutKind.CLASSIC) 0 else (durationText.toIntOrNull() ?: 20).coerceIn(1, 480) * 60,
                                 selectedPresetTargets.filterKeys { it in selectedIds }, selectedWeights.filterKeys { it in selectedIds })
