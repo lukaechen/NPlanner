@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.82.2"
+private const val NPLANNER_VERSION = "0.82.3"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -6145,8 +6145,25 @@ private fun ExerciseSelectionMark(selected: Boolean) {
 
 private enum class QuickWorkoutType { WEIGHTS, CALISTHENICS, CARDIO }
 
-private fun majorMuscleGroup(id: String): String =
-    muscleCatalogue.firstOrNull { it.id == id }?.category ?: if (npLocale().language == "de") "Sonstiges" else "Other"
+private fun majorMuscleGroup(ex: Exercise): String {
+    muscleCatalogue.firstOrNull { it.id == ex.primaryMuscleId }?.category?.let { return it }
+    val broad = muscleCatalogue.firstOrNull {
+        it.rawCategory.equals(ex.muscle, true) || it.label.equals(ex.muscle, true)
+    }?.category
+    if (broad != null) return broad
+    val key = (ex.name + " " + ex.muscle).lowercase(Locale.GERMAN)
+    return when {
+        listOf("trizeps", "bizeps", "curl", "extension", "unterarm", "brachialis").any(key::contains) -> if (npLocale().language == "de") "Arme" else "Arms"
+        listOf("brust", "bench", "fly", "chest").any(key::contains) -> if (npLocale().language == "de") "Brust" else "Chest"
+        listOf("rücken", "ruecken", "lat", "row", "rudern", "kreuzheben", "deadlift").any(key::contains) -> if (npLocale().language == "de") "Rücken" else "Back"
+        listOf("schulter", "shoulder", "deltoid", "delts").any(key::contains) -> if (npLocale().language == "de") "Schultern" else "Shoulders"
+        listOf("bein", "quad", "hamstring", "addukt", "abdukt", "leg ").any(key::contains) -> if (npLocale().language == "de") "Beine" else "Legs"
+        listOf("gesäß", "gesaess", "glute", "hip thrust").any(key::contains) -> if (npLocale().language == "de") "Gesäß" else "Glutes"
+        listOf("wade", "calf", "soleus").any(key::contains) -> if (npLocale().language == "de") "Waden" else "Calves"
+        listOf("bauch", "core", "abs", "oblique").any(key::contains) -> if (npLocale().language == "de") "Bauch & Core" else "Core"
+        else -> if (npLocale().language == "de") "Sonstiges" else "Other"
+    }
+}
 
 @Composable
 private fun QuickDialogTitle(text: String, ndot: FontFamily, modifier: Modifier = Modifier) {
@@ -6176,9 +6193,8 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
     var chosen by remember(type) { mutableStateOf(emptyList<String>()) }
     var query by remember(type) { mutableStateOf("") }
     val available = remember(type, exercises) { exercises.filter { ex -> when (type) {
-        QuickWorkoutType.WEIGHTS -> ex.kind == ExerciseKind.WEIGHT ||
-            (ex.kind == ExerciseKind.BODYWEIGHT && ex.targetWeightKg > 0f)
-        QuickWorkoutType.CALISTHENICS -> ex.kind == ExerciseKind.BODYWEIGHT && ex.targetWeightKg <= 0f
+        QuickWorkoutType.WEIGHTS -> ex.kind == ExerciseKind.WEIGHT
+        QuickWorkoutType.CALISTHENICS -> ex.kind == ExerciseKind.BODYWEIGHT
         QuickWorkoutType.CARDIO -> ex.kind == ExerciseKind.CARDIO
         null -> false
     } } }
@@ -6233,7 +6249,7 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
                     OutlinedTextField(query, { query = it }, placeholder = { Text(if (german) "Übung suchen" else "Find exercise") },
                         singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                     if (type == QuickWorkoutType.WEIGHTS) {
-                        val groups = shown.groupBy { majorMuscleGroup(it.primaryMuscleId) }.toSortedMap()
+                        val groups = shown.groupBy(::majorMuscleGroup).toSortedMap()
                         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                             groups.forEach { (major, list) ->
                                 item(key = "major:$major") {
@@ -6301,14 +6317,35 @@ private fun TemplateUseDialog(ndot: FontFamily, template: JSONObject, allExercis
                     QuickDialogTitle(if (german) "Vorlage verwenden" else "Use template", ndot, Modifier.weight(1f))
                     SessionControlButton("close", if (german) "Schließen" else "Close", onDismiss)
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(template.optString("name").uppercase(npLocale()), color = White, fontSize = 17.sp)
-                Text("${resolved.size} " + if (german) "Übungen · ${workoutKindLabel(kind)}" else "exercises · ${workoutKindLabel(kind)}",
-                    color = Muted, fontSize = 11.sp)
-                template.optString("note").takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Spacer(Modifier.height(10.dp))
+                Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
+                    Text(template.optString("name").uppercase(npLocale()), color = White, fontSize = 17.sp,
+                        lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text("${resolved.size} " + if (german) "Übungen · ${workoutKindLabel(kind)}" else "exercises · ${workoutKindLabel(kind)}",
+                        color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+                    template.optString("note").takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 9.dp))
+                    }
+                    Spacer(Modifier.height(13.dp))
+                    resolved.forEachIndexed { index, ex ->
+                        val source = parsed.getOrNull(index)
+                        Surface(color = Panel2, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
+                            Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text((index + 1).toString().padStart(2, '0'), color = Red, fontSize = 10.sp, modifier = Modifier.width(28.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(ex.name, color = White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    val detail = when (ex.kind) {
+                                        ExerciseKind.WEIGHT -> "${fmtKg(source?.targetWeightKg ?: ex.targetWeightKg)} × ${source?.targetReps ?: ex.targetReps}"
+                                        ExerciseKind.BODYWEIGHT -> if (german) "${source?.targetReps ?: ex.targetReps} Wdh." else "${source?.targetReps ?: ex.targetReps} reps"
+                                        ExerciseKind.CARDIO, ExerciseKind.TIMED, ExerciseKind.AMRAP -> workoutClockLabel((source?.targetSeconds ?: ex.targetSeconds) * 1000L)
+                                    }
+                                    Text(detail, color = Muted, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(13.dp))
                 Button(onClick = npHapticClick {
                     onUse(resolved.map { it.id }, kind, seconds, targets, weights, template.optString("name"), template.optString("note"))
                 }, enabled = resolved.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(46.dp),
