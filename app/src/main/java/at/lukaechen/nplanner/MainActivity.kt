@@ -144,7 +144,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.69"
+private const val NPLANNER_VERSION = "0.70"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1572,25 +1572,40 @@ class MainActivity : ComponentActivity() {
                                         ?: UUID.randomUUID().toString().also {
                                             session.edit().putString("classic_run_id", it).apply()
                                         }
-                                    val saved = newLog.copy(sessionId = runId)
-                                    exerciseLogs = exerciseLogs + saved
-                                    saveExerciseLogs(exerciseLogs)
-                                    exercises = exercises.map { ex ->
-                                        if (ex.id != saved.exerciseId) ex else ex.copy(
-                                            targetWeightKg = if (ex.kind == ExerciseKind.WEIGHT) saved.weightKg else ex.targetWeightKg,
-                                            targetReps = if (saved.reps > 0) saved.reps else ex.targetReps,
-                                            targetSeconds = if (saved.seconds > 0) saved.seconds else ex.targetSeconds
-                                        )
+                                    val existing = if (newLog.sessionId.isNotBlank()) {
+                                        exerciseLogs.firstOrNull {
+                                            it.id == newLog.id && it.sessionId == runId &&
+                                                it.workoutId == activeId && it.exerciseId == newLog.exerciseId
+                                        }
+                                    } else null
+                                    if (newLog.sessionId.isBlank() || (newLog.sessionId == runId && existing != null)) {
+                                        val saved = existing?.copy(
+                                            weightKg = newLog.weightKg, reps = newLog.reps,
+                                            seconds = newLog.seconds, distanceKm = newLog.distanceKm
+                                        ) ?: newLog.copy(sessionId = runId)
+                                        exerciseLogs = if (existing == null) exerciseLogs + saved else
+                                            exerciseLogs.map { if (it.id == saved.id) saved else it }
+                                        saveExerciseLogs(exerciseLogs)
+                                        // A correction to an older set must not replace the latest defaults.
+                                        if (exerciseLogs.lastOrNull { it.exerciseId == saved.exerciseId }?.id == saved.id) {
+                                            exercises = exercises.map { ex ->
+                                                if (ex.id != saved.exerciseId) ex else ex.copy(
+                                                    targetWeightKg = if (ex.kind == ExerciseKind.WEIGHT) saved.weightKg else ex.targetWeightKg,
+                                                    targetReps = if (saved.reps > 0) saved.reps else ex.targetReps,
+                                                    targetSeconds = if (saved.seconds > 0) saved.seconds else ex.targetSeconds
+                                                )
+                                            }
+                                            saveExercises(exercises)
+                                            workouts = workouts.map { w ->
+                                                if (w.id != saved.workoutId) w else w.copy(
+                                                    targetWeights = w.targetWeights + (saved.exerciseId to saved.weightKg),
+                                                    amrapTargets = if (saved.reps > 0) w.amrapTargets + (saved.exerciseId to saved.reps) else w.amrapTargets
+                                                )
+                                            }
+                                            saveWorkouts(workouts)
+                                        }
+                                        triggerHaptic(context, haptic, HapticStyle.TASK_DONE)
                                     }
-                                    saveExercises(exercises)
-                                    workouts = workouts.map { w ->
-                                        if (w.id != saved.workoutId) w else w.copy(
-                                            targetWeights = w.targetWeights + (saved.exerciseId to saved.weightKg),
-                                            amrapTargets = if (saved.reps > 0) w.amrapTargets + (saved.exerciseId to saved.reps) else w.amrapTargets
-                                        )
-                                    }
-                                    saveWorkouts(workouts)
-                                    triggerHaptic(context, haptic, HapticStyle.TASK_DONE)
                                 }
                             },
                             onDeleteSessionLogs = { ids ->
@@ -4929,19 +4944,22 @@ private fun StrengthSetWheels(wheels: SetWheelState, withWeight: Boolean) {
 }
 
 @Composable
-private fun QuickWorkoutSet(exercise: Exercise, workout: Workout, today: String, lastLog: ExerciseLog?, onSave: (ExerciseLog) -> Unit) {
+private fun QuickWorkoutSet(
+    exercise: Exercise, workout: Workout, today: String, lastLog: ExerciseLog?,
+    onSave: (ExerciseLog) -> Unit, editing: ExerciseLog? = null
+) {
     val weighted = exercise.kind == ExerciseKind.WEIGHT
     val strength = weighted || exercise.kind == ExerciseKind.BODYWEIGHT
-    val wheels = if (strength) key(exercise.id, workout.id) {
+    val wheels = if (strength) key(exercise.id, workout.id, editing?.id) {
         rememberSetWheelState(
             lastLog?.weightKg ?: workout.targetWeights[exercise.id] ?: exercise.targetWeightKg,
             lastLog?.reps?.takeIf { it > 0 } ?: workout.amrapTargets[exercise.id] ?: exercise.targetReps
         )
     } else null
-    val initialSeconds = lastLog?.seconds?.takeIf { it > 0 } ?: exercise.targetSeconds.coerceAtLeast(0)
-    var minutes by remember(exercise.id, workout.id) { mutableStateOf((initialSeconds / 60).toString()) }
-    var seconds by remember(exercise.id, workout.id) { mutableStateOf((initialSeconds % 60).toString().padStart(2, '0')) }
-    var distance by remember(exercise.id, workout.id) { mutableStateOf(lastLog?.distanceKm?.takeIf { it > 0f }?.toString() ?: "") }
+    val initialSeconds = editing?.seconds ?: lastLog?.seconds?.takeIf { it > 0 } ?: exercise.targetSeconds.coerceAtLeast(0)
+    var minutes by remember(exercise.id, workout.id, editing?.id) { mutableStateOf((initialSeconds / 60).toString()) }
+    var seconds by remember(exercise.id, workout.id, editing?.id) { mutableStateOf((initialSeconds % 60).toString().padStart(2, '0')) }
+    var distance by remember(exercise.id, workout.id, editing?.id) { mutableStateOf(lastLog?.distanceKm?.takeIf { it > 0f }?.toString() ?: "") }
     val secondsPart = seconds.toIntOrNull() ?: -1
     val duration = (minutes.toIntOrNull() ?: 0) * 60 + secondsPart.coerceAtLeast(0)
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -4961,14 +4979,41 @@ private fun QuickWorkoutSet(exercise: Exercise, workout: Workout, today: String,
                 }
             }
         }
-        val km = distance.replace(',', '.').toFloatOrNull() ?: 0f
+        val parsedKm = distance.replace(',', '.').toFloatOrNull()
+        val km = parsedKm ?: 0f
         val valid = when (exercise.kind) {
             ExerciseKind.WEIGHT, ExerciseKind.BODYWEIGHT -> wheels != null && !wheels.isMoving(weighted)
             ExerciseKind.TIMED -> duration in 1..86400 && secondsPart in 0..59
-            ExerciseKind.CARDIO -> duration in 1..86400 && secondsPart in 0..59 && km in 0f..1000f
+            ExerciseKind.CARDIO -> duration in 1..86400 && secondsPart in 0..59 && (distance.isBlank() || parsedKm != null) && km in 0f..1000f
             ExerciseKind.AMRAP -> false
         }
-        Button(onClick = { onSave(ExerciseLog(UUID.randomUUID().toString(), exercise.id, today, weightKg = if (weighted) wheels?.weightKg ?: 0f else 0f, reps = wheels?.reps ?: 0, seconds = if (exercise.kind in listOf(ExerciseKind.TIMED, ExerciseKind.CARDIO)) duration else 0, distanceKm = if (exercise.kind == ExerciseKind.CARDIO) km else 0f, workoutId = workout.id)) }, enabled = valid, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg), modifier = Modifier.fillMaxWidth().height(46.dp).padding(top = 8.dp)) { Text(if (exercise.kind == ExerciseKind.CARDIO) "+ EINTRAG" else "+ SATZ", fontSize = 11.sp) }
+        Button(onClick = {
+            if (valid && wheels?.isMoving(weighted) != true) {
+                val base = editing ?: ExerciseLog(UUID.randomUUID().toString(), exercise.id, today, workoutId = workout.id)
+                val changed = when (exercise.kind) {
+                    ExerciseKind.WEIGHT -> {
+                        val picked = wheels?.weightKg ?: 0f
+                        val prior = editing?.weightKg
+                        val weight = if (prior != null && prior.isFinite() && prior in 0f..MAX_SET_WEIGHT_KG.toFloat() &&
+                            picked == (prior * QUARTERS_PER_KG).roundToInt().toFloat() / QUARTERS_PER_KG) prior else picked
+                        base.copy(weightKg = weight, reps = wheels?.reps ?: base.reps)
+                    }
+                    ExerciseKind.BODYWEIGHT -> base.copy(reps = wheels?.reps ?: base.reps)
+                    ExerciseKind.TIMED -> base.copy(seconds = duration)
+                    ExerciseKind.CARDIO -> base.copy(seconds = duration, distanceKm = km)
+                    ExerciseKind.AMRAP -> base
+                }
+                onSave(changed)
+            }
+        }, enabled = valid, shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(46.dp)) {
+            Text(when {
+                editing != null -> if (npLocale().language == "de") "Speichern" else "Save"
+                exercise.kind == ExerciseKind.CARDIO -> "+ EINTRAG"
+                else -> "+ SATZ"
+            }, fontSize = 12.sp)
+        }
     }
 }
 
@@ -5158,77 +5203,87 @@ private fun ActiveWorkoutFocus(
     val activeIndex = exercises.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
     val current = exercises[activeIndex]
     val ownSets = setsByExercise[current.id].orEmpty()
-    var showSets by remember(current.id) { mutableStateOf(false) }
+    var editingId by remember(workout.id, current.id) { mutableStateOf<String?>(null) }
     val lastLog = logs.lastOrNull { it.exerciseId == current.id }
-    val showSetHistory = npHapticClick { showSets = !showSets }
 
-    Surface(color = Panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (german) "ÜBUNG ${activeIndex + 1} / ${exercises.size}" else "EXERCISE ${activeIndex + 1} / ${exercises.size}",
-                        color = Red, fontSize = 10.sp, letterSpacing = 1.2.sp)
-                    Spacer(Modifier.height(5.dp))
-                    Text(current.name, color = White, fontSize = 20.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton(onClick = npHapticClick { onExerciseInfo(current) }, modifier = Modifier.semantics {
-                    contentDescription = npString(R.string.np_e643fc8f64d5)
-                }) { WorkoutInfoIcon() }
-            }
-            Spacer(Modifier.height(10.dp))
-            if (current.kind != ExerciseKind.AMRAP) {
-                QuickWorkoutSet(current, workout, today, lastLog, onQuickLog)
-            } else {
-                Text(exerciseSummary(current), color = Muted, fontSize = 12.sp)
-            }
-            if (ownSets.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = showSetHistory)
-                    .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (german) "Erfasst: ${ownSets.size}" else "Logged: ${ownSets.size}",
-                        color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text(if (showSets) "−" else "+", color = White, fontSize = 16.sp)
-                }
-                val visible = if (showSets) ownSets else ownSets.takeLast(1)
-                visible.forEachIndexed { index, log ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(npString(R.string.np_67c4677dcedc, ownSets.size - visible.size + index + 1),
-                            color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                        Text(logSummary(current, log), color = White, fontSize = 12.sp)
+    if (exercises.size > 1) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            exercises.forEachIndexed { index, exercise ->
+                val selected = index == activeIndex
+                Surface(color = if (selected) White else Panel, shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.widthIn(max = 170.dp).semantics { this.selected = selected }
+                        .clickable(onClick = npHapticClick { onSelectFocus(exercise.id) })) {
+                    Box(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(exercise.name, color = if (selected) Bg else White, fontSize = 12.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
     }
 
-    if (exercises.size > 1) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (activeIndex > 0) {
-                TextButton(onClick = npHapticClick { onSelectFocus(exercises[activeIndex - 1].id) }, modifier = Modifier.weight(1f)) {
-                    Text(if (german) "‹ Zurück" else "‹ Previous", color = Muted)
-                }
+    Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(current.name, color = White, fontSize = 19.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = npHapticClick { onExerciseInfo(current) }, modifier = Modifier.semantics {
+                    contentDescription = npString(R.string.np_e643fc8f64d5)
+                }) { WorkoutInfoIcon() }
             }
-            if (activeIndex < exercises.lastIndex) {
-                TextButton(onClick = npHapticClick { onSelectFocus(exercises[activeIndex + 1].id) }, modifier = Modifier.weight(1f)) {
-                    Text(if (german) "Weiter ›" else "Next ›", color = White)
+            if (current.kind != ExerciseKind.AMRAP) {
+                QuickWorkoutSet(current, workout, today, lastLog, onQuickLog)
+            } else {
+                Text(exerciseSummary(current), color = Muted, fontSize = 12.sp)
+            }
+        }
+    }
+
+    if (ownSets.isNotEmpty()) {
+        Text(if (german) "SÄTZE (${ownSets.size})" else "SETS (${ownSets.size})", color = Muted,
+            fontSize = 10.sp, letterSpacing = 1.2.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ownSets.forEachIndexed { index, log ->
+                key(log.id) {
+                    val setLabel = npString(R.string.np_67c4677dcedc, index + 1)
+                    val canEdit = current.kind != ExerciseKind.AMRAP
+                    Surface(color = Panel, shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = canEdit,
+                            onClick = npHapticClick { editingId = log.id })) {
+                        Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(setLabel, color = Muted, fontSize = 12.sp)
+                            Text(logSummary(current, log), color = White, fontSize = 13.sp,
+                                modifier = Modifier.weight(1f))
+                            if (canEdit) Box(Modifier.semantics {
+                                contentDescription = if (german) "Satz bearbeiten" else "Edit set"
+                            }) { WorkoutActionIcon(WorkoutAction.EDIT, Muted) }
+                        }
+                    }
                 }
             }
         }
-        Text(if (german) "ÜBUNGEN" else "EXERCISES", color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp)
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            exercises.forEachIndexed { index, exercise ->
-                val selected = index == activeIndex
-                val count = setsByExercise[exercise.id]?.size ?: 0
-                val choose = npHapticClick { onSelectFocus(exercise.id) }
-                Surface(color = if (selected) Panel2 else Panel, shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().semantics { this.selected = selected }.clickable(onClick = choose)) {
-                    Row(Modifier.heightIn(min = 46.dp).padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text((index + 1).toString().padStart(2, '0'), color = if (selected) Red else Muted, fontSize = 11.sp)
-                        Text(exercise.name, color = White, fontSize = 13.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (count > 0) Text("$count×", color = Muted, fontSize = 11.sp)
-                        if (!selected) Text("›", color = Muted, fontSize = 15.sp)
+    }
+
+    val editingIndex = ownSets.indexOfFirst { it.id == editingId }
+    if (editingIndex >= 0 && current.kind != ExerciseKind.AMRAP) {
+        val log = ownSets[editingIndex]
+        key(log.id) {
+            Dialog(onDismissRequest = { editingId = null }) {
+                Surface(color = Panel, shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        Text(if (german) "Satz ${editingIndex + 1} bearbeiten" else "Edit set ${editingIndex + 1}",
+                            color = White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                        Text(current.name, color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(12.dp))
+                        QuickWorkoutSet(current, workout, today, log, onSave = { corrected ->
+                            onQuickLog(corrected)
+                            editingId = null
+                        }, editing = log)
+                        TextButton(onClick = { editingId = null }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            Text(npString(R.string.np_07af7cb30fca), color = Muted)
+                        }
                     }
                 }
             }
