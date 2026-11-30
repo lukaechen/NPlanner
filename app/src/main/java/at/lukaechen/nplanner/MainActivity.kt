@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.75"
+private const val NPLANNER_VERSION = "0.75.1"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -4030,6 +4030,20 @@ private fun TrainingScreen(
             selectedWorkoutResult = updated
             resultRevision++
         }
+        val saveTemplateAction: (() -> Unit)? = template?.let { snapshot ->
+            fun() {
+                savePersonalWorkoutTemplate(context, snapshot, exercises, templateKey)
+                templateRevision++
+                Toast.makeText(context, npString(R.string.np_eafdd7e6d735), Toast.LENGTH_SHORT).show()
+            }
+        }
+        val hasTemplate = remember(templateKey, templateRevision) { resultPrefs.contains(templateKey) }
+        val editTemplateAction: (() -> Unit)? = if (hasTemplate) {
+            fun() {
+                selectedWorkoutResult = null
+                editingTemplateKey = templateKey
+            }
+        } else null
         WorkoutSessionSummary(result, ndot, exercises, logs,
             onEdit = { corrected ->
                 val updated = JSONObject(result.toString())
@@ -4052,15 +4066,8 @@ private fun TrainingScreen(
                 if (rating == null) updated.remove("feeling") else updated.put("feeling", rating)
                 persistResult(updated)
             },
-            onSaveTemplate = if (template == null) null else {
-                savePersonalWorkoutTemplate(context, template, exercises, templateKey)
-                templateRevision++
-                Toast.makeText(context, npString(R.string.np_eafdd7e6d735), Toast.LENGTH_SHORT).show()
-            },
-            onEditTemplate = if (!resultPrefs.contains(templateKey)) null else {
-                selectedWorkoutResult = null
-                editingTemplateKey = templateKey
-            },
+            onSaveTemplate = saveTemplateAction,
+            onEditTemplate = editTemplateAction,
             onDelete = { pendingHistoryDelete = false to result },
             onClose = { selectedWorkoutResult = null })
     }
