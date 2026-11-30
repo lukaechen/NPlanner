@@ -145,7 +145,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.80"
+private const val NPLANNER_VERSION = "0.81"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3647,22 +3647,17 @@ private fun TrainingScreen(
         when (subPage) {
             // ================= UNTERSEITE 0: WORKOUTS (HAUPTFOKUS) =================
             0 -> {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(color = White, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).clickable(onClick = npHapticClick {
-                        requestedPersonalTemplate = null; showNewWorkoutDialog = true
-                    })) {
-                        Column(Modifier.padding(15.dp)) {
-                            Text("+ NEUES WORKOUT", color = Bg, fontSize = 12.sp)
-                            Text(if (npLocale().language == "de") "Schrittweise erstellen" else "Create step by step",
-                                color = npNeutral(0xFF555555), fontSize = 10.sp)
-                        }
-                    }
-                    Surface(color = Panel2, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).clickable(onClick = npHapticClick {
-                        showTemplateManager = true
-                    })) {
-                        Column(Modifier.padding(15.dp)) {
-                            WorkoutTemplateIcon(filled = false); Spacer(Modifier.height(4.dp))
-                            Text("VORLAGEN", color = White, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(color = White, shape = RoundedCornerShape(18.dp), modifier = Modifier.size(58.dp)
+                        .semantics { contentDescription = "NEUES WORKOUT" }.clickable(onClick = npHapticClick {
+                            requestedPersonalTemplate = null; showNewWorkoutDialog = true
+                        })) { Box(contentAlignment = Alignment.Center) { Text("+", color = Bg, fontSize = 28.sp) } }
+                    Surface(color = Panel2, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).height(58.dp)
+                        .clickable(onClick = npHapticClick { showTemplateManager = true })) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            WorkoutTemplateIcon(false); Text("VORLAGEN", color = White, fontSize = 12.sp,
+                                letterSpacing = 1.sp, modifier = Modifier.weight(1f)); Text("›", color = Red, fontSize = 22.sp)
                         }
                     }
                 }
@@ -6059,26 +6054,25 @@ private fun WorkoutTemplateManager(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(16.dp).height(height), color = Panel, shape = RoundedCornerShape(28.dp)) {
             Column(Modifier.padding(18.dp)) {
-                DisplayTitle(npString(R.string.np_7e022f02cec6), ndot, fontSize = 28.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).background(Red, CircleShape)); Spacer(Modifier.width(8.dp))
+                    DisplayTitle("VORLAGEN", ndot, fontSize = 28.sp)
+                }
                 Text(npString(R.string.np_78c2350a7dac), color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(14.dp))
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (templates.isEmpty()) Text(npString(R.string.np_2a64c542f06d), color = Muted, fontSize = 13.sp)
                     templates.forEach { (key, obj) ->
-                        Surface(color = Panel2, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(color = Panel2, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = npHapticClick { onPersonal(key) })) {
                             Column(Modifier.padding(14.dp)) {
-                                Text(obj.optString("name"), color = White, fontSize = 17.sp)
+                                Text(obj.optString("name").uppercase(npLocale()), color = White, fontSize = 16.sp)
                                 val kind = runCatching { WorkoutKind.valueOf(obj.optString("kind")) }.getOrDefault(WorkoutKind.CLASSIC)
                                 Text(npString(R.string.np_57cd0aa977a8 , obj.optJSONArray("sourceIds")?.length() ?: 0, workoutKindLabel(kind)),
                                     color = Muted, fontSize = 11.sp)
                                 Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Button(onClick = { onPersonal(key) }, modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
-                                        Text(npString(R.string.np_8590499d2618), fontSize = 12.sp)
-                                    }
+                                    Text("›", color = Red, fontSize = 20.sp, modifier = Modifier.weight(1f))
                                     IconButton(onClick = { onEdit(key) },
                                         modifier = Modifier.semantics { contentDescription = npString(R.string.np_bd648e366f1c) }) {
                                         WorkoutActionIcon(WorkoutAction.EDIT)
@@ -6147,16 +6141,20 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
     val muscles = remember(available) { available.map { it.primaryMuscleId }.filter { it.isNotBlank() }.distinct().sortedBy(::muscleName) }
     val shown = remember(available, query, muscle) { available.filter { it.name.contains(query.trim(), true) &&
         (muscle == null || it.primaryMuscleId == muscle) }.sortedBy { it.name.lowercase(Locale.ROOT) } }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = Bg) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
+    val popupHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .82f
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(popupHeight), color = Panel, shape = RoundedCornerShape(28.dp)) {
+            Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 18.dp, vertical = 14.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (type != null) SessionControlButton("back", if (german) "Zurück" else "Back") { type = null }
-                    DisplayTitle(if (type == null) (if (german) "Neues Workout" else "New workout") else when(type) {
-                        QuickWorkoutType.WEIGHTS -> if (german) "Gewicht-Training" else "Weights"
-                        QuickWorkoutType.CALISTHENICS -> "Calisthenics"
-                        else -> "Cardio"
-                    }, ndot, Modifier.weight(1f), fontSize = 25.sp)
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(Red, CircleShape)); Spacer(Modifier.width(8.dp))
+                        DisplayTitle((if (type == null) (if (german) "Neues Workout" else "New workout") else when(type) {
+                            QuickWorkoutType.WEIGHTS -> if (german) "Gewicht-Training" else "Weights"
+                            QuickWorkoutType.CALISTHENICS -> "Calisthenics"
+                            else -> "Cardio"
+                        }).uppercase(npLocale()), ndot, fontSize = 24.sp)
+                    }
                     SessionControlButton("close", if (german) "Schließen" else "Close", onDismiss)
                 }
                 if (type == null) {
@@ -6176,14 +6174,34 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
                     }
                 } else {
                     OutlinedTextField(query,{query=it},placeholder={Text(if(german)"Übung suchen" else "Find exercise")},singleLine=true,modifier=Modifier.fillMaxWidth().padding(top=8.dp))
-                    if(type==QuickWorkoutType.WEIGHTS && muscles.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                        listOf<String?>(null).plus(muscles).forEach{id->ChoiceChip(id?.let(::muscleName)?:if(german)"Alle" else "All",muscle==id){muscle=id}}
-                    }
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) { items(shown.size,key={shown[it].id}){i-> val ex=shown[i];val selected=ex.id in chosen
-                        Row(Modifier.fillMaxWidth().heightIn(min=50.dp).clickable(onClick=npHapticClick{chosen=if(selected)chosen-ex.id else chosen+ex.id}).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                            ExerciseKindIcon(ex.kind);Text(ex.name,color=White,modifier=Modifier.weight(1f));ExerciseSelectionMark(selected)
+                    if (type == QuickWorkoutType.WEIGHTS) {
+                        val groups = shown.groupBy { it.primaryMuscleId.ifBlank { "other" } }.toList()
+                            .sortedBy { (id, _) -> if (id == "other") "zz" else muscleName(id).lowercase(Locale.ROOT) }
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                            groups.forEach { (muscleId, list) ->
+                                item(key = "m:$muscleId") {
+                                    Row(Modifier.padding(top = 11.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(5.dp).background(Red, CircleShape)); Spacer(Modifier.width(7.dp))
+                                        Text((if (muscleId == "other") (if (german) "Weitere" else "Other") else muscleName(muscleId)).uppercase(npLocale()),
+                                            color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                                    }
+                                }
+                                items(list.size, key = { list[it].id }) { i -> val ex=list[i]; val selected=ex.id in chosen
+                                    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(onClick=npHapticClick{chosen=if(selected)chosen-ex.id else chosen+ex.id})
+                                        .padding(horizontal=4.dp), verticalAlignment=Alignment.CenterVertically) {
+                                        Text(ex.name,color=White,fontSize=14.sp,modifier=Modifier.weight(1f)); ExerciseSelectionMark(selected)
+                                    }
+                                }
+                            }
                         }
-                    } }
+                    } else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        items(shown.size,key={shown[it].id}) { i -> val ex=shown[i];val selected=ex.id in chosen
+                            Row(Modifier.fillMaxWidth().heightIn(min=50.dp).clickable(onClick=npHapticClick{chosen=if(selected)chosen-ex.id else chosen+ex.id})
+                                .padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Text(ex.name,color=White,modifier=Modifier.weight(1f));ExerciseSelectionMark(selected)
+                            }
+                        }
+                    }
                     Button(onClick=npHapticClick{if(chosen.isNotEmpty())onContinue(chosen)},enabled=chosen.isNotEmpty(),modifier=Modifier.fillMaxWidth().padding(vertical=8.dp).height(48.dp),shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=White,contentColor=Bg)){
                         Text(if(german)"Workout erstellen (${chosen.size})" else "Create workout (${chosen.size})")
                     }
