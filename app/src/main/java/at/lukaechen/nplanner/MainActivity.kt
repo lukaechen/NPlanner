@@ -3532,7 +3532,7 @@ private fun TrainingScreen(
             .remove("workout_mono_start_v75").remove("workout_motivation_v75")
             .remove("workout_rest_since_v77").remove("workout_rest_deadline_v77")
             .remove("workout_rest_exercise_v77").remove("workout_rest_frozen_v77")
-            .remove("workout_set_ms_v75").remove("workout_rest_ms_v75").apply()
+            .remove("workout_set_ms_v75").remove("workout_rest_ms_v75").commit()
         frozenRest = 0L
         openWorkoutId = null
     }
