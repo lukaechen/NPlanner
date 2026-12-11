@@ -170,7 +170,6 @@ fun NPlannerDriveBackupSettings(){
         if(result.resultCode==Activity.RESULT_OK)runCatching{GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)}.onSuccess{state=NPlannerDriveBackup.state(context);message=npString(R.string.np_d4c095f2c5f5);messageError=false}.onFailure{message=npString(R.string.np_532b4ce76727,it.message);messageError=true}
     }
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Text("GOOGLE DRIVE",color=BackupMuted,fontSize=NpType.Caption,letterSpacing=1.6.sp)
         Surface(color=BackupPanel,shape=NpRadius.Medium,modifier=Modifier.fillMaxWidth()){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(9.dp).background(if(state.account.isNotBlank())Color(0xFF79C66A)else BackupMuted,CircleShape));Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(if(state.account.isBlank())npString(R.string.np_abbedd33723c) else state.account,color=BackupWhite,fontSize=NpType.Body);Text(npString(R.string.np_da58ce1049c6),color=BackupMuted,fontSize=NpType.Caption)}}
@@ -184,5 +183,5 @@ fun NPlannerDriveBackupSettings(){
             }
         }
     }
-    if(confirmRestore)AlertDialog(onDismissRequest={confirmRestore=false},containerColor=BackupPanel,title={Text(npString(R.string.np_115d7316a0ad),color=BackupWhite)},text={Text(npString(R.string.np_ad990c747244),color=BackupMuted)},confirmButton={TextButton(onClick={confirmRestore=false;busy=true;scope.launch{val r=NPlannerDriveBackup.restore(context);if(r.isSuccess)NPlannerDriveBackup.restart(context)else{message=npString(R.string.np_98da3ea010fd,r.exceptionOrNull()?.message);messageError=true;busy=false}}}){Text(npString(R.string.np_4b985bbac103),color=BackupRed)}},dismissButton={TextButton(onClick={confirmRestore=false}){Text(npString(R.string.np_705eb17042bc),color=BackupWhite)}})
+    if(confirmRestore)AlertDialog(onDismissRequest={confirmRestore=false},containerColor=BackupPanel,title={NpDialogTitle(npString(R.string.np_115d7316a0ad))},text={Text(npString(R.string.np_ad990c747244),color=BackupMuted)},confirmButton={TextButton(onClick={confirmRestore=false;busy=true;scope.launch{val r=NPlannerDriveBackup.restore(context);if(r.isSuccess)NPlannerDriveBackup.restart(context)else{message=npString(R.string.np_98da3ea010fd,r.exceptionOrNull()?.message);messageError=true;busy=false}}}){Text(npString(R.string.np_4b985bbac103),color=BackupRed)}},dismissButton={TextButton(onClick={confirmRestore=false}){Text(npString(R.string.np_705eb17042bc),color=BackupWhite)}})
 }
