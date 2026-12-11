@@ -12,6 +12,8 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,11 +29,46 @@ internal data class NPlannerPalette(
     val foreground: Color, val muted: Color, val accent: Color
 )
 
+/** Fixed type scale: every text size in the app is one of these steps. */
+internal object NpType {
+    val Caption = 11.sp
+    val Body = 13.sp
+    val BodyLarge = 15.sp
+    val Title = 17.sp
+    val Headline = 24.sp
+    val Display = 38.sp
+    /** Only for the large progress count on the Today screen. */
+    val Hero = 84.sp
+}
+
+/** Three corner radii: small controls, cards, dialogs and sheets. Fully round pills/dots stay round. */
+internal object NpRadius {
+    val Small = NpRadius.Small
+    val Medium = NpRadius.Medium
+    val Large = NpRadius.Large
+}
+
+/** Shared heading row: red dot plus a small uppercase label. */
+@Composable
+internal fun NpEyebrow(
+    text: String,
+    modifier: Modifier = Modifier,
+    dotColor: Color = NPlannerAppearance.palette.accent,
+    color: Color = NPlannerAppearance.palette.muted
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).background(dotColor, CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Text(text.uppercase(npLocale()), color = color, fontFamily = FontFamily.Default,
+            fontSize = NpType.Caption, letterSpacing = 1.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 internal object NPlannerAppearance {
     private lateinit var context: Context
     private val resourceCache = ConcurrentHashMap<String, Resources>()
     private val darkPalette = NPlannerPalette(true, Color(0xFF080808), Color(0xFF191919), Color(0xFF252525),
-        Color(0xFFE8E7E2), Color(0xFF929292), Color(0xFFE03930))
+        Color(0xFFE8E7E2), Color(0xFF929292), Color(0xFFF2554B))
     private val lightPalette = NPlannerPalette(false, Color(0xFFF8F8F5), Color(0xFFFFFFFF), Color(0xFFECECE8),
         Color(0xFF171717), Color(0xFF626262), Color(0xFFC42C24))
     var palette by mutableStateOf(darkPalette)
@@ -120,7 +157,7 @@ private fun AppearanceChoice(
         modifier = modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         color = if (selected) palette.foreground else palette.panel2,
         contentColor = if (selected) palette.background else palette.foreground,
-        shape = RoundedCornerShape(16.dp),
+        shape = NpRadius.Small,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp
     ) {
@@ -132,7 +169,7 @@ private fun AppearanceChoice(
                 text = label,
                 color = if (selected) palette.background else palette.foreground,
                 fontFamily = FontFamily.Default,
-                fontSize = 12.sp,
+                fontSize = NpType.Body,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -146,17 +183,17 @@ internal fun NPlannerColorModeSettings() {
     val palette = NPlannerAppearance.palette
     Surface(
         color = palette.panel,
-        shape = RoundedCornerShape(22.dp),
+        shape = NpRadius.Medium,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(npString(R.string.np_bb7394e2373e), color = palette.foreground,
-                fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = NpType.BodyLarge)
             Spacer(Modifier.height(4.dp))
             Text(npString(R.string.np_dfd8aad6150a), color = palette.muted,
-                fontFamily = FontFamily.Default, fontSize = 11.sp, lineHeight = 16.sp)
+                fontFamily = FontFamily.Default, fontSize = NpType.Caption, lineHeight = 16.sp)
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth().selectableGroup(),
@@ -182,17 +219,17 @@ internal fun NPlannerLanguageSettings() {
     val palette = NPlannerAppearance.palette
     Surface(
         color = palette.panel,
-        shape = RoundedCornerShape(22.dp),
+        shape = NpRadius.Medium,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(npString(R.string.np_b28f6f150a0f), color = palette.foreground,
-                fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = NpType.BodyLarge)
             Spacer(Modifier.height(4.dp))
             Text(npString(R.string.np_834bc9df07a7), color = palette.muted,
-                fontFamily = FontFamily.Default, fontSize = 11.sp, lineHeight = 16.sp)
+                fontFamily = FontFamily.Default, fontSize = NpType.Caption, lineHeight = 16.sp)
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth().selectableGroup(),
