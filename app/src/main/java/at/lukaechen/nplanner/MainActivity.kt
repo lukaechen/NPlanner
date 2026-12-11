@@ -77,6 +77,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
@@ -4043,14 +4044,15 @@ private fun TrainingScreen(
     // Subtiles Overlay-Dialog-Fenster fuer das geoeffnete Workout (hier erscheinen die Uebungen)
     pendingHistoryDelete?.let { (isAmrap, result) ->
         AlertDialog(
-            onDismissRequest = { pendingHistoryDelete = null }, containerColor = Panel,
+            onDismissRequest = { pendingHistoryDelete = null }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_e00b9ebf7918)) },
             text = { Text(if (isAmrap)
                 npString(R.string.np_06bbdee649e4)
                 else if (result.optBoolean("legacy"))
                 npString(R.string.np_850b0e521c71)
                 else npString(R.string.np_c235598fe990), color = Muted) },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { NpDialogButton(onClick = {
                 val runId = result.optString("runId")
                 if (isAmrap) {
                     resultPrefs.edit().remove("amrap_session:${runId}").apply()
@@ -4069,8 +4071,8 @@ private fun TrainingScreen(
                 }
                 resultRevision++
                 pendingHistoryDelete = null
-            }) { Text(npString(R.string.np_9df6718de96c), color = Red) } },
-            dismissButton = { TextButton(onClick = { pendingHistoryDelete = null }) { Text(npString(R.string.np_07af7cb30fca)) } }
+            }, kind = NpButtonKind.Destructive, label = npString(R.string.np_9df6718de96c)) },
+            dismissButton = { NpDialogButton(onClick = { pendingHistoryDelete = null }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) }
         )
     }
 
@@ -4226,8 +4228,9 @@ private fun TrainingScreen(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { showAddExistingExercise = false }) { Text(npString(R.string.np_44424b18700e)) } },
-                containerColor = Panel
+                confirmButton = { NpDialogButton(onClick = { showAddExistingExercise = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_44424b18700e)) },
+                containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             )
         }
     }
@@ -4456,6 +4459,7 @@ editingTemplateKey?.let { templateKey ->
         AlertDialog(
             onDismissRequest = { showExerciseFilters = false },
             containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_edc5934c34a6)) },
             text = {
                 Column {
@@ -4482,16 +4486,17 @@ editingTemplateKey?.let { templateKey ->
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showExerciseFilters = false }) { Text(npString(R.string.np_594308426372)) } },
-            dismissButton = { TextButton(onClick = {
+            confirmButton = { NpDialogButton(onClick = { showExerciseFilters = false }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372)) },
+            dismissButton = { NpDialogButton(onClick = {
                 kindFilter = null; exerciseDescending = false; groupExercises = true; showExerciseFilters = false
-            }) { Text(npString(R.string.np_a4565af537e2)) } }
+            }, kind = NpButtonKind.Quiet, label = npString(R.string.np_a4565af537e2)) }
         )
     }
     if (showAiExerciseMenu) {
         AlertDialog(
             onDismissRequest = { showAiExerciseMenu = false },
             containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_8d255d3f1bd7)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4508,7 +4513,7 @@ editingTemplateKey?.let { templateKey ->
                         }) { Text(npString(R.string.np_0e20248ad581), color = White, modifier = Modifier.padding(16.dp)) }
                 }
             },
-            confirmButton = { TextButton(onClick = { showAiExerciseMenu = false }) { Text(npString(R.string.np_44424b18700e)) } }
+            confirmButton = { NpDialogButton(onClick = { showAiExerciseMenu = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_44424b18700e)) }
         )
     }
     if (showAiImportDialog) {
@@ -4550,7 +4555,7 @@ private fun AmrapSummaryDialog(result: JSONObject, ndot: FontFamily, onDelete: (
     val completed = result.optBoolean("completed")
     val elapsedSeconds = result.optLong("elapsedMs") / 1000
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp), color = Panel,
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel,
             shape = NpRadius.Large) {
             Column(Modifier.padding(18.dp).heightIn(max = 610.dp).imePadding().verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -4800,8 +4805,8 @@ private fun AmrapLiveDialog(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_209bcbdc731e), color = Muted) }
-                    TextButton(onClick = { finish(running && System.currentTimeMillis() >= endAt) }) { Text(npString(R.string.np_ce9e650ed816), color = Red) }
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_209bcbdc731e))
+                    NpDialogButton(onClick = { finish(running && System.currentTimeMillis() >= endAt) }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ce9e650ed816))
                 }
             }
         }
@@ -4991,8 +4996,8 @@ private fun WorkoutSessionSummary(
     }
     selectedSet?.let { log ->
         exercises.firstOrNull { it.id == log.exerciseId }?.let { ex ->
-            Dialog(onDismissRequest = { selectedSet = null }) {
-                Surface(color = Panel, shape = NpRadius.Medium) {
+            Dialog(onDismissRequest = { selectedSet = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
                     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
                         NpDialogTitle(if (german) "Satz bearbeiten" else "Edit set")
                         Text(ex.name, color = Muted, fontSize = NpType.Body)
@@ -5650,8 +5655,8 @@ private fun LiveExerciseSets(workout: Workout, current: Exercise, ownSets: List<
     if (editingIndex >= 0 && current.kind != ExerciseKind.AMRAP) {
         val log = ownSets[editingIndex]
         key(log.id) {
-            Dialog(onDismissRequest = { editingId = null }) {
-                Surface(color = Panel, shape = NpRadius.Medium) {
+            Dialog(onDismissRequest = { editingId = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
                     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
                         Text(if (german) "Satz ${editingIndex + 1} bearbeiten" else "Edit set ${editingIndex + 1}",
                             color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
@@ -5814,8 +5819,8 @@ private fun LiveWorkoutClock(start: Long, restDeadline: Long, flow: PhoneSetFlow
 private fun RestSecondsDialog(initial: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
     val german = npLocale().language == "de"
     val wheel = rememberLazyListState(initialFirstVisibleItemIndex = (initial / 5).coerceIn(0, 120))
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = Panel, shape = NpRadius.Medium) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 NpDialogTitle(if (german) "Satzpause" else "Rest between sets")
                 Spacer(Modifier.height(8.dp))
@@ -6026,26 +6031,29 @@ private fun WorkoutSheetDialog(
         }
     }
     if (renameWorkout && !isActive) AlertDialog(
-        onDismissRequest = { renameWorkout = false }, containerColor = Panel,
+        onDismissRequest = { renameWorkout = false }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         title = { NpDialogTitle(if (german) "Workout umbenennen" else "Rename workout") },
         text = {
             OutlinedTextField(renameText, { renameText = it.take(48) }, singleLine = true,
                 label = { Text(if (german) "Name" else "Name") })
         },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { NpDialogButton(onClick = {
             val clean = renameText.trim()
             if (clean.isNotBlank()) { onRenameWorkout(clean); renameWorkout = false }
-        }) { Text(if (german) "Speichern" else "Save") } },
-        dismissButton = { TextButton(onClick = { renameWorkout = false }) { Text(npString(R.string.np_07af7cb30fca)) } })
-    if (confirmFinish && isActive) AlertDialog(onDismissRequest = { confirmFinish = false }, containerColor = Panel,
+        }, kind = NpButtonKind.Primary, label = if (german) "Speichern" else "Save") },
+        dismissButton = { NpDialogButton(onClick = { renameWorkout = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
+    if (confirmFinish && isActive) AlertDialog(onDismissRequest = { confirmFinish = false }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         title = { NpDialogTitle(if (german) "Training beenden?" else "End workout?") },
-        confirmButton = { TextButton(onClick = { confirmFinish = false; onFinishWorkout() }) { Text(npString(R.string.np_c843c5c939d0), color = Red) } },
-        dismissButton = { TextButton(onClick = { confirmFinish = false }) { Text(npString(R.string.np_07af7cb30fca)) } })
-    if (confirmDelete && !isActive) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = Panel,
+        confirmButton = { NpDialogButton(onClick = { confirmFinish = false; onFinishWorkout() }, kind = NpButtonKind.Destructive, label = npString(R.string.np_c843c5c939d0)) },
+        dismissButton = { NpDialogButton(onClick = { confirmFinish = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
+    if (confirmDelete && !isActive) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         title = { NpDialogTitle(npString(R.string.np_eec4b9363f9f)) },
         text = { Text(npString(R.string.np_f6fd5dfdcbd9), color = Muted) },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; onDeleteWorkout() }) { Text(npString(R.string.np_ffa5a8a7e21d), color = Red) } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(npString(R.string.np_07af7cb30fca)) } })
+        confirmButton = { NpDialogButton(onClick = { confirmDelete = false; onDeleteWorkout() }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ffa5a8a7e21d)) },
+        dismissButton = { NpDialogButton(onClick = { confirmDelete = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
 }
 
 private fun savePersonalWorkoutTemplate(context: Context, workout: Workout, exercises: List<Exercise>, templateKey: String? = null) {
@@ -6187,11 +6195,12 @@ private fun WorkoutTemplateManager(
         }
     }
     deleteKey?.let { key ->
-        AlertDialog(onDismissRequest = { deleteKey = null }, containerColor = Panel,
+        AlertDialog(onDismissRequest = { deleteKey = null }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_0d704e60aba9)) },
             text = { Text(npString(R.string.np_5d9a1728ae58), color = Muted) },
-            confirmButton = { TextButton(onClick = { onDelete(key); deleteKey = null }) { Text(npString(R.string.np_3541f89c389b), color = Red) } },
-            dismissButton = { TextButton(onClick = { deleteKey = null }) { Text(npString(R.string.np_07af7cb30fca)) } })
+            confirmButton = { NpDialogButton(onClick = { onDelete(key); deleteKey = null }, kind = NpButtonKind.Destructive, label = npString(R.string.np_3541f89c389b)) },
+            dismissButton = { NpDialogButton(onClick = { deleteKey = null }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
     }
 }
 
@@ -6703,9 +6712,8 @@ private fun WorkoutEditorDialog(
                     color = Muted, fontSize = NpType.Caption, lineHeight = 15.sp)
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                    TextButton(
-                        enabled = !isNew || selectedIds.isNotEmpty(),
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(enabled = !isNew || selectedIds.isNotEmpty(),
                         onClick = {
                             val fallback = suggestWorkoutName(
                                 existingWorkouts,
@@ -6717,8 +6725,7 @@ private fun WorkoutEditorDialog(
                             onSave(finalName, note.trim(), orderedIds, workoutKind,
                                 if (workoutKind == WorkoutKind.CLASSIC) 0 else (durationText.toIntOrNull() ?: 20).coerceIn(1, 480) * 60,
                                 selectedPresetTargets.filterKeys { it in selectedIds }, selectedWeights.filterKeys { it in selectedIds })
-                        }
-                    ) { Text(if (!isNew) npString(R.string.np_c05fabc0e5af) else npString(R.string.np_2484cd764a80)) }
+                        }, kind = NpButtonKind.Primary, label = if (!isNew) npString(R.string.np_c05fabc0e5af) else npString(R.string.np_2484cd764a80))
                 }
             }
         }
@@ -6747,8 +6754,9 @@ private fun WorkoutEditorDialog(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showPresetPicker = false }) { Text(npString(R.string.np_44424b18700e)) } },
-            containerColor = Panel
+            confirmButton = { NpDialogButton(onClick = { showPresetPicker = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_44424b18700e)) },
+            containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         )
     }
     if (showExercisePicker) {
@@ -6773,8 +6781,9 @@ private fun WorkoutEditorDialog(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showExercisePicker = false }) { Text(npString(R.string.np_594308426372)) } },
-            containerColor = Panel
+            confirmButton = { NpDialogButton(onClick = { showExercisePicker = false }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372)) },
+            containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         )
     }
 
@@ -6988,11 +6997,12 @@ private fun ExerciseDetailDialog(
         }
     }
     if (confirmExerciseDelete) AlertDialog(
-        onDismissRequest = { confirmExerciseDelete = false }, containerColor = Panel,
+        onDismissRequest = { confirmExerciseDelete = false }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         title = { NpDialogTitle(npString(R.string.np_d54e3800f52b)) },
         text = { Text(npString(R.string.np_f6de9f58f3d0), color = Muted) },
-        confirmButton = { TextButton(onClick = { confirmExerciseDelete = false; onDeleteExercise() }) { Text(npString(R.string.np_ffa5a8a7e21d), color = Red) } },
-        dismissButton = { TextButton(onClick = { confirmExerciseDelete = false }) { Text(npString(R.string.np_07af7cb30fca)) } }
+        confirmButton = { NpDialogButton(onClick = { confirmExerciseDelete = false; onDeleteExercise() }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ffa5a8a7e21d)) },
+        dismissButton = { NpDialogButton(onClick = { confirmExerciseDelete = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) }
     )
 
 }
@@ -7190,8 +7200,8 @@ private fun MusclePickerDialog(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                    TextButton(onClick = { onApply(selectedPrimary, selectedSecondary.toList()) }) { Text(npString(R.string.np_594308426372)) }
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(onClick = { onApply(selectedPrimary, selectedSecondary.toList()) }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372))
                 }
             }
         }
@@ -7451,9 +7461,8 @@ private fun NewExerciseDialog(
                   }
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                    TextButton(
-                        enabled = name.isNotBlank() && (mediaUrl.isBlank() || validatedMediaUrl(mediaUrl) != null),
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(enabled = name.isNotBlank() && (mediaUrl.isBlank() || validatedMediaUrl(mediaUrl) != null),
                         onClick = {
                             onCreate(
                                 Exercise(
@@ -7472,8 +7481,7 @@ private fun NewExerciseDialog(
                                     targetSeconds = targetSeconds.toIntOrNull()?.coerceIn(1, 3600) ?: 45
                                 )
                             )
-                        }
-                    ) { Text(if (initialExercise == null) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d)) }
+                        }, kind = NpButtonKind.Primary, label = if (initialExercise == null) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d))
                 }
             }
         }
@@ -7590,15 +7598,13 @@ private fun AiExerciseImportDialog(
                     }
 
                     Row {
-                        TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                        TextButton(
-                            enabled = jsonInput.isNotBlank(),
+                        NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                        NpDialogButton(enabled = jsonInput.isNotBlank(),
                             onClick = {
                                 parseNpefExercises(jsonInput)
                                     .onSuccess { parsed -> onImport(parsed) }
                                     .onFailure { err -> errorMsg = err.message ?: npString(R.string.np_74ba7ad179b9) }
-                            }
-                        ) { Text(npString(R.string.np_7d4a3f2aaafe)) }
+                            }, kind = NpButtonKind.Primary, label = npString(R.string.np_7d4a3f2aaafe))
                     }
                 }
             }
@@ -8502,9 +8508,8 @@ private fun NewTaskDialog(
 
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                    TextButton(
-                        enabled = valid,
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(enabled = valid,
                         onClick = {
                             onSave(
                                 Rule(
@@ -8523,8 +8528,7 @@ private fun NewTaskDialog(
                                     createdDate = initialRule?.createdDate.orEmpty()
                                 )
                             )
-                        }
-                    ) { Text(npString(R.string.np_846460c3195a)) }
+                        }, kind = NpButtonKind.Primary, label = npString(R.string.np_846460c3195a))
                 }
             }
         }
@@ -8551,6 +8555,28 @@ internal fun NpDialogTitle(text: String, eyebrow: String? = null) {
         Box(Modifier.size(6.dp).background(Red, CircleShape))
         Spacer(Modifier.width(8.dp))
         DisplayTitle(text, LocalNdot.current, fontSize = NpType.Headline)
+    }
+}
+
+internal enum class NpButtonKind { Primary, Destructive, Quiet }
+
+/** One button style for every dialog: white pill = main action, red pill = destructive, quiet text = cancel/close. */
+@Composable
+private fun NpDialogButton(onClick: () -> Unit, kind: NpButtonKind, label: String, enabled: Boolean = true) {
+    val bg = when (kind) { NpButtonKind.Primary -> White; NpButtonKind.Destructive -> Red; NpButtonKind.Quiet -> Color.Transparent }
+    val fg = when (kind) { NpButtonKind.Primary -> Bg; NpButtonKind.Destructive -> Color.White; NpButtonKind.Quiet -> Muted }
+    Box(
+        Modifier
+            .padding(start = 8.dp)
+            .heightIn(min = 44.dp)
+            .alpha(if (enabled) 1f else .38f)
+            .clip(NpRadius.Small)
+            .background(bg)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = fg, fontSize = NpType.Body, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
