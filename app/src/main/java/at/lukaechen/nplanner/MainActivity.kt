@@ -3449,7 +3449,7 @@ private fun TrainingScreen(
                 created += Workout(UUID.randomUUID().toString(), name, resolved.map { it.id }, obj.optString("note"), kind,
                     obj.optInt("duration"), resolved.associate { it.id to it.targetReps }, resolved.associate { it.id to it.targetWeightKg })
             }
-            edit.putString("workout_template_archive:" + key.removePrefix("workout_template:"), raw).remove(key)
+            edit.putString("workout_template_archive:" + key.removePrefix("workout_template:"), raw as String).remove(key)
         }
         val usedIds = created.flatMap { it.exerciseIds }.toSet()
         toImport.filter { it.id in usedIds }.takeIf { it.isNotEmpty() }?.let { onImportExercises(it, null) }
