@@ -2165,11 +2165,11 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
         }
         Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxWidth().height(38.dp), contentAlignment = Alignment.Center) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (total > 10) 3.dp else 6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (total > 10) 6.dp else 10.dp)) {
                 repeat(total.coerceAtLeast(1)) { i ->
                     val fill = if (total == 0) 1f else (animatedDone - i).coerceIn(0f,1f)
                     val c = if (completed && celebration.value < .88f) { val phase=((celebration.value*8f-i*.46f)%2f+2f)%2f; androidx.compose.ui.graphics.lerp(White,Red,if(phase<1f)phase else 2f-phase) } else White
-                    Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(6.dp)).background(npNeutral(0xFF2A2A2A))) { Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(c,RoundedCornerShape(6.dp))) }
+                    DotBar(fill, c, npNeutral(0xFF2A2A2A), Modifier.weight(1f))
                 }
             }
             if (completed && celebration.value < .82f) Canvas(Modifier.fillMaxSize()) {
@@ -2179,6 +2179,42 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
         }
     }
 }
+/** Dot-matrix track: dots light up from the left up to [fill] (0..1). */
+@Composable
+private fun DotBar(fill: Float, color: Color, track: Color, modifier: Modifier = Modifier, dot: Dp = 7.dp, gap: Dp = 3.dp) {
+    Canvas(modifier.height(dot)) {
+        val d = dot.toPx()
+        val g = gap.toPx()
+        val count = ((size.width + g) / (d + g)).toInt().coerceAtLeast(1)
+        val start = (size.width - (count * (d + g) - g)) / 2f
+        val lit = fill.coerceIn(0f, 1f) * count
+        repeat(count) { i ->
+            val center = Offset(start + i * (d + g) + d / 2f, size.height / 2f)
+            drawCircle(track, d / 2f, center)
+            val alpha = (lit - i).coerceIn(0f, 1f)
+            if (alpha > 0f) drawCircle(color, d / 2f, center, alpha = alpha)
+        }
+    }
+}
+
+/** Empty state: small dim dot-matrix mark plus text. */
+@Composable
+private fun EmptyState(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(22.dp)) {
+            val step = size.minDimension / 4f
+            repeat(4) { r -> repeat(4) { c ->
+                // Hollow square of dots: an "empty" matrix.
+                val edge = r == 0 || r == 3 || c == 0 || c == 3
+                drawCircle(if (edge) Muted.copy(alpha = .55f) else Muted.copy(alpha = .15f), step * .22f,
+                    Offset(step * (c + .5f), step * (r + .5f)))
+            } }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(text, color = Muted, fontSize = NpType.Body)
+    }
+}
+
 @Composable
 private fun ProgressOrbit(
     progress: Float,
@@ -2811,8 +2847,8 @@ private fun HistoryScreen(
 
             val (allYearSnaps, counts) = yearData
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniYearStat(npString(R.string.np_dba8c7f0f351), "${counts.first}", Red, Modifier.weight(1f), ndot)
-                MiniYearStat("TEILWEISE", "${counts.second}", White, Modifier.weight(1f), ndot)
+                MiniYearStat(npString(R.string.np_dba8c7f0f351), "${counts.first}", White, Modifier.weight(1f), ndot)
+                MiniYearStat("TEILWEISE", "${counts.second}", npNeutral(0xFF7A7A7A), Modifier.weight(1f), ndot)
                 MiniYearStat(npString(R.string.np_8f075c7e5cba), "${counts.third}", Muted, Modifier.weight(1f), ndot)
             }
 
@@ -2843,8 +2879,8 @@ private fun HistoryScreen(
                                             val isToday = snap.date == today
                                             val dotColor = when {
                                                 isFuture -> npNeutral(0xFF141414)
-                                                snap.state == DayCompletionState.ALL -> Red
-                                                snap.state == DayCompletionState.PARTIAL -> White
+                                                snap.state == DayCompletionState.ALL -> White
+                                                snap.state == DayCompletionState.PARTIAL -> npNeutral(0xFF7A7A7A)
                                                 else -> npNeutral(0xFF2B2B2B)
                                             }
                                             Box(
@@ -2855,7 +2891,7 @@ private fun HistoryScreen(
                                                     .then(
                                                         when {
                                                             isSelected -> Modifier.border(1.dp, White, CircleShape)
-                                                            isToday -> Modifier.border(1.dp, npNeutral(0xFF5A5A5A), CircleShape)
+                                                            isToday -> Modifier.border(1.5.dp, Red, CircleShape)
                                                             else -> Modifier
                                                         }
                                                     )
@@ -2935,8 +2971,8 @@ private fun MonthDayCell(
 ) {
     if (useDots) {
         val dotColor = when (state) {
-            DayCompletionState.ALL -> Red
-            DayCompletionState.PARTIAL -> White
+            DayCompletionState.ALL -> White
+            DayCompletionState.PARTIAL -> npNeutral(0xFF7A7A7A)
             DayCompletionState.NONE -> npNeutral(0xFF2D2D2D)
             null -> npNeutral(0xFF141414)
         }
@@ -2952,7 +2988,7 @@ private fun MonthDayCell(
                 .clip(CircleShape)
                 .background(if (isSelected) Panel2 else Color.Transparent)
                 .then(
-                    if (isToday) Modifier.border(1.dp, npNeutral(0xFF525252), CircleShape)
+                    if (isToday) Modifier.border(1.5.dp, Red, CircleShape)
                     else Modifier
                 ),
             contentAlignment = Alignment.Center
@@ -2965,13 +3001,13 @@ private fun MonthDayCell(
         }
     } else {
         val bgColor = when (state) {
-            DayCompletionState.ALL -> Red
+            DayCompletionState.ALL -> White
             DayCompletionState.PARTIAL -> Panel2
             DayCompletionState.NONE -> npNeutral(0xFF121212)
             null -> Color.Transparent
         }
         val textColor = when (state) {
-            DayCompletionState.ALL -> White
+            DayCompletionState.ALL -> Bg
             DayCompletionState.PARTIAL -> White
             DayCompletionState.NONE -> Muted
             null -> npNeutral(0xFF333333)
@@ -2984,7 +3020,7 @@ private fun MonthDayCell(
                 .then(
                     when {
                         isSelected -> Modifier.border(1.5.dp, White, NpRadius.Small)
-                        isToday -> Modifier.border(1.dp, npNeutral(0xFF555555), NpRadius.Small)
+                        isToday -> Modifier.border(1.5.dp, Red, NpRadius.Small)
                         else -> Modifier
                     }
                 ),
@@ -3001,7 +3037,7 @@ private fun MonthDayCell(
                 )
                 if (state == DayCompletionState.PARTIAL) {
                     Spacer(Modifier.height(2.dp))
-                    Box(Modifier.size(4.dp).background(Red, CircleShape))
+                    Box(Modifier.size(4.dp).background(npNeutral(0xFF7A7A7A), CircleShape))
                 }
             }
         }
@@ -3058,8 +3094,8 @@ private fun YearMonthCard(
                                 val isFuture = s.date.isAfter(today)
                                 val cellColor = when {
                                     isFuture -> npNeutral(0xFF141414)
-                                    s.state == DayCompletionState.ALL -> Red
-                                    s.state == DayCompletionState.PARTIAL -> White
+                                    s.state == DayCompletionState.ALL -> White
+                                    s.state == DayCompletionState.PARTIAL -> npNeutral(0xFF7A7A7A)
                                     else -> npNeutral(0xFF2B2B2B)
                                 }
                                 Box(
@@ -3071,7 +3107,7 @@ private fun YearMonthCard(
                                     Box(
                                         Modifier
                                             .fillMaxSize(0.88f)
-                                            .clip(RoundedCornerShape(2.5.dp))
+                                            .clip(CircleShape)
                                             .background(cellColor)
                                     )
                                 }
@@ -3110,8 +3146,8 @@ private fun HistoryLegend() {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LegendItem(Red, npString(R.string.np_f77edaf1cc27))
-        LegendItem(White, "Teilweise")
+        LegendItem(White, npString(R.string.np_f77edaf1cc27))
+        LegendItem(npNeutral(0xFF7A7A7A), "Teilweise")
         LegendItem(npNeutral(0xFF2D2D2D), npString(R.string.np_b730f7bffbc0))
     }
 }
@@ -3142,7 +3178,7 @@ private fun DayDetailCard(
         DayCompletionState.NONE -> npString(R.string.np_15815f5956d2)
     }
     val badgeColor = when (snap.state) {
-        DayCompletionState.ALL -> Red
+        DayCompletionState.ALL -> White
         DayCompletionState.PARTIAL -> White
         DayCompletionState.NONE -> Muted
     }
@@ -3168,12 +3204,12 @@ private fun DayDetailCard(
                     snap.historicalTasks.forEach { item ->
                         val isDone = item.done >= item.target
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(7.dp).background(if (isDone) Red else npNeutral(0xFF333333), CircleShape))
+                            Box(Modifier.size(7.dp).background(if (isDone) White else npNeutral(0xFF333333), CircleShape))
                             Spacer(Modifier.width(10.dp))
                             Text(item.name + if (item.optional) npString(R.string.np_f1a3cf2f741b) else "", color = if (isDone) White else Muted,
                                 fontSize = NpType.Body, modifier = Modifier.weight(1f))
                             Text(if (isDone) "✓" else "${item.done}/${item.target}",
-                                color = if (isDone) Red else Muted, fontSize = NpType.Body)
+                                color = if (isDone) White else Muted, fontSize = NpType.Body)
                         }
                     }
                 }
@@ -3186,7 +3222,7 @@ private fun DayDetailCard(
                             Box(
                                 Modifier
                                     .size(7.dp)
-                                    .background(if (isDone) Red else npNeutral(0xFF333333), CircleShape)
+                                    .background(if (isDone) White else npNeutral(0xFF333333), CircleShape)
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
@@ -3197,7 +3233,7 @@ private fun DayDetailCard(
                             )
                             Text(
                                 if (isDone) "✓" else "–",
-                                color = if (isDone) Red else Muted,
+                                color = if (isDone) White else Muted,
                                 fontFamily = FontFamily.Default,
                                 fontSize = NpType.Body
                             )
@@ -3216,10 +3252,10 @@ private fun DayDetailCard(
                             else -> "${goal.count}/${goal.target}"
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(7.dp).background(if (goal.checked) Red else npNeutral(0xFF333333), CircleShape))
+                            Box(Modifier.size(7.dp).background(if (goal.checked) White else npNeutral(0xFF333333), CircleShape))
                             Spacer(Modifier.width(10.dp))
                             Text(goal.name, color = White, fontSize = NpType.Body, modifier = Modifier.weight(1f))
-                            Text(status, color = if (goal.checked) Red else Muted, fontSize = NpType.Body)
+                            Text(status, color = if (goal.checked) White else Muted, fontSize = NpType.Body)
                         }
                     }
                 }
@@ -3674,7 +3710,7 @@ private fun TrainingScreen(
                     }
                 }
                 SectionLabel(npString(R.string.np_7238de321955), topPadding = 22.dp, bottomPadding = 10.dp)
-                if (pastWorkouts.isEmpty()) Text(npString(R.string.np_761fc34088c6), color = Muted, fontSize = NpType.Body)
+                if (pastWorkouts.isEmpty()) EmptyState(npString(R.string.np_761fc34088c6))
                 pastWorkouts.forEach { result ->
                     Surface(color = Panel, shape = NpRadius.Medium,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedWorkoutResult = result }) {
@@ -3887,12 +3923,7 @@ private fun TrainingScreen(
 
                 if (visibleExercises.isEmpty()) {
                     Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            npString(R.string.np_17cbec673e17),
-                            color = Muted,
-                            fontSize = NpType.Body,
-                            modifier = Modifier.padding(18.dp)
-                        )
+                        EmptyState(npString(R.string.np_17cbec673e17), Modifier.padding(18.dp))
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3982,7 +4013,7 @@ private fun TrainingScreen(
                 @Composable
                 fun RecordGroup(title: String, entries: List<Triple<Exercise, String, String>>) {
                     SectionLabel(title, topPadding = 18.dp, bottomPadding = 10.dp)
-                    if (entries.isEmpty()) Text(npString(R.string.np_17e45c81cc42), color = Muted, fontSize = NpType.Body)
+                    if (entries.isEmpty()) EmptyState(npString(R.string.np_17e45c81cc42))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         entries.sortedBy { it.first.name.lowercase(Locale.GERMAN) }.forEach { (ex, value, day) ->
                             Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().clickable {
@@ -4005,7 +4036,7 @@ private fun TrainingScreen(
                 RecordGroup(npString(R.string.np_84415f0defd3), strength)
                 RecordGroup(npString(R.string.np_3e0f7ed18a84), cardio)
                 SectionLabel(npString(R.string.np_fca4530c0eb9), topPadding = 18.dp, bottomPadding = 10.dp)
-                if (amrapBests.isEmpty()) Text(npString(R.string.np_73a8664f0b43), color = Muted, fontSize = NpType.Body)
+                if (amrapBests.isEmpty()) EmptyState(npString(R.string.np_73a8664f0b43))
                 amrapBests.forEach { result -> AmrapResultCard(result, ndot) { selectedAmrapResult = result } }
                 if (amrapBests.isNotEmpty()) Text(npString(R.string.np_4d62cf662110),
                     color = Muted, fontSize = NpType.Caption)
@@ -5956,7 +5987,7 @@ private fun WorkoutSheetDialog(
                     viewportBottom = viewportTop + it.size.height
                 }.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!isActive && workout.note.isNotBlank()) Text(workout.note, color = Muted, fontSize = NpType.Body)
-                    if (exercises.isEmpty()) Text(npString(R.string.np_71482b1a8014), color = Muted, fontSize = NpType.Body)
+                    if (exercises.isEmpty()) EmptyState(npString(R.string.np_71482b1a8014))
                     else WorkoutExerciseStack(workout, exercises, logs, todayStr, isActive, loggingMode,
                         onStartSetRest, setFlow, restDeadline, frozenRest, pausedAt > 0L, onPlan,
                         sessionId, scroll, viewportTop, viewportBottom, onReorderExercises, onSelectExercise, onQuickLog,
@@ -6122,7 +6153,7 @@ private fun WorkoutTemplateManager(
                 Spacer(Modifier.height(14.dp))
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (templates.isEmpty()) Text(npString(R.string.np_2a64c542f06d), color = Muted, fontSize = NpType.Body)
+                    if (templates.isEmpty()) EmptyState(npString(R.string.np_2a64c542f06d))
                     templates.forEach { (key, obj) ->
                         Surface(color = Panel2, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp)) {
@@ -6390,7 +6421,7 @@ private fun ExerciseCatalogFilter(exercises: List<Exercise>, selected: Set<Strin
                 onClick = { muscle = id; muscleMenu = false }) }
         }
     }
-    if (matches.isEmpty()) Text(if (german) "Keine passenden Übungen" else "No matching exercises", color = Muted, fontSize = NpType.Body)
+    if (matches.isEmpty()) EmptyState(if (german) "Keine passenden Übungen" else "No matching exercises")
     else LazyColumn(if (fillSpace) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().heightIn(max = 224.dp)) {
         items(matches.size, key = { matches[it].id }) { index ->
             val ex = matches[index]
@@ -6702,7 +6733,7 @@ private fun WorkoutEditorDialog(
             title = { NpDialogTitle(npString(R.string.np_7e022f02cec6)) },
             text = {
                 Column(Modifier.heightIn(max = 410.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (personalTemplates.isEmpty()) Text(npString(R.string.np_2a64c542f06d), color = Muted, fontSize = NpType.Body)
+                    if (personalTemplates.isEmpty()) EmptyState(npString(R.string.np_2a64c542f06d))
                     if (personalTemplates.isNotEmpty()) {
                         Text(npString(R.string.np_7e022f02cec6), color = Red, fontSize = NpType.Caption, fontFamily = FontFamily.Default)
                         personalTemplates.forEach { (templateKey, obj) ->
@@ -7811,10 +7842,10 @@ private fun NavIcon(glyph: NavGlyph, color: Color) {
 
 @Composable
 private fun MiniBars(filled: Color, track: Color) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.width(22.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(filled))
-        Box(Modifier.width(22.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(track))
-        Box(Modifier.width(22.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(track))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        DotBar(1f, filled, track, Modifier.width(22.dp), dot = 5.dp, gap = 3.dp)
+        DotBar(0f, filled, track, Modifier.width(22.dp), dot = 5.dp, gap = 3.dp)
+        DotBar(0f, filled, track, Modifier.width(22.dp), dot = 5.dp, gap = 3.dp)
     }
 }
 
@@ -8041,12 +8072,7 @@ private fun SetupScreen(
 
         if (rules.isEmpty()) {
             Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                Text(
-                    npString(R.string.np_adf9b9b52535),
-                    color = Muted,
-                    fontSize = NpType.Body,
-                    modifier = Modifier.padding(18.dp)
-                )
+                EmptyState(npString(R.string.np_adf9b9b52535), Modifier.padding(18.dp))
             }
         } else {
             rules.forEachIndexed { index, rule ->
