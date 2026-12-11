@@ -6038,7 +6038,6 @@ private fun WorkoutSheetDialog(
                     }
                 }
                 }
-                }
             }
         }
     }
