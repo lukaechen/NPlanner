@@ -77,6 +77,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
@@ -149,7 +150,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.84.0"
+private const val NPLANNER_VERSION = "0.85.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -354,9 +355,9 @@ private fun scheduleLabel(r: Rule): String {
         RuleKind.ONE_TIME -> {
             val due = runCatching { LocalDate.parse(r.oneTimeDate) }.getOrNull()
             if (due != null) {
-                val prefix = if (due.isBefore(LocalDate.now())) { if (npLocale().language == "de") "Überfällig · " else "Overdue · " } else ""
+                val prefix = if (due.isBefore(LocalDate.now())) { npString(R.string.np_f490e44cfdd1) } else ""
                 prefix + due.format(DateTimeFormatter.ofPattern("EEE, d. MMM", npLocale()))
-            } else if (npLocale().language == "de") "Einmalig" else "One-time"
+            } else npString(R.string.np_7ba1f7ddbcf7)
         }
         RuleKind.ALLDAY -> dayLabel(r.days)
     }
@@ -2507,7 +2508,7 @@ private fun WeeklyRow(
     val optSuffix = if (rule.optional) npString(R.string.np_f7fb4627b990) else ""
     val german = npLocale().language == "de"
     val statusText = when {
-        paused -> if (german) "Heute pausiert" else "Skipped today"
+        paused -> npString(R.string.np_c3d9640af515)
         weekDone -> npString(R.string.np_d9da98f8078e , target, optSuffix)
         checkedToday && !testMode -> npString(R.string.np_0acd32441928 , target, optSuffix)
         testMode -> npString(R.string.np_e4e95c845760 , target, optSuffix)
@@ -2532,7 +2533,7 @@ private fun WeeklyRow(
             )
             val emptyDot = npNeutral(0xFF333333)
             val filledDot = Red
-            val progressLabel = if (german) "$count von $target Einheiten" else "$count of $target sessions"
+            val progressLabel = npString(R.string.np_984306dc4a1f, count, target)
             Canvas(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 9.dp).height(6.dp)
                 .semantics { contentDescription = progressLabel }) {
                 val pitch = minOf(12.dp.toPx(), size.width / target.coerceAtLeast(1))
@@ -2547,8 +2548,8 @@ private fun WeeklyRow(
         Spacer(Modifier.width(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             WeeklyActionButton(
-                label = if (paused) (if (german) "Pause aufheben" else "Undo skip")
-                    else (if (german) "Heute pausieren" else "Skip today"),
+                label = if (paused) (npString(R.string.np_b32d21a9632d))
+                    else (npString(R.string.np_32de9f7db414)),
                 enabled = paused || canPause,
                 selected = paused,
                 onClick = onTogglePause
@@ -2573,11 +2574,11 @@ private fun WeeklyRow(
                 }
             }
             WeeklyActionButton(
-                label = if (german) "Einheit zurücknehmen" else "Remove session",
+                label = npString(R.string.np_5e92ce23146f),
                 enabled = canDec, onClick = { onStep(-1) }
             ) { ink -> WeeklyStepGlyph(ink, plus = false) }
             WeeklyActionButton(
-                label = if (german) "Einheit hinzufügen" else "Add session",
+                label = npString(R.string.np_675693f389ec),
                 enabled = canInc, primary = true, onClick = { onStep(1) }
             ) { ink -> WeeklyStepGlyph(ink, plus = true) }
         }
@@ -2701,7 +2702,7 @@ private fun HistoryScreen(
                     Box(
                         Modifier.size(34.dp).clip(CircleShape).background(if (canGoBack) Panel else npNeutral(0xFF101010)),
                         contentAlignment = Alignment.Center
-                    ) { Text("‹", color = if (canGoBack) White else npNeutral(0xFF3A3A3A), fontSize = NpType.Title, modifier = Modifier.clearAndSetSemantics {}) }
+                    ) { NpIconGlyph(NpIcon.Back, if (canGoBack) White else npNeutral(0xFF3A3A3A), Modifier.size(16.dp).clearAndSetSemantics {}) }
                 }
 
                 val canGoNext = if (yearScope) currentYear < today.year else currentMonth < YearMonth.from(today)
@@ -2720,7 +2721,7 @@ private fun HistoryScreen(
                     Box(
                         Modifier.size(34.dp).clip(CircleShape).background(if (canGoNext) Panel else npNeutral(0xFF101010)),
                         contentAlignment = Alignment.Center
-                    ) { Text("›", color = if (canGoNext) White else npNeutral(0xFF3A3A3A), fontSize = NpType.Title, modifier = Modifier.clearAndSetSemantics {}) }
+                    ) { NpIconGlyph(NpIcon.Forward, if (canGoNext) White else npNeutral(0xFF3A3A3A), Modifier.size(16.dp).clearAndSetSemantics {}) }
                 }
             }
         }
@@ -2858,7 +2859,7 @@ private fun HistoryScreen(
             val (allYearSnaps, counts) = yearData
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MiniYearStat(npString(R.string.np_dba8c7f0f351), "${counts.first}", White, Modifier.weight(1f), ndot)
-                MiniYearStat("TEILWEISE", "${counts.second}", npNeutral(0xFF7A7A7A), Modifier.weight(1f), ndot)
+                MiniYearStat(npString(R.string.np_fae16c3927d1), "${counts.second}", npNeutral(0xFF7A7A7A), Modifier.weight(1f), ndot)
                 MiniYearStat(npString(R.string.np_8f075c7e5cba), "${counts.third}", Muted, Modifier.weight(1f), ndot)
             }
 
@@ -3243,7 +3244,7 @@ private fun DayDetailCard(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     snap.weeklyEntries.forEach { goal ->
                         val status = when {
-                            goal.paused -> if (german) "Pausiert" else "Skipped"
+                            goal.paused -> npString(R.string.np_09b952c164dd)
                             goal.checked -> "\u2713  ${goal.count}/${goal.target}"
                             else -> "${goal.count}/${goal.target}"
                         }
@@ -3681,7 +3682,9 @@ private fun TrainingScreen(
                             Text(npString(R.string.np_3d6849f8dec5), color = Red, fontSize = NpType.Caption, fontFamily = FontFamily.Default)
                             Text(running.name, color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
                         }
-                        Text(npString(R.string.np_d3a0c92f97e5), color = White, fontSize = NpType.Caption)
+                        RunningWorkoutTime(sessionStartedAt, setFlow)
+                        Spacer(Modifier.width(10.dp))
+                        NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -3693,9 +3696,9 @@ private fun TrainingScreen(
             0 -> {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(color = White, shape = NpRadius.Medium, modifier = Modifier.size(58.dp)
-                        .semantics { contentDescription = "NEUES WORKOUT" }.clickable(onClick = npHapticClick {
+                        .semantics { contentDescription = npString(R.string.np_6d4ea26db3e6) }.clickable(onClick = npHapticClick {
                             requestedPersonalTemplate = null; showNewWorkoutDialog = true
-                        })) { Box(contentAlignment = Alignment.Center) { Text("+", color = Bg, fontSize = NpType.Headline) } }
+                        })) { Box(contentAlignment = Alignment.Center) { NpIconGlyph(NpIcon.Plus, Bg, Modifier.size(24.dp)) } }
                     Surface(color = Panel2, shape = NpRadius.Medium, modifier = Modifier.weight(1f).height(58.dp)
                         .clickable(onClick = npHapticClick { showTemplateManager = true })) {
                         Row(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically,
@@ -3816,14 +3819,12 @@ private fun TrainingScreen(
                                         )
                                     }
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "${wExercises.size}",
-                                        color = Muted,
-                                        fontFamily = FontFamily.Default,
-                                        fontSize = NpType.Body
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("›", color = Muted, fontSize = NpType.Headline)
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("${wExercises.size}", color = White, fontFamily = FontFamily.Default, fontSize = NpType.Title)
+                                        Text(npString(R.string.np_bd0ffd87acdf), color = Muted, fontSize = NpType.Caption)
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -3848,9 +3849,10 @@ private fun TrainingScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Surface(color = Panel2, shape = NpRadius.Small,
-                        modifier = Modifier.size(52.dp).clickable { showExerciseFilters = true }) {
+                        modifier = Modifier.size(52.dp).clickable(role = Role.Button) { showExerciseFilters = true }
+                            .semantics { contentDescription = npString(R.string.np_edc5934c34a6) }) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("☷", color = White, fontSize = NpType.Headline)
+                            NpIconGlyph(NpIcon.Filter, White, Modifier.size(22.dp))
                         }
                     }
                 }
@@ -3968,7 +3970,7 @@ private fun TrainingScreen(
                                             )
                                         }
                                     }
-                                    Text("›", color = Muted, fontSize = NpType.Headline)
+                                    NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -4043,14 +4045,15 @@ private fun TrainingScreen(
     // Subtiles Overlay-Dialog-Fenster fuer das geoeffnete Workout (hier erscheinen die Uebungen)
     pendingHistoryDelete?.let { (isAmrap, result) ->
         AlertDialog(
-            onDismissRequest = { pendingHistoryDelete = null }, containerColor = Panel,
+            onDismissRequest = { pendingHistoryDelete = null }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_e00b9ebf7918)) },
             text = { Text(if (isAmrap)
                 npString(R.string.np_06bbdee649e4)
                 else if (result.optBoolean("legacy"))
                 npString(R.string.np_850b0e521c71)
                 else npString(R.string.np_c235598fe990), color = Muted) },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { NpDialogButton(onClick = {
                 val runId = result.optString("runId")
                 if (isAmrap) {
                     resultPrefs.edit().remove("amrap_session:${runId}").apply()
@@ -4069,8 +4072,8 @@ private fun TrainingScreen(
                 }
                 resultRevision++
                 pendingHistoryDelete = null
-            }) { Text(npString(R.string.np_9df6718de96c), color = Red) } },
-            dismissButton = { TextButton(onClick = { pendingHistoryDelete = null }) { Text(npString(R.string.np_07af7cb30fca)) } }
+            }, kind = NpButtonKind.Destructive, label = npString(R.string.np_9df6718de96c)) },
+            dismissButton = { NpDialogButton(onClick = { pendingHistoryDelete = null }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) }
         )
     }
 
@@ -4226,8 +4229,9 @@ private fun TrainingScreen(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { showAddExistingExercise = false }) { Text(npString(R.string.np_44424b18700e)) } },
-                containerColor = Panel
+                confirmButton = { NpDialogButton(onClick = { showAddExistingExercise = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_44424b18700e)) },
+                containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             )
         }
     }
@@ -4264,7 +4268,7 @@ onEdit = { key ->
                       ?: exercises.find { it.name.equals(ex.name, true) && it.kind == ex.kind }
               }
               if (resolved.isEmpty()) {
-                  Toast.makeText(context, if (npLocale().language == "de") "Keine passenden Übungen gefunden" else "No matching exercises found", Toast.LENGTH_SHORT).show()
+                  Toast.makeText(context, npString(R.string.np_96e38a67352f), Toast.LENGTH_SHORT).show()
                   showTemplateManager = true
                   return@LaunchedEffect
               }
@@ -4303,7 +4307,7 @@ editingTemplateKey?.let { templateKey ->
     if (showNewWorkoutDialog) {
         WorkoutEditorDialog(
             ndot = ndot,
-            title = "NEUES WORKOUT",
+            title = npString(R.string.np_6d4ea26db3e6),
             initialName = suggestWorkoutName(workouts, emptyList()),
             initialNote = "",
             initialPersonalKey = requestedPersonalTemplate,
@@ -4456,6 +4460,7 @@ editingTemplateKey?.let { templateKey ->
         AlertDialog(
             onDismissRequest = { showExerciseFilters = false },
             containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_edc5934c34a6)) },
             text = {
                 Column {
@@ -4482,16 +4487,17 @@ editingTemplateKey?.let { templateKey ->
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showExerciseFilters = false }) { Text(npString(R.string.np_594308426372)) } },
-            dismissButton = { TextButton(onClick = {
+            confirmButton = { NpDialogButton(onClick = { showExerciseFilters = false }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372)) },
+            dismissButton = { NpDialogButton(onClick = {
                 kindFilter = null; exerciseDescending = false; groupExercises = true; showExerciseFilters = false
-            }) { Text(npString(R.string.np_a4565af537e2)) } }
+            }, kind = NpButtonKind.Quiet, label = npString(R.string.np_a4565af537e2)) }
         )
     }
     if (showAiExerciseMenu) {
         AlertDialog(
             onDismissRequest = { showAiExerciseMenu = false },
             containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_8d255d3f1bd7)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4508,7 +4514,7 @@ editingTemplateKey?.let { templateKey ->
                         }) { Text(npString(R.string.np_0e20248ad581), color = White, modifier = Modifier.padding(16.dp)) }
                 }
             },
-            confirmButton = { TextButton(onClick = { showAiExerciseMenu = false }) { Text(npString(R.string.np_44424b18700e)) } }
+            confirmButton = { NpDialogButton(onClick = { showAiExerciseMenu = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_44424b18700e)) }
         )
     }
     if (showAiImportDialog) {
@@ -4550,7 +4556,7 @@ private fun AmrapSummaryDialog(result: JSONObject, ndot: FontFamily, onDelete: (
     val completed = result.optBoolean("completed")
     val elapsedSeconds = result.optLong("elapsedMs") / 1000
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp), color = Panel,
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel,
             shape = NpRadius.Large) {
             Column(Modifier.padding(18.dp).heightIn(max = 610.dp).imePadding().verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -4800,8 +4806,8 @@ private fun AmrapLiveDialog(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_209bcbdc731e), color = Muted) }
-                    TextButton(onClick = { finish(running && System.currentTimeMillis() >= endAt) }) { Text(npString(R.string.np_ce9e650ed816), color = Red) }
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_209bcbdc731e))
+                    NpDialogButton(onClick = { finish(running && System.currentTimeMillis() >= endAt) }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ce9e650ed816))
                 }
             }
         }
@@ -4898,9 +4904,9 @@ private fun WorkoutSessionSummary(
                     if (templateAction != null) {
                         val saved = onEditTemplate != null
                         val label = if (saved) {
-                            if (german) "Gespeicherte Vorlage bearbeiten" else "Edit saved template"
+                            npString(R.string.np_7cd6b52d8b1b)
                         } else {
-                            if (german) "Als Vorlage speichern" else "Save as template"
+                            npString(R.string.np_7295825fe629)
                         }
                         IconButton(onClick = npHapticClick(templateAction),
                             modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
@@ -4931,14 +4937,14 @@ private fun WorkoutSessionSummary(
                 if (!result.optBoolean("legacy")) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (result.has("preparationMs")) {
-                            WorkoutTimeTile(if (german) "Aktiv" else "Active", result.optLong("activeMs"), Modifier.weight(1f))
+                            WorkoutTimeTile(npString(R.string.np_16a766caf92d), result.optLong("activeMs"), Modifier.weight(1f))
                         }
-                        WorkoutTimeTile(if (german) "Gesamt" else "Total", elapsed, Modifier.weight(1f))
+                        WorkoutTimeTile(npString(R.string.np_2a8a291a83fb), elapsed, Modifier.weight(1f))
                     }
                 }
                 if (result.has("preparationMs")) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WorkoutTimeTile(if (german) "Zwischenzeit" else "Between sets",
+                        WorkoutTimeTile(npString(R.string.np_d066842d6959),
                             (elapsed - result.optLong("activeMs")).coerceAtLeast(0L), Modifier.fillMaxWidth())
                     }
                 }
@@ -4971,7 +4977,7 @@ private fun WorkoutSessionSummary(
                                             verticalAlignment = Alignment.CenterVertically) {
                                             Text("${j + 1}.", color = Muted, fontSize = NpType.Caption, modifier = Modifier.width(30.dp))
                                             Text(workoutSetLabel(set, kind), color = White, fontSize = NpType.Body, modifier = Modifier.weight(1f))
-                                            if (canEdit) Box(Modifier.semantics { contentDescription = if (german) "Satz bearbeiten" else "Edit set" }) {
+                                            if (canEdit) Box(Modifier.semantics { contentDescription = npString(R.string.np_e02c09df69bc) }) {
                                                 WorkoutActionIcon(WorkoutAction.EDIT, Muted)
                                             }
                                         }
@@ -4991,10 +4997,10 @@ private fun WorkoutSessionSummary(
     }
     selectedSet?.let { log ->
         exercises.firstOrNull { it.id == log.exerciseId }?.let { ex ->
-            Dialog(onDismissRequest = { selectedSet = null }) {
-                Surface(color = Panel, shape = NpRadius.Medium) {
+            Dialog(onDismissRequest = { selectedSet = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
                     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        NpDialogTitle(if (german) "Satz bearbeiten" else "Edit set")
+                        NpDialogTitle(npString(R.string.np_e02c09df69bc))
                         Text(ex.name, color = Muted, fontSize = NpType.Body)
                         Spacer(Modifier.height(12.dp))
                         QuickWorkoutSet(ex, Workout(log.workoutId, result.optString("name")), log.date, log,
@@ -5176,12 +5182,12 @@ private fun StrengthSetWheels(wheels: SetWheelState, withWeight: Boolean) {
     val fractions = listOf("00", "25", "50", "75")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (withWeight) {
-            SetNumberWheel(if (german) "Gewicht (kg)" else "Weight (kg)", wheels.weight,
+            SetNumberWheel(npString(R.string.np_237d426ca60f), wheels.weight,
                 MAX_SET_WEIGHT_TICKS + 1, Modifier.weight(1.25f)) { ticks ->
                 "${ticks / QUARTERS_PER_KG}$separator${fractions[ticks % QUARTERS_PER_KG]}"
             }
         }
-        SetNumberWheel(if (german) "Wiederholungen" else "Reps", wheels.repetitions,
+        SetNumberWheel(npString(R.string.np_153aa01039aa), wheels.repetitions,
             MAX_SET_REPS, Modifier.weight(1f)) { (it + 1).toString() }
     }
 }
@@ -5254,9 +5260,9 @@ private fun QuickWorkoutSet(
             colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(46.dp)) {
             Text(when {
-                editing != null -> if (npLocale().language == "de") "Speichern" else "Save"
-                directLogging && strength -> if (npLocale().language == "de") "Satz eintragen" else "Log set"
-                startingStrengthSet -> if (npLocale().language == "de") "Satz starten" else "Start set"
+                editing != null -> npString(R.string.np_70b73bbc118d)
+                directLogging && strength -> npString(R.string.np_f31b77ee81d2)
+                startingStrengthSet -> npString(R.string.np_4d5975d4a344)
                 exercise.kind == ExerciseKind.CARDIO -> "+ EINTRAG"
                 else -> "+ SATZ"
             }, fontSize = NpType.Body)
@@ -5497,7 +5503,7 @@ private fun WorkoutExerciseStack(
                             }
                             if (onRemoveExercise != null) {
                                 IconButton(onClick = npHapticClick { onRemoveExercise(id) }, modifier = Modifier.semantics {
-                                    contentDescription = if (german) "${ex.name} entfernen" else "Remove ${ex.name}"
+                                    contentDescription = npString(R.string.np_ec0e83297e1f, ex.name)
                                 }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
                             }
                             IconButton(onClick = { latestSelect(ex) }, enabled = setFlow.running == null && setFlow.restFor == null, modifier = Modifier.semantics { contentDescription = npString(R.string.np_e643fc8f64d5) }) { WorkoutInfoIcon() }
@@ -5524,10 +5530,10 @@ private fun WorkoutExerciseStack(
                                                 onSave = onQuickLog, directLogging = true)
                                         }
                                         running != null && running.exerciseId == id -> {
-                                            Text(if (german) "SATZ LÄUFT" else "SET IN PROGRESS", color = Red,
+                                            Text(npString(R.string.np_631cf68cea67), color = Red,
                                                 fontSize = NpType.Caption, letterSpacing = 1.3.sp)
                                             DisplayTitle(logSummary(ex, running), workoutNumberFont(), fontSize = NpType.Headline)
-                                            PhoneSetAction(if (german) "Satz fertig" else "Finish set", !workoutPaused) {
+                                            PhoneSetAction(npString(R.string.np_83c1ced922b9), !workoutPaused) {
                                                 if (setFlow.running?.id == running.id) {
                                                     setFlow.stopActive()
                                                     setFlow.running = null
@@ -5539,16 +5545,16 @@ private fun WorkoutExerciseStack(
                                                 setFlow.stopActive()
                                                 setFlow.draft = running
                                                 setFlow.running = null
-                                            }) { Text(if (german) "Zurück zur Eingabe" else "Back to values", color = Muted) }
+                                            }) { Text(npString(R.string.np_56f3e16d6fb7), color = Muted) }
                                         }
                                         pending == id -> {
                                             val restKey = "rest_target:${workout.id}:$id"
                                             val initial = preferences.getInt(restKey, 60).takeIf { it > 0 }?.coerceIn(5, 600) ?: 60
                                             val wheel = rememberLazyListState(initialFirstVisibleItemIndex = ((initial + 2) / 5).coerceIn(1, 120) - 1)
-                                            SetNumberWheel(if (german) "Satzpause" else "Set rest", wheel, 120, Modifier.fillMaxWidth()) {
+                                            SetNumberWheel(npString(R.string.np_a52db6aecbe1), wheel, 120, Modifier.fillMaxWidth()) {
                                                 workoutClockLabel((it + 1) * 5000L)
                                             }
-                                            PhoneSetAction(if (german) "Pause starten" else "Start rest",
+                                            PhoneSetAction(npString(R.string.np_bf709898b14b),
                                                 !wheel.isScrollInProgress && !workoutPaused) {
                                                 if (setFlow.restFor == id && !wheel.isScrollInProgress && !workoutPaused) {
                                                     val seconds = (centeredWheelIndex(wheel) + 1) * 5
@@ -5557,16 +5563,16 @@ private fun WorkoutExerciseStack(
                                                 }
                                             }
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                                SessionControlButton("skip", if (german) "Ohne Satzpause weiter" else "Skip set rest") {
+                                                SessionControlButton("skip", npString(R.string.np_1f05d3973569)) {
                                                     if (setFlow.restFor == id) setFlow.restFor = null
                                                 }
                                             }
                                         }
                                         running != null || pending != null || restInProgress || workoutPaused -> {
                                             Text(when {
-                                                workoutPaused -> if (german) "Training pausiert" else "Workout paused"
-                                                restInProgress -> if (german) "Satzpause läuft" else "Rest in progress"
-                                                else -> if (german) "Andere Übung läuft" else "Another exercise is in progress"
+                                                workoutPaused -> npString(R.string.np_0c869ae27f72)
+                                                restInProgress -> npString(R.string.np_6698247ba0a7)
+                                                else -> npString(R.string.np_653dcd9064af)
                                             }, color = Muted, fontSize = NpType.Body)
                                         }
                                         strength -> {
@@ -5591,8 +5597,8 @@ private fun WorkoutExerciseStack(
                                     var restSeconds by remember(restKey) { mutableIntStateOf(preferences.getInt(restKey, 0).coerceIn(0, 600)) }
                                     var editRest by remember(restKey) { mutableStateOf(false) }
                                     TextButton(onClick = { editRest = true }) {
-                                        Text(if (restSeconds == 0) (if (german) "Satzpause einstellen" else "Set rest time")
-                                            else (if (german) "Satzpause " else "Rest ") + workoutClockLabel(restSeconds * 1000L), color = Muted)
+                                        Text(if (restSeconds == 0) (npString(R.string.np_413ecf58772f))
+                                            else (npString(R.string.np_3951719550b4)) + workoutClockLabel(restSeconds * 1000L), color = Muted)
                                     }
                                     if (editRest) RestSecondsDialog(restSeconds, onDismiss = { editRest = false }) { seconds ->
                                         preferences.edit().putInt(restKey, seconds).apply()
@@ -5602,7 +5608,7 @@ private fun WorkoutExerciseStack(
                                     Button(onClick = npHapticClick { if (!wheels.isMoving(weighted)) onPlan(ex, wheels.weightKg, wheels.reps) },
                                         enabled = !wheels.isMoving(weighted), modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
-                                        Text(if (german) "Vorgabe speichern" else "Save target")
+                                        Text(npString(R.string.np_bdcad68bb717))
                                     }
                                 } else Text(exerciseSummary(ex), color = Muted, fontSize = NpType.Body)
 
@@ -5621,7 +5627,7 @@ private fun LiveExerciseSets(workout: Workout, current: Exercise, ownSets: List<
     val german = npLocale().language == "de"
     var editingId by remember(workout.id, current.id) { mutableStateOf<String?>(null) }
     if (ownSets.isNotEmpty()) {
-        Text(if (german) "SÄTZE (${ownSets.size})" else "SETS (${ownSets.size})", color = Muted,
+        Text(npString(R.string.np_25883816748a, ownSets.size), color = Muted,
             fontSize = NpType.Caption, letterSpacing = 1.2.sp)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ownSets.forEachIndexed { index, log ->
@@ -5637,7 +5643,7 @@ private fun LiveExerciseSets(workout: Workout, current: Exercise, ownSets: List<
                             Text(logSummary(current, log), color = White, fontSize = NpType.Body,
                                 modifier = Modifier.weight(1f))
                             if (canEdit) Box(Modifier.semantics {
-                                contentDescription = if (german) "Satz bearbeiten" else "Edit set"
+                                contentDescription = npString(R.string.np_e02c09df69bc)
                             }) { WorkoutActionIcon(WorkoutAction.EDIT, Muted) }
                         }
                     }
@@ -5650,10 +5656,10 @@ private fun LiveExerciseSets(workout: Workout, current: Exercise, ownSets: List<
     if (editingIndex >= 0 && current.kind != ExerciseKind.AMRAP) {
         val log = ownSets[editingIndex]
         key(log.id) {
-            Dialog(onDismissRequest = { editingId = null }) {
-                Surface(color = Panel, shape = NpRadius.Medium) {
+            Dialog(onDismissRequest = { editingId = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
                     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        Text(if (german) "Satz ${editingIndex + 1} bearbeiten" else "Edit set ${editingIndex + 1}",
+                        Text(npString(R.string.np_6f4a90fae838, editingIndex + 1),
                             color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
                         Text(current.name, color = Muted, fontSize = NpType.Body)
                         Spacer(Modifier.height(12.dp))
@@ -5746,11 +5752,20 @@ private fun workoutNumberFont(): FontFamily {
     return if (LocalDotHeadings.current) LocalNdot.current else LocalClassicHeadings.current
 }
 
+/** Total time of the running workout for the Training banner, ticking once per second. */
+@Composable
+private fun RunningWorkoutTime(start: Long, flow: PhoneSetFlow) {
+    var now by remember(start) { mutableLongStateOf(workoutMonotonicNow()) }
+    LaunchedEffect(start) { while (true) { now = workoutMonotonicNow(); delay(1000L) } }
+    Text(workoutClockLabel(flow.times(start, 0L, now).total), color = White, fontFamily = workoutNumberFont(),
+        fontSize = NpType.Title, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+}
+
 @Composable
 private fun WorkoutElapsedClock(start: Long, flow: PhoneSetFlow) {
     var now by remember(start) { mutableLongStateOf(workoutMonotonicNow()) }
     LaunchedEffect(start) { while (true) { now = workoutMonotonicNow(); delay(1000L) } }
-    WorkoutTimeTile(if (npLocale().language == "de") "Gesamt" else "Total",
+    WorkoutTimeTile(npString(R.string.np_2a8a291a83fb),
         flow.times(start, 0L, now).total, Modifier.fillMaxWidth())
 }
 
@@ -5802,11 +5817,11 @@ private fun LiveWorkoutClock(start: Long, restDeadline: Long, flow: PhoneSetFlow
     val t = flow.times(start, restDeadline, now)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            WorkoutTimeTile(if (german) "Aktiv" else "Active", t.active, Modifier.weight(1f))
-            WorkoutTimeTile(if (german) "Zwischenzeit" else "Between sets", t.rest + t.preparation, Modifier.weight(1f))
+            WorkoutTimeTile(npString(R.string.np_16a766caf92d), t.active, Modifier.weight(1f))
+            WorkoutTimeTile(npString(R.string.np_d066842d6959), t.rest + t.preparation, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            WorkoutTimeTile(if (german) "Gesamt" else "Total", t.total, Modifier.weight(1f))
+            WorkoutTimeTile(npString(R.string.np_2a8a291a83fb), t.total, Modifier.weight(1f))
         }
     }
 }
@@ -5814,17 +5829,17 @@ private fun LiveWorkoutClock(start: Long, restDeadline: Long, flow: PhoneSetFlow
 private fun RestSecondsDialog(initial: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
     val german = npLocale().language == "de"
     val wheel = rememberLazyListState(initialFirstVisibleItemIndex = (initial / 5).coerceIn(0, 120))
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = Panel, shape = NpRadius.Medium) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                NpDialogTitle(if (german) "Satzpause" else "Rest between sets")
+                NpDialogTitle(npString(R.string.np_a52db6aecbe1))
                 Spacer(Modifier.height(8.dp))
-                SetNumberWheel(if (german) "Dauer" else "Duration", wheel, 121, Modifier.fillMaxWidth()) {
-                    if (it == 0) (if (german) "Aus" else "Off") else workoutClockLabel(it * 5000L)
+                SetNumberWheel(npString(R.string.np_f6e58177bf91), wheel, 121, Modifier.fillMaxWidth()) {
+                    if (it == 0) (npString(R.string.np_6997e3eb2872)) else workoutClockLabel(it * 5000L)
                 }
                 Button(onClick = { if (!wheel.isScrollInProgress) onSave(centeredWheelIndex(wheel) * 5) },
                     enabled = !wheel.isScrollInProgress, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (german) "Übernehmen" else "Apply")
+                    Text(npString(R.string.np_594308426372))
                 }
             }
         }
@@ -5849,8 +5864,8 @@ private fun RestTimerStrip(deadline: Long, onChange: (Long) -> Unit) {
         editing = false
     }
     val timeLabel = workoutClockLabel(remaining)
-    val editLabel = if (german) "Restzeit $timeLabel ändern" else "Adjust remaining time $timeLabel"
-    val skipLabel = if (german) "Satzpause überspringen" else "Skip set rest"
+    val editLabel = npString(R.string.np_19ccdd6d0cd1, timeLabel)
+    val skipLabel = npString(R.string.np_8a817d9980c3)
     val filledInk = Red
     val emptyInk = Muted.copy(alpha = .30f)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -5930,15 +5945,15 @@ private fun WorkoutSheetDialog(
                     Box(Modifier.size(6.dp).background(if (isActive && pausedAt == 0L) Red else Muted, CircleShape))
                     Spacer(Modifier.width(8.dp))
                     Text(when {
-                        isActive && pausedAt > 0L -> if (german) "PAUSE" else "PAUSED"
+                        isActive && pausedAt > 0L -> npString(R.string.np_9935dfb5a4d3)
                         isActive -> npString(R.string.np_3d6849f8dec5)
-                        else -> if (german) "VORBEREITUNG" else "PREPARATION"
+                        else -> npString(R.string.np_115e71776c64)
                     }, color = Muted, fontSize = NpType.Caption, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
-                    SessionControlButton("close", if (german) "Ansicht schließen" else "Close view", onDismiss)
+                    SessionControlButton("close", npString(R.string.np_4ab2a0890502), onDismiss)
                 }
                 DisplayTitle(workout.name.uppercase(npLocale()), ndot, fontSize = NpType.Headline,
                     modifier = Modifier.semantics {
-                        contentDescription = if (german) "Workout umbenennen" else "Rename workout"
+                        contentDescription = npString(R.string.np_5bd731e7619c)
                     }.clickable(enabled = !isActive, onClick = npHapticClick {
                         renameText = workout.name
                         renameWorkout = true
@@ -5949,9 +5964,9 @@ private fun WorkoutSheetDialog(
                     else WorkoutElapsedClock(startedAt, setFlow)
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (german) "ÜBUNGEN" else "EXERCISES", color = Muted, fontSize = NpType.Caption,
+                    Text(npString(R.string.np_a001ef56f69c), color = Muted, fontSize = NpType.Caption,
                         letterSpacing = 1.3.sp, modifier = Modifier.weight(1f))
-                    SessionControlButton("plus", if (german) "Aus Katalog hinzufügen" else "Add from catalog", onAddExistingExercise)
+                    SessionControlButton("plus", npString(R.string.np_100f6c24201b), onAddExistingExercise)
                     if (!isActive) {
                         IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(48.dp)
                             .semantics { contentDescription = npString(R.string.np_081c6a21268a) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
@@ -5961,7 +5976,7 @@ private fun WorkoutSheetDialog(
                     Surface(Modifier.fillMaxWidth().padding(bottom = 8.dp), color = Panel,
                         shape = NpRadius.Small) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                            Text(if (german) "SATZPAUSE" else "SET REST", color = Red,
+                            Text(npString(R.string.np_02c4dcd4fc46), color = Red,
                                 fontSize = NpType.Caption, letterSpacing = 1.2.sp)
                             if (restDeadline > 0L) RestTimerStrip(restDeadline, onRestDeadline)
                             else Text(workoutClockLabel(((frozenRest + 999L) / 1000L) * 1000L),
@@ -5996,14 +6011,14 @@ private fun WorkoutSheetDialog(
                             onStartWorkout(WorkoutLoggingMode.LIVE)
                         }
                     } else if (!isActive && isCardioOnly(workout, exercises)) {
-                        WorkoutStartAction(if (german) "Cardio eintragen" else "Log cardio", "cardio", true, Modifier.weight(1f)) {
+                        WorkoutStartAction(npString(R.string.np_a95cc916d900), "cardio", true, Modifier.weight(1f)) {
                             onStartWorkout(WorkoutLoggingMode.LOG)
                         }
                     } else if (!isActive) {
-                        WorkoutStartAction(if (german) "Protokoll" else "Log", "log", exercises.isNotEmpty(), Modifier.weight(1f)) {
+                        WorkoutStartAction(npString(R.string.np_440c156b2409), "log", exercises.isNotEmpty(), Modifier.weight(1f)) {
                             onStartWorkout(WorkoutLoggingMode.LOG)
                         }
-                        WorkoutStartAction(if (german) "Live-Training" else "Live workout", "timer", exercises.isNotEmpty(), Modifier.weight(1f)) {
+                        WorkoutStartAction(npString(R.string.np_edca60b8e2fc), "timer", exercises.isNotEmpty(), Modifier.weight(1f)) {
                             onStartWorkout(WorkoutLoggingMode.LIVE)
                         }
                     } else {
@@ -6012,10 +6027,10 @@ private fun WorkoutSheetDialog(
                                 shape = NpRadius.Small, colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
                                 SessionControlGlyph(if (pausedAt > 0L) "play" else "pause", Bg)
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (pausedAt > 0L) (if (german) "Weiter" else "Resume") else "Pause", fontSize = NpType.Body)
+                                Text(if (pausedAt > 0L) (npString(R.string.np_aeff967b37f0)) else "Pause", fontSize = NpType.Body)
                             }
                         }
-                        FrostedWorkoutEndButton(Modifier.weight(1.45f), if (german) "Beenden" else "End",
+                        FrostedWorkoutEndButton(Modifier.weight(1.45f), npString(R.string.np_ce9e650ed816),
                             if (blurFooter) backdrop else null, { backdropPosition }) {
                             confirmFinish = true
                         }
@@ -6026,26 +6041,29 @@ private fun WorkoutSheetDialog(
         }
     }
     if (renameWorkout && !isActive) AlertDialog(
-        onDismissRequest = { renameWorkout = false }, containerColor = Panel,
-        title = { NpDialogTitle(if (german) "Workout umbenennen" else "Rename workout") },
+        onDismissRequest = { renameWorkout = false }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        title = { NpDialogTitle(npString(R.string.np_5bd731e7619c)) },
         text = {
             OutlinedTextField(renameText, { renameText = it.take(48) }, singleLine = true,
-                label = { Text(if (german) "Name" else "Name") })
+                label = { Text(npString(R.string.np_709a23220f2c)) })
         },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { NpDialogButton(onClick = {
             val clean = renameText.trim()
             if (clean.isNotBlank()) { onRenameWorkout(clean); renameWorkout = false }
-        }) { Text(if (german) "Speichern" else "Save") } },
-        dismissButton = { TextButton(onClick = { renameWorkout = false }) { Text(npString(R.string.np_07af7cb30fca)) } })
-    if (confirmFinish && isActive) AlertDialog(onDismissRequest = { confirmFinish = false }, containerColor = Panel,
-        title = { NpDialogTitle(if (german) "Training beenden?" else "End workout?") },
-        confirmButton = { TextButton(onClick = { confirmFinish = false; onFinishWorkout() }) { Text(npString(R.string.np_c843c5c939d0), color = Red) } },
-        dismissButton = { TextButton(onClick = { confirmFinish = false }) { Text(npString(R.string.np_07af7cb30fca)) } })
-    if (confirmDelete && !isActive) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = Panel,
+        }, kind = NpButtonKind.Primary, label = npString(R.string.np_70b73bbc118d)) },
+        dismissButton = { NpDialogButton(onClick = { renameWorkout = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
+    if (confirmFinish && isActive) AlertDialog(onDismissRequest = { confirmFinish = false }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        title = { NpDialogTitle(npString(R.string.np_d39c29062eba)) },
+        confirmButton = { NpDialogButton(onClick = { confirmFinish = false; onFinishWorkout() }, kind = NpButtonKind.Destructive, label = npString(R.string.np_c843c5c939d0)) },
+        dismissButton = { NpDialogButton(onClick = { confirmFinish = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
+    if (confirmDelete && !isActive) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         title = { NpDialogTitle(npString(R.string.np_eec4b9363f9f)) },
         text = { Text(npString(R.string.np_f6fd5dfdcbd9), color = Muted) },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; onDeleteWorkout() }) { Text(npString(R.string.np_ffa5a8a7e21d), color = Red) } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(npString(R.string.np_07af7cb30fca)) } })
+        confirmButton = { NpDialogButton(onClick = { confirmDelete = false; onDeleteWorkout() }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ffa5a8a7e21d)) },
+        dismissButton = { NpDialogButton(onClick = { confirmDelete = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
 }
 
 private fun savePersonalWorkoutTemplate(context: Context, workout: Workout, exercises: List<Exercise>, templateKey: String? = null) {
@@ -6163,7 +6181,7 @@ private fun WorkoutTemplateManager(
                                         colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg),
                                         shape = NpRadius.Small, contentPadding = PaddingValues(horizontal = 14.dp),
                                         modifier = Modifier.height(40.dp).weight(1f)) {
-                                        Text(if (npLocale().language == "de") "VERWENDEN" else "USE", fontSize = NpType.Caption, letterSpacing = 1.sp)
+                                        Text(npString(R.string.np_10a272b69525), fontSize = NpType.Caption, letterSpacing = 1.sp)
                                     }
                                     Spacer(Modifier.width(6.dp))
                                     IconButton(onClick = { onEdit(key) },
@@ -6187,11 +6205,12 @@ private fun WorkoutTemplateManager(
         }
     }
     deleteKey?.let { key ->
-        AlertDialog(onDismissRequest = { deleteKey = null }, containerColor = Panel,
+        AlertDialog(onDismissRequest = { deleteKey = null }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_0d704e60aba9)) },
             text = { Text(npString(R.string.np_5d9a1728ae58), color = Muted) },
-            confirmButton = { TextButton(onClick = { onDelete(key); deleteKey = null }) { Text(npString(R.string.np_3541f89c389b), color = Red) } },
-            dismissButton = { TextButton(onClick = { deleteKey = null }) { Text(npString(R.string.np_07af7cb30fca)) } })
+            confirmButton = { NpDialogButton(onClick = { onDelete(key); deleteKey = null }, kind = NpButtonKind.Destructive, label = npString(R.string.np_3541f89c389b)) },
+            dismissButton = { NpDialogButton(onClick = { deleteKey = null }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
     }
 }
 
@@ -6225,15 +6244,15 @@ private fun majorMuscleGroup(ex: Exercise): String {
     if (broad != null) return broad
     val key = (ex.name + " " + ex.muscle).lowercase(Locale.GERMAN)
     return when {
-        listOf("trizeps", "bizeps", "curl", "extension", "unterarm", "brachialis").any(key::contains) -> if (npLocale().language == "de") "Arme" else "Arms"
-        listOf("brust", "bench", "fly", "chest").any(key::contains) -> if (npLocale().language == "de") "Brust" else "Chest"
-        listOf("rücken", "ruecken", "lat", "row", "rudern", "kreuzheben", "deadlift").any(key::contains) -> if (npLocale().language == "de") "Rücken" else "Back"
-        listOf("schulter", "shoulder", "deltoid", "delts").any(key::contains) -> if (npLocale().language == "de") "Schultern" else "Shoulders"
-        listOf("bein", "quad", "hamstring", "addukt", "abdukt", "leg ").any(key::contains) -> if (npLocale().language == "de") "Beine" else "Legs"
-        listOf("gesäß", "gesaess", "glute", "hip thrust").any(key::contains) -> if (npLocale().language == "de") "Gesäß" else "Glutes"
-        listOf("wade", "calf", "soleus").any(key::contains) -> if (npLocale().language == "de") "Waden" else "Calves"
-        listOf("bauch", "core", "abs", "oblique").any(key::contains) -> if (npLocale().language == "de") "Bauch & Core" else "Core"
-        else -> if (npLocale().language == "de") "Sonstiges" else "Other"
+        listOf("trizeps", "bizeps", "curl", "extension", "unterarm", "brachialis").any(key::contains) -> npString(R.string.np_d7db063433ba)
+        listOf("brust", "bench", "fly", "chest").any(key::contains) -> npString(R.string.np_0afe28becc37)
+        listOf("rücken", "ruecken", "lat", "row", "rudern", "kreuzheben", "deadlift").any(key::contains) -> npString(R.string.np_3a26a54dc5cb)
+        listOf("schulter", "shoulder", "deltoid", "delts").any(key::contains) -> npString(R.string.np_64f3a806cb11)
+        listOf("bein", "quad", "hamstring", "addukt", "abdukt", "leg ").any(key::contains) -> npString(R.string.np_b92618692b10)
+        listOf("gesäß", "gesaess", "glute", "hip thrust").any(key::contains) -> npString(R.string.np_1f89f7c7384a)
+        listOf("wade", "calf", "soleus").any(key::contains) -> npString(R.string.np_6c98dc0541eb)
+        listOf("bauch", "core", "abs", "oblique").any(key::contains) -> npString(R.string.np_c2cce2114451)
+        else -> npString(R.string.np_aafe07526e35)
     }
 }
 
@@ -6282,28 +6301,28 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
                     Box(Modifier.size(6.dp).background(Red, CircleShape))
                     Spacer(Modifier.width(8.dp))
                     QuickDialogTitle(if (type == null) {
-                        if (german) "Neues Workout" else "New workout"
+                        npString(R.string.np_30b98d09a272)
                     } else when (type) {
-                        QuickWorkoutType.WEIGHTS -> if (german) "Gewicht" else "Weights"
+                        QuickWorkoutType.WEIGHTS -> npString(R.string.np_b80121b7ef4f)
                         QuickWorkoutType.CALISTHENICS -> "Calisthenics"
                         QuickWorkoutType.CARDIO -> "Cardio"
-                        null -> if (german) "Neues Workout" else "New workout"
+                        null -> npString(R.string.np_30b98d09a272)
                     }, ndot, Modifier.weight(1f))
-                    SessionControlButton("close", if (german) "Schließen" else "Close", onDismiss)
+                    SessionControlButton("close", npString(R.string.np_44424b18700e), onDismiss)
                 }
                 if (type == null) {
-                    Text(if (german) "WAS MÖCHTEST DU TRAINIEREN?" else "WHAT DO YOU WANT TO TRAIN?",
+                    Text(npString(R.string.np_739d047f591d),
                         color = Muted, fontSize = NpType.Caption, letterSpacing = 1.3.sp, modifier = Modifier.padding(vertical = 9.dp))
                     listOf(QuickWorkoutType.WEIGHTS, QuickWorkoutType.CALISTHENICS, QuickWorkoutType.CARDIO).forEach { option ->
                         val label = when(option) {
-                            QuickWorkoutType.WEIGHTS -> if (german) "GEWICHT" else "WEIGHTS"
+                            QuickWorkoutType.WEIGHTS -> npString(R.string.np_634929b0de11)
                             QuickWorkoutType.CALISTHENICS -> "CALISTHENICS"
                             QuickWorkoutType.CARDIO -> "CARDIO"
                         }
                         val hint = when(option) {
-                            QuickWorkoutType.WEIGHTS -> if (german) "Hanteln · Geräte · Zusatzgewicht" else "Weights · machines"
-                            QuickWorkoutType.CALISTHENICS -> if (german) "Eigengewicht" else "Bodyweight"
-                            QuickWorkoutType.CARDIO -> if (german) "Kurzes Ausdauerprotokoll" else "Quick endurance log"
+                            QuickWorkoutType.WEIGHTS -> npString(R.string.np_9350f577b19a)
+                            QuickWorkoutType.CALISTHENICS -> npString(R.string.np_439bad12630a)
+                            QuickWorkoutType.CARDIO -> npString(R.string.np_7fb7a1073193)
                         }
                         Surface(color = Panel2, shape = NpRadius.Medium,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(onClick = npHapticClick { type = option })) {
@@ -6318,7 +6337,7 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
                         }
                     }
                 } else {
-                    OutlinedTextField(query, { query = it }, placeholder = { Text(if (german) "Übung suchen" else "Find exercise") },
+                    OutlinedTextField(query, { query = it }, placeholder = { Text(npString(R.string.np_d0cf4a1ac3f0)) },
                         singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                     if (type == QuickWorkoutType.WEIGHTS) {
                         val groups = shown.groupBy(::majorMuscleGroup).toSortedMap()
@@ -6354,7 +6373,7 @@ private fun QuickWorkoutCreator(ndot: FontFamily, title: String, exercises: List
                     Button(onClick = npHapticClick { if (chosen.isNotEmpty()) onContinue(chosen) }, enabled = chosen.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().padding(top = 7.dp).height(46.dp), shape = NpRadius.Small,
                         colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
-                        Text(if (german) "ERSTELLEN · ${chosen.size}" else "CREATE · ${chosen.size}", fontSize = NpType.Caption, letterSpacing = .7.sp)
+                        Text(npString(R.string.np_376be6cb06fd, chosen.size), fontSize = NpType.Caption, letterSpacing = .7.sp)
                     }
                 }
             }
@@ -6371,7 +6390,7 @@ private fun ExerciseCatalogFilter(exercises: List<Exercise>, selected: Set<Strin
     var muscle by remember { mutableStateOf<String?>(null) }
     var muscleMenu by remember { mutableStateOf(false) }
     val options = listOf(ExerciseKind.WEIGHT, ExerciseKind.BODYWEIGHT, ExerciseKind.CARDIO, ExerciseKind.TIMED)
-    val labels = if (german) listOf("Gewicht", "Eigengewicht", "Cardio", "Zeit") else listOf("Weights", "Bodyweight", "Cardio", "Timed")
+    val labels = listOf(npString(R.string.np_b80121b7ef4f), npString(R.string.np_439bad12630a), npString(R.string.np_eb013efc32e2), npString(R.string.np_d34f8dd0e537))
     val muscles = remember(exercises) { exercises.filter { it.kind == ExerciseKind.WEIGHT }
         .map { it.primaryMuscleId }.filter { it.isNotBlank() }.distinct().sortedBy { muscleName(it) } }
     val matches = remember(exercises, query, category, muscle) {
@@ -6388,7 +6407,7 @@ private fun ExerciseCatalogFilter(exercises: List<Exercise>, selected: Set<Strin
     }
     Column(Modifier.fillMaxWidth()) {
     OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
-        placeholder = { Text(if (german) "Übung suchen" else "Find exercise") }, modifier = Modifier.fillMaxWidth())
+        placeholder = { Text(npString(R.string.np_d0cf4a1ac3f0)) }, modifier = Modifier.fillMaxWidth())
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEachIndexed { index, kind ->
@@ -6407,17 +6426,17 @@ private fun ExerciseCatalogFilter(exercises: List<Exercise>, selected: Set<Strin
     }
     if (category == 0 && muscles.isNotEmpty()) Box {
         TextButton(onClick = { muscleMenu = true }) {
-            Text((muscle?.let(::muscleName) ?: if (german) "Alle Muskelgruppen" else "All muscle groups") + " ▾",
+            Text((muscle?.let(::muscleName) ?: npString(R.string.np_1f4bd209b7ae)) + " ▾",
                 color = if (muscle == null) Muted else White, fontSize = NpType.Body)
         }
         DropdownMenu(expanded = muscleMenu, onDismissRequest = { muscleMenu = false }) {
-            DropdownMenuItem(text = { Text(if (german) "Alle Muskelgruppen" else "All muscle groups") },
+            DropdownMenuItem(text = { Text(npString(R.string.np_1f4bd209b7ae)) },
                 onClick = { muscle = null; muscleMenu = false })
             muscles.forEach { id -> DropdownMenuItem(text = { Text(muscleName(id)) },
                 onClick = { muscle = id; muscleMenu = false }) }
         }
     }
-    if (matches.isEmpty()) EmptyState(if (german) "Keine passenden Übungen" else "No matching exercises")
+    if (matches.isEmpty()) EmptyState(npString(R.string.np_d629407f28b0))
     else LazyColumn(if (fillSpace) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().heightIn(max = 224.dp)) {
         items(matches.size, key = { matches[it].id }) { index ->
             val ex = matches[index]
@@ -6545,7 +6564,7 @@ private fun WorkoutEditorDialog(
                         selectedOrder = if (included) selectedOrder - ex.id else selectedOrder + ex.id
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (npLocale().language == "de") "${selectedIds.size} ausgewählt" else "${selectedIds.size} selected",
+                        Text(npString(R.string.np_b7e25217cedd, selectedIds.size),
                             modifier = Modifier.weight(1f), color = Muted, fontSize = NpType.Body)
                     }
                 }
@@ -6562,7 +6581,7 @@ private fun WorkoutEditorDialog(
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(npString(R.string.np_191afa7267a0), color = White, fontSize = NpType.Body, modifier = Modifier.weight(1f))
-                        Text("›", color = Muted)
+                        NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -6703,9 +6722,8 @@ private fun WorkoutEditorDialog(
                     color = Muted, fontSize = NpType.Caption, lineHeight = 15.sp)
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                    TextButton(
-                        enabled = !isNew || selectedIds.isNotEmpty(),
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(enabled = !isNew || selectedIds.isNotEmpty(),
                         onClick = {
                             val fallback = suggestWorkoutName(
                                 existingWorkouts,
@@ -6717,8 +6735,7 @@ private fun WorkoutEditorDialog(
                             onSave(finalName, note.trim(), orderedIds, workoutKind,
                                 if (workoutKind == WorkoutKind.CLASSIC) 0 else (durationText.toIntOrNull() ?: 20).coerceIn(1, 480) * 60,
                                 selectedPresetTargets.filterKeys { it in selectedIds }, selectedWeights.filterKeys { it in selectedIds })
-                        }
-                    ) { Text(if (!isNew) npString(R.string.np_c05fabc0e5af) else npString(R.string.np_2484cd764a80)) }
+                        }, kind = NpButtonKind.Primary, label = if (!isNew) npString(R.string.np_c05fabc0e5af) else npString(R.string.np_2484cd764a80))
                 }
             }
         }
@@ -6747,8 +6764,9 @@ private fun WorkoutEditorDialog(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showPresetPicker = false }) { Text(npString(R.string.np_44424b18700e)) } },
-            containerColor = Panel
+            confirmButton = { NpDialogButton(onClick = { showPresetPicker = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_44424b18700e)) },
+            containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         )
     }
     if (showExercisePicker) {
@@ -6773,8 +6791,9 @@ private fun WorkoutEditorDialog(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showExercisePicker = false }) { Text(npString(R.string.np_594308426372)) } },
-            containerColor = Panel
+            confirmButton = { NpDialogButton(onClick = { showExercisePicker = false }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372)) },
+            containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         )
     }
 
@@ -6988,11 +7007,12 @@ private fun ExerciseDetailDialog(
         }
     }
     if (confirmExerciseDelete) AlertDialog(
-        onDismissRequest = { confirmExerciseDelete = false }, containerColor = Panel,
+        onDismissRequest = { confirmExerciseDelete = false }, containerColor = Panel, shape = NpRadius.Large,
+            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         title = { NpDialogTitle(npString(R.string.np_d54e3800f52b)) },
         text = { Text(npString(R.string.np_f6de9f58f3d0), color = Muted) },
-        confirmButton = { TextButton(onClick = { confirmExerciseDelete = false; onDeleteExercise() }) { Text(npString(R.string.np_ffa5a8a7e21d), color = Red) } },
-        dismissButton = { TextButton(onClick = { confirmExerciseDelete = false }) { Text(npString(R.string.np_07af7cb30fca)) } }
+        confirmButton = { NpDialogButton(onClick = { confirmExerciseDelete = false; onDeleteExercise() }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ffa5a8a7e21d)) },
+        dismissButton = { NpDialogButton(onClick = { confirmExerciseDelete = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) }
     )
 
 }
@@ -7190,8 +7210,8 @@ private fun MusclePickerDialog(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                    TextButton(onClick = { onApply(selectedPrimary, selectedSecondary.toList()) }) { Text(npString(R.string.np_594308426372)) }
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(onClick = { onApply(selectedPrimary, selectedSecondary.toList()) }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372))
                 }
             }
         }
@@ -7451,9 +7471,8 @@ private fun NewExerciseDialog(
                   }
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                    TextButton(
-                        enabled = name.isNotBlank() && (mediaUrl.isBlank() || validatedMediaUrl(mediaUrl) != null),
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(enabled = name.isNotBlank() && (mediaUrl.isBlank() || validatedMediaUrl(mediaUrl) != null),
                         onClick = {
                             onCreate(
                                 Exercise(
@@ -7472,8 +7491,7 @@ private fun NewExerciseDialog(
                                     targetSeconds = targetSeconds.toIntOrNull()?.coerceIn(1, 3600) ?: 45
                                 )
                             )
-                        }
-                    ) { Text(if (initialExercise == null) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d)) }
+                        }, kind = NpButtonKind.Primary, label = if (initialExercise == null) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d))
                 }
             }
         }
@@ -7590,15 +7608,13 @@ private fun AiExerciseImportDialog(
                     }
 
                     Row {
-                        TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                        TextButton(
-                            enabled = jsonInput.isNotBlank(),
+                        NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                        NpDialogButton(enabled = jsonInput.isNotBlank(),
                             onClick = {
                                 parseNpefExercises(jsonInput)
                                     .onSuccess { parsed -> onImport(parsed) }
                                     .onFailure { err -> errorMsg = err.message ?: npString(R.string.np_74ba7ad179b9) }
-                            }
-                        ) { Text(npString(R.string.np_7d4a3f2aaafe)) }
+                            }, kind = NpButtonKind.Primary, label = npString(R.string.np_7d4a3f2aaafe))
                     }
                 }
             }
@@ -7933,18 +7949,17 @@ private fun WinterSnowSettings(mode: WinterSnowMode, onModeChange: (WinterSnowMo
     val german = npLocale().language == "de"
     Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (german) "Winterschnee" else "Winter snow", color = White,
+            Text(npString(R.string.np_0d3ca969fdf9), color = White,
                 fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
             Text(
-                if (german) "Auto: 1. Dezember bis Ende Februar. An: ganzjährig."
-                else "Auto: December 1 through the end of February. On: all year.",
+                npString(R.string.np_8cea63e0110b),
                 color = Muted, fontSize = NpType.Caption, lineHeight = 16.sp
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val choices = listOf(
                     WinterSnowMode.AUTO to "Auto",
-                    WinterSnowMode.ON to if (german) "An" else "On",
-                    WinterSnowMode.OFF to if (german) "Aus" else "Off"
+                    WinterSnowMode.ON to npString(R.string.np_99690d58d4ab),
+                    WinterSnowMode.OFF to npString(R.string.np_6997e3eb2872)
                 )
                 choices.forEach { (choice, label) ->
                     ChoiceChip(label, mode == choice, Modifier.weight(1f)) { onModeChange(choice) }
@@ -8053,7 +8068,7 @@ private fun SetupScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(npString(R.string.np_2af464a2d2d7), color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 1.7.sp)
-            val addLabel = if (npLocale().language == "de") "Aufgabe hinzuf\u00fcgen" else "Add task"
+            val addLabel = npString(R.string.np_d3f17f2059da)
             IconButton(
                 onClick = npHapticClick(onAdd),
                 modifier = Modifier.size(48.dp).semantics { contentDescription = addLabel }
@@ -8216,7 +8231,7 @@ private fun SetupScreen(
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         val german = npLocale().language == "de"
-                        val animationLabel = if (german) "Zähleranimation" else "Counter animation"
+                        val animationLabel = npString(R.string.np_385486d5bc36)
                         Text(animationLabel, color = White, fontSize = NpType.Body,
                             modifier = Modifier.weight(1f).padding(end = 8.dp))
                         Switch(checked = animateCount, onCheckedChange = onAnimateCountChange,
@@ -8238,7 +8253,7 @@ private fun SetupScreen(
             }
             NPlannerLanguageSettings()
         }
-        SectionLabel(if (npLocale().language == "de") "Datensicherung · Google Drive" else "Backup · Google Drive",
+        SectionLabel(npString(R.string.np_c8b0363f9a47),
             topPadding = 24.dp, bottomPadding = 10.dp)
         NPlannerDriveBackupSettings()
         SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 24.dp, bottomPadding = 10.dp)
@@ -8320,6 +8335,151 @@ private fun TimeBox(label: String, minutes: Int, ndot: FontFamily, modifier: Mod
     }
 }
 
+internal enum class NpIcon { Minus, Plus, Back, Forward, Filter }
+
+/** Line icons drawn in the app's stroke style, instead of text glyphs. */
+@Composable
+private fun NpIconGlyph(icon: NpIcon, tint: Color, modifier: Modifier = Modifier.size(18.dp)) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(tint, Offset(w * x1, h * y1), Offset(w * x2, h * y2), stroke.width, StrokeCap.Round)
+        when (icon) {
+            NpIcon.Minus -> line(.2f, .5f, .8f, .5f)
+            NpIcon.Plus -> { line(.2f, .5f, .8f, .5f); line(.5f, .2f, .5f, .8f) }
+            NpIcon.Back -> drawPath(Path().apply { moveTo(w * .62f, h * .2f); lineTo(w * .32f, h * .5f); lineTo(w * .62f, h * .8f) }, tint, style = stroke)
+            NpIcon.Forward -> drawPath(Path().apply { moveTo(w * .38f, h * .2f); lineTo(w * .68f, h * .5f); lineTo(w * .38f, h * .8f) }, tint, style = stroke)
+            NpIcon.Filter -> {
+                line(.15f, .28f, .85f, .28f); line(.15f, .5f, .85f, .5f); line(.15f, .72f, .85f, .72f)
+                drawCircle(Panel2, w * .09f, Offset(w * .35f, h * .28f)); drawCircle(tint, w * .09f, Offset(w * .35f, h * .28f), style = stroke)
+                drawCircle(Panel2, w * .09f, Offset(w * .65f, h * .5f)); drawCircle(tint, w * .09f, Offset(w * .65f, h * .5f), style = stroke)
+                drawCircle(Panel2, w * .09f, Offset(w * .45f, h * .72f)); drawCircle(tint, w * .09f, Offset(w * .45f, h * .72f), style = stroke)
+            }
+        }
+    }
+}
+
+/** Round 44 dp icon button (48 dp touch target). */
+@Composable
+private fun NpIconButton(icon: NpIcon, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (enabled) Panel2 else npNeutral(0xFF101010)), contentAlignment = Alignment.Center) {
+            NpIconGlyph(icon, if (enabled) White else npNeutral(0xFF3A3A3A))
+        }
+    }
+}
+
+/** Tap grid for pickers. Values <= 0 with an empty label are blank cells; [marked] gets a red ring (today/now). */
+@Composable
+private fun PickerGrid(
+    items: List<Int>, columns: Int, selected: Int, label: (Int) -> String,
+    enabled: (Int) -> Boolean = { true }, marked: (Int) -> Boolean = { false }, onSelect: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { v ->
+                    val text = label(v)
+                    if (text.isEmpty()) Spacer(Modifier.weight(1f).height(40.dp)) else {
+                    val isSelected = v == selected
+                    val isEnabled = enabled(v)
+                    Box(
+                        Modifier.weight(1f).height(40.dp).clip(NpRadius.Small)
+                            .background(if (isSelected) White else Panel2)
+                            .then(if (!isSelected && marked(v)) Modifier.border(1.5.dp, Red, NpRadius.Small) else Modifier)
+                            .clickable(enabled = isEnabled, role = Role.Button) { onSelect(v) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text, color = when { isSelected -> Bg; isEnabled -> White; else -> npNeutral(0xFF3A3A3A) },
+                            fontSize = NpType.Body, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+                    }
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** App-style time picker: hour grid, 5-minute grid, ±1 minute for exact times. */
+@Composable
+private fun NpTimePickerDialog(title: String, initial: Int, ndot: FontFamily, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    var value by remember { mutableIntStateOf(initial.coerceIn(0, 1439)) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
+                NpDialogTitle(title)
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    NpIconButton(NpIcon.Minus, npString(R.string.np_034f4004a99e)) { value = (value + 1439) % 1440 }
+                    DisplayTitle(fmt(value), ndot, Modifier, NpType.Display)
+                    NpIconButton(NpIcon.Plus, npString(R.string.np_3f74c9f6fb42)) { value = (value + 1) % 1440 }
+                }
+                SectionLabel(npString(R.string.np_fe290bdd1e87), topPadding = 4.dp, bottomPadding = 8.dp)
+                PickerGrid((0..23).toList(), 6, value / 60, { "%02d".format(it) }) { value = it * 60 + value % 60 }
+                SectionLabel(npString(R.string.np_c1335d3e7a03), topPadding = 16.dp, bottomPadding = 8.dp)
+                PickerGrid((0..55 step 5).toList(), 6, value % 60, { ":%02d".format(it) }) { value = value / 60 * 60 + it }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(onClick = { onPick(value) }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372))
+                }
+            }
+        }
+    }
+}
+
+/** App-style date picker: month grid, days before [min] disabled, today ringed red. */
+@Composable
+private fun NpDatePickerDialog(initial: LocalDate, min: LocalDate, ndot: FontFamily, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    var picked by remember { mutableStateOf(maxOf(initial, min)) }
+    var month by remember { mutableStateOf(YearMonth.from(picked)) }
+    val today = LocalDate.now()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
+                NpDialogTitle(npString(R.string.np_b1d83ecdb774))
+                DisplayTitle(picked.format(DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", npLocale())), ndot,
+                    Modifier.padding(top = 12.dp), NpType.Headline)
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NpIconButton(NpIcon.Back, npString(R.string.np_a76fe14fb61b), enabled = month > YearMonth.from(min)) { month = month.minusMonths(1) }
+                    Text(month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", npLocale())).uppercase(npLocale()),
+                        color = White, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 1.6.sp,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    NpIconButton(NpIcon.Forward, npString(R.string.np_31a9fb6d646f)) { month = month.plusMonths(1) }
+                }
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    java.time.DayOfWeek.values().forEach { d ->
+                        Text(d.getDisplayName(java.time.format.TextStyle.SHORT, npLocale()).take(2).uppercase(npLocale()),
+                            color = Muted, fontSize = NpType.Caption, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    }
+                }
+                val offset = month.atDay(1).dayOfWeek.value - 1
+                PickerGrid(
+                    items = List(offset) { -it } + (1..month.lengthOfMonth()).toList(),
+                    columns = 7,
+                    selected = if (YearMonth.from(picked) == month) picked.dayOfMonth else -100,
+                    label = { if (it > 0) "$it" else "" },
+                    enabled = { !month.atDay(it).isBefore(min) },
+                    marked = { month.atDay(it) == today }
+                ) { picked = month.atDay(it) }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(onClick = { onPick(picked) }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun NewTaskDialog(
     ndot: FontFamily,
@@ -8340,21 +8500,19 @@ private fun NewTaskDialog(
     var days by remember(initialRule?.id) { mutableStateOf(initialRule?.days ?: (1..7).toSet()) }
     var optional by remember(initialRule?.id) { mutableStateOf(initialRule?.optional ?: false) }
 
-    fun pick(initial: Int, set: (Int) -> Unit) {
-        android.app.TimePickerDialog(
-            context,
-            android.R.style.Theme_DeviceDefault_Dialog_Alert,
-            { _, h, m -> set(h * 60 + m) },
-            initial / 60, initial % 60, true
-        ).show()
+    var timePick by remember { mutableStateOf<Triple<String, Int, (Int) -> Unit>?>(null) }
+    var datePick by remember { mutableStateOf(false) }
+    fun pick(title: String, initial: Int, set: (Int) -> Unit) { timePick = Triple(title, initial, set) }
+    fun pickDate() { datePick = true }
+    timePick?.let { (title, initial, set) ->
+        NpTimePickerDialog(title, initial, ndot, onDismiss = { timePick = null }) { set(it); timePick = null }
     }
-
-    fun pickDate() {
+    if (datePick) {
         val initial = runCatching { LocalDate.parse(oneTimeDate) }.getOrDefault(LocalDate.now())
-        android.app.DatePickerDialog(context, android.R.style.Theme_DeviceDefault_Dialog_Alert,
-            { _, year, month, day -> oneTimeDate = LocalDate.of(year, month + 1, day).toString() },
-            initial.year, initial.monthValue - 1, initial.dayOfMonth
-        ).apply { datePicker.minDate = System.currentTimeMillis() - 86_400_000L }.show()
+        // Same lower bound as before: from yesterday on.
+        NpDatePickerDialog(initial, LocalDate.now().minusDays(1), ndot, onDismiss = { datePick = false }) {
+            oneTimeDate = it.toString(); datePick = false
+        }
     }
 
     val valid = name.isNotBlank() &&
@@ -8366,7 +8524,7 @@ private fun NewTaskDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), color = Panel, shape = NpRadius.Large) {
             Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(22.dp)) {
-                NpDialogTitle(if (initialRule == null) npString(R.string.np_060813ffb8c9) else "AUFGABE BEARBEITEN")
+                NpDialogTitle(if (initialRule == null) npString(R.string.np_060813ffb8c9) else npString(R.string.np_98b1ae520a0a))
                 Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
                     value = name,
@@ -8381,7 +8539,7 @@ private fun NewTaskDialog(
                     RuleKind.FIXED to "Uhrzeit",
                     RuleKind.INTERVAL to npString(R.string.np_6c03c59685ba),
                     RuleKind.ALLDAY to npString(R.string.np_e5721c734beb),
-                    RuleKind.ONE_TIME to if (npLocale().language == "de") "Einmalig" else "One-time",
+                    RuleKind.ONE_TIME to npString(R.string.np_7ba1f7ddbcf7),
                     RuleKind.WEEKLY to npString(R.string.np_d56d73957fc5)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -8400,7 +8558,7 @@ private fun NewTaskDialog(
                 when (kind) {
                     RuleKind.FIXED -> {
                         SectionLabel(npString(R.string.np_b3acd2792395))
-                        TimeBox("Uhrzeit", timeMin, ndot, Modifier.fillMaxWidth()) { pick(timeMin) { timeMin = it } }
+                        TimeBox(npString(R.string.np_b0b30059851a), timeMin, ndot, Modifier.fillMaxWidth()) { pick(npString(R.string.np_b0b30059851a), timeMin) { timeMin = it } }
                     }
                     RuleKind.INTERVAL -> {
                         SectionLabel(npString(R.string.np_b8f128a679b7))
@@ -8414,8 +8572,8 @@ private fun NewTaskDialog(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TimeBox(npString(R.string.np_a4b078f9eb7b), startMin, ndot, Modifier.weight(1f)) { pick(startMin) { startMin = it } }
-                            TimeBox(npString(R.string.np_0afaa0e566a1), endMin, ndot, Modifier.weight(1f)) { pick(endMin) { endMin = it } }
+                            TimeBox(npString(R.string.np_a4b078f9eb7b), startMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_a4b078f9eb7b), startMin) { startMin = it } }
+                            TimeBox(npString(R.string.np_0afaa0e566a1), endMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_0afaa0e566a1), endMin) { endMin = it } }
                         }
                         Text(
                             if (endMin >= startMin) npString(R.string.np_9587a83db38f , slotCount) else npString(R.string.np_8e4bdae0da46),
@@ -8426,15 +8584,15 @@ private fun NewTaskDialog(
                     }
                     RuleKind.ALLDAY -> {}
                     RuleKind.ONE_TIME -> {
-                        SectionLabel(if (npLocale().language == "de") "DATUM" else "DATE")
+                        SectionLabel(npString(R.string.np_629e7ea016d4))
                         val due = runCatching { LocalDate.parse(oneTimeDate) }.getOrDefault(LocalDate.now())
                         Surface(Modifier.fillMaxWidth().clickable { pickDate() }, color = Panel2, shape = NpRadius.Medium) {
                             Column(Modifier.padding(horizontal = 19.dp, vertical = 14.dp)) {
-                                Text(if (npLocale().language == "de") "Ausführen am" else "Due on", color = Muted, fontSize = NpType.Caption)
+                                Text(npString(R.string.np_0aee3fb2b5a9), color = Muted, fontSize = NpType.Caption)
                                 DisplayTitle(due.format(DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", npLocale())), ndot, Modifier.padding(top = 4.dp), NpType.Headline)
                             }
                         }
-                        Text(if (npLocale().language == "de") "Bleibt bei Nichterledigung überfällig. Nach Erledigung wird sie am nächsten Tag automatisch archiviert." else "Stays overdue until completed. After completion it is archived automatically the next day.", color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 8.dp))
+                        Text(npString(R.string.np_10ff450c0171), color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 8.dp))
                     }
                     RuleKind.WEEKLY -> {
                         SectionLabel(npString(R.string.np_5c4529318bde))
@@ -8502,9 +8660,8 @@ private fun NewTaskDialog(
 
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(npString(R.string.np_07af7cb30fca)) }
-                    TextButton(
-                        enabled = valid,
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(enabled = valid,
                         onClick = {
                             onSave(
                                 Rule(
@@ -8523,8 +8680,7 @@ private fun NewTaskDialog(
                                     createdDate = initialRule?.createdDate.orEmpty()
                                 )
                             )
-                        }
-                    ) { Text(npString(R.string.np_846460c3195a)) }
+                        }, kind = NpButtonKind.Primary, label = npString(R.string.np_846460c3195a))
                 }
             }
         }
@@ -8551,6 +8707,28 @@ internal fun NpDialogTitle(text: String, eyebrow: String? = null) {
         Box(Modifier.size(6.dp).background(Red, CircleShape))
         Spacer(Modifier.width(8.dp))
         DisplayTitle(text, LocalNdot.current, fontSize = NpType.Headline)
+    }
+}
+
+internal enum class NpButtonKind { Primary, Destructive, Quiet }
+
+/** One button style for every dialog: white pill = main action, red pill = destructive, quiet text = cancel/close. */
+@Composable
+private fun NpDialogButton(onClick: () -> Unit, kind: NpButtonKind, label: String, enabled: Boolean = true) {
+    val bg = when (kind) { NpButtonKind.Primary -> White; NpButtonKind.Destructive -> Red; NpButtonKind.Quiet -> Color.Transparent }
+    val fg = when (kind) { NpButtonKind.Primary -> Bg; NpButtonKind.Destructive -> Color.White; NpButtonKind.Quiet -> Muted }
+    Box(
+        Modifier
+            .padding(start = 8.dp)
+            .heightIn(min = 44.dp)
+            .alpha(if (enabled) 1f else .38f)
+            .clip(NpRadius.Small)
+            .background(bg)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = fg, fontSize = NpType.Body, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
