@@ -55,12 +55,13 @@ private const val KEY_LAST_ERROR="last_error"
 private const val PERIODIC_WORK="nplanner-drive-periodic-backup"
 private const val DB_NAME="nplanner_room_v1.db"
 
-private val BackupPanel=Color(0xFF191919)
-private val BackupPanel2=Color(0xFF252525)
-private val BackupWhite=Color(0xFFE8E7E2)
-private val BackupMuted=Color(0xFF929292)
-private val BackupRed=Color(0xFFE03930)
-private val BackupBg=Color(0xFF080808)
+// Follows the app's light/dark palette instead of fixed dark colors.
+private val BackupPanel get()=NPlannerAppearance.palette.panel
+private val BackupPanel2 get()=NPlannerAppearance.palette.panel2
+private val BackupWhite get()=NPlannerAppearance.palette.foreground
+private val BackupMuted get()=NPlannerAppearance.palette.muted
+private val BackupRed get()=NPlannerAppearance.palette.accent
+private val BackupBg get()=NPlannerAppearance.palette.background
 
 data class DriveBackupState(val account:String="",val enabled:Boolean=false,val lastSync:Long=0,val error:String="")
 
@@ -164,24 +165,24 @@ class NPlannerDriveBackupWorker(context:Context,params:WorkerParameters):Corouti
 
 @Composable
 fun NPlannerDriveBackupSettings(){
-    val context=LocalContext.current;val scope=rememberCoroutineScope();var state by remember{mutableStateOf(NPlannerDriveBackup.state(context))};var busy by remember{mutableStateOf(false)};var message by remember{mutableStateOf("")};var confirmRestore by remember{mutableStateOf(false)}
+    val context=LocalContext.current;val scope=rememberCoroutineScope();var state by remember{mutableStateOf(NPlannerDriveBackup.state(context))};var busy by remember{mutableStateOf(false)};var message by remember{mutableStateOf("")};var messageError by remember{mutableStateOf(false)};var confirmRestore by remember{mutableStateOf(false)}
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
-        if(result.resultCode==Activity.RESULT_OK)runCatching{GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)}.onSuccess{state=NPlannerDriveBackup.state(context);message="Google-Konto verbunden"}.onFailure{message="Verbindung fehlgeschlagen: ${it.message}"}
+        if(result.resultCode==Activity.RESULT_OK)runCatching{GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)}.onSuccess{state=NPlannerDriveBackup.state(context);message=npString(R.string.np_d4c095f2c5f5);messageError=false}.onFailure{message=npString(R.string.np_532b4ce76727,it.message);messageError=true}
     }
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("GOOGLE DRIVE",color=BackupMuted,fontSize=10.sp,letterSpacing=1.6.sp)
         Surface(color=BackupPanel,shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(9.dp).background(if(state.account.isNotBlank())Color(0xFF79C66A)else BackupMuted,CircleShape));Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(if(state.account.isBlank())"Kein Google-Konto verbunden" else state.account,color=BackupWhite,fontSize=14.sp);Text("Sicherung im privaten App-Datenordner",color=BackupMuted,fontSize=10.sp)}}
-                Button(onClick={if(state.account.isBlank())launcher.launch(NPlannerDriveBackup.signInIntent(context))else NPlannerDriveBackup.disconnect(context){state=NPlannerDriveBackup.state(context)}},colors=ButtonDefaults.buttonColors(containerColor=BackupPanel2,contentColor=BackupWhite),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){Text(if(state.account.isBlank())"GOOGLE-KONTO VERBINDEN" else "KONTO TRENNEN",fontSize=11.sp)}
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Automatische Sicherung",color=BackupWhite,fontSize=14.sp);Text("Einmal täglich bei Internetverbindung",color=BackupMuted,fontSize=10.sp)};Switch(checked=state.enabled,onCheckedChange={enabled->if(state.account.isBlank())launcher.launch(NPlannerDriveBackup.signInIntent(context))else{NPlannerDriveBackup.setEnabled(context,enabled);state=NPlannerDriveBackup.state(context)}})}
-                val last=if(state.lastSync==0L)"Noch keine Sicherung"else DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(state.lastSync));Text("Letzter Sync: $last",color=BackupMuted,fontSize=11.sp)
-                Button(enabled=!busy&&state.account.isNotBlank(),onClick={busy=true;scope.launch{val r=NPlannerDriveBackup.backup(context);message=if(r.isSuccess)"Backup erfolgreich gespeichert"else"Backup fehlgeschlagen: ${r.exceptionOrNull()?.message}";state=NPlannerDriveBackup.state(context);busy=false}},colors=ButtonDefaults.buttonColors(containerColor=BackupWhite,contentColor=BackupBg),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){Text(if(busy)"SICHERUNG LÄUFT …"else"JETZT SICHERN",fontSize=11.sp)}
-                TextButton(enabled=!busy&&state.account.isNotBlank(),onClick={confirmRestore=true},modifier=Modifier.fillMaxWidth()){Text("BACKUP WIEDERHERSTELLEN",color=BackupWhite,fontSize=11.sp)}
-                if(message.isNotBlank())Text(message,color=if(message.contains("fehl",true))BackupRed else BackupMuted,fontSize=11.sp)
-                if(state.error.isNotBlank()&&message.isBlank())Text("Letzter Fehler: ${state.error}",color=BackupRed,fontSize=10.sp)
+                Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(9.dp).background(if(state.account.isNotBlank())Color(0xFF79C66A)else BackupMuted,CircleShape));Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(if(state.account.isBlank())npString(R.string.np_abbedd33723c) else state.account,color=BackupWhite,fontSize=14.sp);Text(npString(R.string.np_da58ce1049c6),color=BackupMuted,fontSize=10.sp)}}
+                Button(onClick={if(state.account.isBlank())launcher.launch(NPlannerDriveBackup.signInIntent(context))else NPlannerDriveBackup.disconnect(context){state=NPlannerDriveBackup.state(context)}},colors=ButtonDefaults.buttonColors(containerColor=BackupPanel2,contentColor=BackupWhite),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){Text(if(state.account.isBlank())npString(R.string.np_c90e7a5dcc5a) else npString(R.string.np_e51d7b355c0b),fontSize=11.sp)}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(npString(R.string.np_e93ae2b7c3ad),color=BackupWhite,fontSize=14.sp);Text(npString(R.string.np_55d7ec1d936c),color=BackupMuted,fontSize=10.sp)};Switch(checked=state.enabled,onCheckedChange={enabled->if(state.account.isBlank())launcher.launch(NPlannerDriveBackup.signInIntent(context))else{NPlannerDriveBackup.setEnabled(context,enabled);state=NPlannerDriveBackup.state(context)}})}
+                val last=if(state.lastSync==0L)npString(R.string.np_b41d066fff41)else DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT,npLocale()).format(Date(state.lastSync));Text(npString(R.string.np_64970b3f9e69,last),color=BackupMuted,fontSize=11.sp)
+                Button(enabled=!busy&&state.account.isNotBlank(),onClick={busy=true;scope.launch{val r=NPlannerDriveBackup.backup(context);message=if(r.isSuccess)npString(R.string.np_223bca3610fc)else npString(R.string.np_486674669052,r.exceptionOrNull()?.message);messageError=r.isFailure;state=NPlannerDriveBackup.state(context);busy=false}},colors=ButtonDefaults.buttonColors(containerColor=BackupWhite,contentColor=BackupBg),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){Text(if(busy)npString(R.string.np_9a72c0e59159)else npString(R.string.np_1bcc7ac86e58),fontSize=11.sp)}
+                TextButton(enabled=!busy&&state.account.isNotBlank(),onClick={confirmRestore=true},modifier=Modifier.fillMaxWidth()){Text(npString(R.string.np_7af3a3ab6306),color=BackupWhite,fontSize=11.sp)}
+                if(message.isNotBlank())Text(message,color=if(messageError)BackupRed else BackupMuted,fontSize=11.sp)
+                if(state.error.isNotBlank()&&message.isBlank())Text(npString(R.string.np_5a238a13c3e7,state.error),color=BackupRed,fontSize=10.sp)
             }
         }
     }
-    if(confirmRestore)AlertDialog(onDismissRequest={confirmRestore=false},containerColor=BackupPanel,title={Text("Backup wiederherstellen",color=BackupWhite)},text={Text("Die lokalen NPlanner-Daten werden durch das letzte Drive-Backup ersetzt. Die App startet danach neu.",color=BackupMuted)},confirmButton={TextButton(onClick={confirmRestore=false;busy=true;scope.launch{val r=NPlannerDriveBackup.restore(context);if(r.isSuccess)NPlannerDriveBackup.restart(context)else{message="Wiederherstellung fehlgeschlagen: ${r.exceptionOrNull()?.message}";busy=false}}}){Text("WIEDERHERSTELLEN",color=BackupRed)}},dismissButton={TextButton(onClick={confirmRestore=false}){Text("ABBRECHEN",color=BackupWhite)}})
+    if(confirmRestore)AlertDialog(onDismissRequest={confirmRestore=false},containerColor=BackupPanel,title={Text(npString(R.string.np_115d7316a0ad),color=BackupWhite)},text={Text(npString(R.string.np_ad990c747244),color=BackupMuted)},confirmButton={TextButton(onClick={confirmRestore=false;busy=true;scope.launch{val r=NPlannerDriveBackup.restore(context);if(r.isSuccess)NPlannerDriveBackup.restart(context)else{message=npString(R.string.np_98da3ea010fd,r.exceptionOrNull()?.message);messageError=true;busy=false}}}){Text(npString(R.string.np_4b985bbac103),color=BackupRed)}},dismissButton={TextButton(onClick={confirmRestore=false}){Text(npString(R.string.np_705eb17042bc),color=BackupWhite)}})
 }
