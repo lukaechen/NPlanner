@@ -36,6 +36,7 @@
     <string name="np_115d7316a0ad" formatted="false">"Restore backup"</string>
     <string name="np_115e71776c64" formatted="false">"PREPARATION"</string>
     <string name="np_1166fc3ed310" formatted="false">"AI prompt copied – choose an AI app"</string>
+    <string name="np_1176c327052b" formatted="false">"Show all (%1$s)"</string>
     <string name="np_1221f3fe1563" formatted="false">"%1$s sets this session"</string>
     <string name="np_12922384ee76" formatted="false">"DELETE WORKOUT?"</string>
     <string name="np_133ef6da2558" formatted="false">"EDIT TEMPLATE"</string>
@@ -105,6 +106,7 @@
     <string name="np_3448fa26997a" formatted="false">" · Ended early"</string>
     <string name="np_34921ec5cba3" formatted="false">"Sets can only be logged within a started workout."</string>
     <string name="np_349e9979c0db" formatted="false">"Minimal dots or calendar view."</string>
+    <string name="np_34a01cec7c0e" formatted="false">"Show less"</string>
     <string name="np_34a7f3d134eb" formatted="false">"WORKOUT RESULT"</string>
     <string name="np_34d251f16f5b" formatted="false">"%1$s rounds in %2$s min"</string>
     <string name="np_3541f89c389b" formatted="false">"Delete template"</string>
