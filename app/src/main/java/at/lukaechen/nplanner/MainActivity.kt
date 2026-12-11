@@ -151,7 +151,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.89.0"
+private const val NPLANNER_VERSION = "0.90.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3428,6 +3428,34 @@ private fun TrainingScreen(
             else java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(java.util.Date(obj.optLong("endedAt")))
         }
     }
+    LaunchedEffect(Unit) {
+        if (resultPrefs.getBoolean("templates_merged_v90", false)) return@LaunchedEffect
+        val known = exercises.toMutableList()
+        val names = workouts.map { it.name.lowercase(Locale.GERMAN) }.toMutableSet()
+        val toImport = mutableListOf<Exercise>()
+        val created = mutableListOf<Workout>()
+        val edit = resultPrefs.edit()
+        resultPrefs.all.filterKeys { it.startsWith("workout_template:") }.forEach { (key, raw) ->
+            val obj = runCatching { JSONObject(raw as String) }.getOrNull() ?: return@forEach
+            val catalog = parseNpefExercises(obj.optJSONObject("catalog")?.toString().orEmpty()).getOrDefault(emptyList())
+            val sourceIds = obj.optJSONArray("sourceIds") ?: JSONArray()
+            val resolved = catalog.mapIndexed { i, ex ->
+                known.find { it.id == sourceIds.optString(i) } ?: known.find { it.name.equals(ex.name, true) && it.kind == ex.kind }
+                    ?: ex.also { known += it; toImport += it }
+            }.distinctBy { it.id }
+            val name = obj.optString("name").trim()
+            val kind = runCatching { WorkoutKind.valueOf(obj.optString("kind")) }.getOrDefault(WorkoutKind.CLASSIC)
+            if (resolved.isNotEmpty() && name.isNotBlank() && names.add(name.lowercase(Locale.GERMAN))) {
+                created += Workout(UUID.randomUUID().toString(), name, resolved.map { it.id }, obj.optString("note"), kind,
+                    obj.optInt("duration"), resolved.associate { it.id to it.targetReps }, resolved.associate { it.id to it.targetWeightKg })
+            }
+            edit.putString("workout_template_archive:" + key.removePrefix("workout_template:"), raw).remove(key)
+        }
+        val usedIds = created.flatMap { it.exerciseIds }.toSet()
+        toImport.filter { it.id in usedIds }.takeIf { it.isNotEmpty() }?.let { onImportExercises(it, null) }
+        created.forEach(onCreateWorkout)
+        edit.putBoolean("templates_merged_v90", true).apply()
+    }
     val exerciseComparator = remember(NPlannerAppearance.language) { java.text.Collator.getInstance(npLocale()) }
     val visibleExercises = exercises.filter {
         (kindFilter == null || it.kind == kindFilter) && it.name.contains(exerciseQuery, ignoreCase = true)
@@ -3566,7 +3594,6 @@ private fun TrainingScreen(
             resultPrefs.edit().putString("workout_session:${classicRunId}", result.toString()).apply()
             resultRevision++
             selectedWorkoutResult = result
-            onDeleteWorkout(finishedWorkout.id)
         }
         amrapWorkoutId = null
         sessionPrefs.edit().remove("amrap_workout").apply()
@@ -3586,17 +3613,8 @@ private fun TrainingScreen(
     var activeExercise by remember { mutableStateOf<Exercise?>(null) }
     var editingExercise by remember { mutableStateOf<Exercise?>(null) }
     var showNewWorkoutDialog by remember { mutableStateOf(false) }
-    var showTemplateManager by remember { mutableStateOf(false) }
     var requestedPersonalTemplate by remember { mutableStateOf<String?>(null) }
-    var launchingTemplateKey by remember { mutableStateOf<String?>(null) }
-    var editingTemplateKey by remember { mutableStateOf<String?>(null) }
     var detailWorkoutId by remember { mutableStateOf<String?>(null) }
-    var templateRevision by remember { mutableIntStateOf(0) }
-    val templates = remember(templateRevision, showTemplateManager) {
-        resultPrefs.all.filterKeys { it.startsWith("workout_template:") }
-            .mapNotNull { (key, value) -> runCatching { key to JSONObject(value as String) }.getOrNull() }
-            .sortedBy { it.second.optString("name").lowercase(Locale.GERMAN) }
-    }
     var editingWorkout by remember { mutableStateOf<Workout?>(null) }
     var showNewExerciseDialog by remember { mutableStateOf(false) }
     var showAiImportDialog by remember { mutableStateOf(false) }
@@ -3662,7 +3680,7 @@ private fun TrainingScreen(
                     onHapticTick()
                 }
             }
-            ChoiceChip(npString(R.string.np_6a1cae58339e), subPage == 2, Modifier.weight(1f)) {
+            ChoiceChip(npString(R.string.np_35bec7db746f), subPage == 2, Modifier.weight(1f)) {
                 if (subPage != 2) {
                     subPage = 2
                     onHapticTick()
@@ -3742,87 +3760,47 @@ private fun TrainingScreen(
                     }
                 }
 
-                // Templates as a 2-column grid: every template visible, one tap starts, long press edits.
-                Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    NpEyebrow(npString(R.string.np_7e022f02cec6), Modifier.weight(1f))
-                    if (templates.isNotEmpty()) Surface(color = Panel, shape = CircleShape,
-                        modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = npHapticClick { showTemplateManager = true })) {
-                        Text(npString(R.string.np_d0d41dd95e97), color = White, fontSize = NpType.Caption, letterSpacing = .6.sp,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                // Workouts are kept plans: one tap on the round button starts live training.
+                SectionLabel(npString(R.string.np_774ee3f1d3c3), topPadding = 24.dp, bottomPadding = 10.dp)
+                val plans = workouts.filter { it.kind != WorkoutKind.AMRAP }
+                val lastDone = remember(pastWorkouts) {
+                    pastWorkouts.groupBy { it.optString("workoutId") }.mapValues { (_, runs) ->
+                        runs.maxOf { r -> if (r.optBoolean("legacy")) runCatching {
+                            LocalDate.parse(r.optString("legacyDate")).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        }.getOrDefault(0L) else r.optLong("endedAt") }
                     }
                 }
-                val tiles: List<Pair<String, JSONObject>?> = listOf<Pair<String, JSONObject>?>(null) + templates
-                tiles.chunked(2).forEachIndexed { row, pair ->
-                    Row(Modifier.fillMaxWidth().padding(top = if (row == 0) 0.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { tile ->
-                            val tileModifier = Modifier.weight(1f).height(96.dp).clip(NpRadius.Medium)
-                            if (tile == null) {
-                                Surface(color = White, shape = NpRadius.Medium, modifier = tileModifier
-                                    .clickable(onClick = npHapticClick { requestedPersonalTemplate = null; showNewWorkoutDialog = true })
-                                    .semantics { contentDescription = npString(R.string.np_6d4ea26db3e6) }) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                        NpIconGlyph(NpIcon.Plus, Bg, Modifier.size(22.dp))
-                                        Text(npString(R.string.np_e5683279e563), color = Bg, fontSize = NpType.Body, fontWeight = FontWeight.Medium,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            } else {
-                                val (key, obj) = tile
-                                val count = obj.optJSONArray("sourceIds")?.length() ?: 0
-                                Surface(color = Panel, shape = NpRadius.Medium, modifier = tileModifier.combinedClickable(
-                                    onClick = npHapticClick { launchingTemplateKey = key },
-                                    onLongClick = npActionWithHaptics(HapticStyle.CONFIRM) { editingTemplateKey = key })) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                        Text(obj.optString("name"), color = White, fontSize = NpType.Body, fontWeight = FontWeight.Medium,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
-                                        Text("$count ${npString(R.string.np_bd0ffd87acdf)}", color = Muted, fontSize = NpType.Caption, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-                if (templates.isEmpty()) Text(npString(R.string.np_e8abe6e4641a), color = Muted, fontSize = NpType.Caption,
-                    modifier = Modifier.padding(top = 8.dp))
-
-                SectionLabel(npString(R.string.np_b579f51fa950), topPadding = 24.dp, bottomPadding = 10.dp)
-                val ready = workouts.filter { it.kind != WorkoutKind.AMRAP && it.id != activeWorkoutSessionId }
-                if (ready.isEmpty()) EmptyState(npString(R.string.np_ab1cd173aa03))
+                if (plans.isEmpty()) EmptyState(npString(R.string.np_f9649d0a675a))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ready.forEach { workout ->
-                        val wExercises = workout.exerciseIds.mapNotNull { id -> exercises.find { it.id == id } }
-                        val previewNames = if (wExercises.isEmpty()) npString(R.string.np_6f7a59eef1d7)
-                            else wExercises.take(3).joinToString(" · ") { it.name } +
-                                if (wExercises.size > 3) " +${wExercises.size - 3}" else ""
-                        TrainingListCard(workout.name, previewNames, "${wExercises.size}", npString(R.string.np_bd0ffd87acdf)) {
-                            openWorkoutId = workout.id
+                    plans.forEach { workout ->
+                        val count = workout.exerciseIds.count { id -> exercises.any { it.id == id } }
+                        val running = workout.id == activeWorkoutSessionId
+                        val last = lastDone[workout.id]?.takeIf { it > 0L }
+                        val subtitle = "$count ${npString(R.string.np_bd0ffd87acdf)} · " + when {
+                            running -> npString(R.string.np_541a5354f7dd)
+                            last != null -> npString(R.string.np_430eac225b64,
+                                java.text.SimpleDateFormat("d. MMM", npLocale()).format(java.util.Date(last)))
+                            else -> npString(R.string.np_7abd52ad1ccd)
                         }
+                        WorkoutPlanCard(workout.name, subtitle, running,
+                            canStart = count > 0 && (activeWorkoutSessionId == null || running),
+                            onOpen = { openWorkoutId = workout.id },
+                            onEdit = { editingWorkout = workout },
+                            onStart = { beginWorkout(workout.id, WorkoutLoggingMode.LIVE) })
                     }
                 }
-
-                // History last and short; AMRAP results join it.
-                SectionLabel(npString(R.string.np_8cac2fd9ab83), topPadding = 24.dp, bottomPadding = 0.dp)
-                if (pastWorkouts.isEmpty() && amrapResults.isEmpty()) EmptyState(npString(R.string.np_761fc34088c6), Modifier.padding(top = 10.dp))
-                pastWorkouts.take(if (showAllPast) pastWorkouts.size else 4).forEach { result ->
-                    TrainingListCard(result.optString("name"),
-                        if (result.optBoolean("legacy")) result.optString("legacyDate") + npString(R.string.np_82d36c5ed290)
-                        else java.text.SimpleDateFormat("EEE, d. MMM · HH:mm", npLocale()).format(java.util.Date(result.optLong("endedAt"))),
-                        "${result.optInt("setCount")}", npString(R.string.np_60d312b24709), Modifier.padding(top = 10.dp)) {
-                        selectedWorkoutResult = result
+                Surface(color = Color.Transparent, shape = NpRadius.Medium,
+                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(56.dp).clip(NpRadius.Medium)
+                        .border(1.dp, Muted.copy(alpha = .35f), NpRadius.Medium)
+                        .clickable(role = Role.Button, onClick = npHapticClick { requestedPersonalTemplate = null; showNewWorkoutDialog = true })) {
+                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        NpIconGlyph(NpIcon.Plus, White, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(npString(R.string.np_30b98d09a272), color = White, fontSize = NpType.Body, fontWeight = FontWeight.Medium)
                     }
                 }
-                if (pastWorkouts.size > 4) {
-                    Text(if (showAllPast) npString(R.string.np_34a01cec7c0e) else npString(R.string.np_1176c327052b, pastWorkouts.size),
-                        color = Muted, fontSize = NpType.Caption, letterSpacing = .6.sp,
-                        modifier = Modifier.fillMaxWidth().clip(NpRadius.Small)
-                            .clickable(role = Role.Button, onClick = npHapticClick { showAllPast = !showAllPast })
-                            .padding(vertical = 12.dp), textAlign = TextAlign.Center)
-                }
-                if (amrapResults.isNotEmpty()) {
-                    SectionLabel(npString(R.string.np_15baed2cabe0), topPadding = 20.dp, bottomPadding = 5.dp)
-                    amrapResults.forEach { result -> AmrapResultCard(result, ndot) { selectedAmrapResult = result } }
-                }
+                if (plans.isNotEmpty()) Text(npString(R.string.np_a3a09fdcd6e0), color = Muted, fontSize = NpType.Caption,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
             }
 
             // ================= UNTERSEITE 1: ALLE ÜBUNGEN =================
@@ -3965,8 +3943,31 @@ private fun TrainingScreen(
                 }
             }
 
-            // ================= UNTERSEITE 2: REKORDE (PRs) =================
+            // ================= UNTERSEITE 2: VERLAUF (Einheiten + Rekorde) =================
             else -> {
+                // Past sessions first, then personal records.
+                SectionLabel(npString(R.string.np_8cac2fd9ab83), topPadding = 0.dp, bottomPadding = 0.dp)
+                if (pastWorkouts.isEmpty() && amrapResults.isEmpty()) EmptyState(npString(R.string.np_761fc34088c6), Modifier.padding(top = 10.dp))
+                pastWorkouts.take(if (showAllPast) pastWorkouts.size else 4).forEach { result ->
+                    TrainingListCard(result.optString("name"),
+                        if (result.optBoolean("legacy")) result.optString("legacyDate") + npString(R.string.np_82d36c5ed290)
+                        else java.text.SimpleDateFormat("EEE, d. MMM · HH:mm", npLocale()).format(java.util.Date(result.optLong("endedAt"))),
+                        "${result.optInt("setCount")}", npString(R.string.np_60d312b24709), Modifier.padding(top = 10.dp)) {
+                        selectedWorkoutResult = result
+                    }
+                }
+                if (pastWorkouts.size > 4) {
+                    Text(if (showAllPast) npString(R.string.np_34a01cec7c0e) else npString(R.string.np_1176c327052b, pastWorkouts.size),
+                        color = Muted, fontSize = NpType.Caption, letterSpacing = .6.sp,
+                        modifier = Modifier.fillMaxWidth().clip(NpRadius.Small)
+                            .clickable(role = Role.Button, onClick = npHapticClick { showAllPast = !showAllPast })
+                            .padding(vertical = 12.dp), textAlign = TextAlign.Center)
+                }
+                if (amrapResults.isNotEmpty()) {
+                    SectionLabel(npString(R.string.np_15baed2cabe0), topPadding = 20.dp, bottomPadding = 5.dp)
+                    amrapResults.forEach { result -> AmrapResultCard(result, ndot) { selectedAmrapResult = result } }
+                }
+
                 val records = remember(exercises, logs) {
                     exercises.filter { it.kind != ExerciseKind.AMRAP }.mapNotNull { ex ->
                         val exLogs = logs.filter { it.exerciseId == ex.id }
@@ -3974,7 +3975,7 @@ private fun TrainingScreen(
                     }
                 }
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(Modifier.weight(1f), color = Panel, shape = NpRadius.Medium) {
                         Column(Modifier.padding(16.dp)) {
                             NpEyebrow(npString(R.string.np_eb3f070bc197))
@@ -4067,27 +4068,11 @@ private fun TrainingScreen(
     selectedWorkoutResult?.let { result ->
         val runId = result.optString("runId")
         val resultKey = "workout_session:$runId"
-        val templateKey = "workout_template:session:$runId"
-        val template = workoutTemplateFromResult(result, exercises)
         fun persistResult(updated: JSONObject) {
             resultPrefs.edit().putString(resultKey, updated.toString()).apply()
             selectedWorkoutResult = updated
             resultRevision++
         }
-        val saveTemplateAction: (() -> Unit)? = template?.let { snapshot ->
-            fun() {
-                savePersonalWorkoutTemplate(context, snapshot, exercises, templateKey)
-                templateRevision++
-                Toast.makeText(context, npString(R.string.np_eafdd7e6d735), Toast.LENGTH_SHORT).show()
-            }
-        }
-        val hasTemplate = remember(templateKey, templateRevision) { resultPrefs.contains(templateKey) }
-        val editTemplateAction: (() -> Unit)? = if (hasTemplate) {
-            fun() {
-                selectedWorkoutResult = null
-                editingTemplateKey = templateKey
-            }
-        } else null
         WorkoutSessionSummary(result, ndot, exercises, logs,
             onEdit = { corrected ->
                 val updated = JSONObject(result.toString())
@@ -4105,10 +4090,15 @@ private fun TrainingScreen(
                 onEditCompletedLog(corrected)
                 persistResult(updated)
             },
-            onSaveTemplate = saveTemplateAction,
-            onEditTemplate = editTemplateAction,
+            onSaveTemplate = null,
+            onEditTemplate = null,
             onDelete = { pendingHistoryDelete = false to result },
-            onRepeat = {
+            onRepeat = repeat@{
+                workouts.firstOrNull { it.id == result.optString("workoutId") }?.let { kept ->
+                    selectedWorkoutResult = null
+                    openWorkoutId = kept.id
+                    return@repeat
+                }
                 val items = result.optJSONArray("items") ?: JSONArray()
                 val ids = mutableListOf<String>()
                 val reps = mutableMapOf<String, Int>()
@@ -4215,7 +4205,8 @@ private fun TrainingScreen(
                     if (activeWorkoutSessionId == workout.id) finishWorkout()
                     onDeleteWorkout(workout.id)
                     openWorkoutId = null
-                }
+                },
+                onEditWorkout = { editingWorkout = workout }
             )
         }
     }
@@ -4245,74 +4236,6 @@ private fun TrainingScreen(
                 confirmButton = { NpDialogButton(onClick = { showAddExistingExercise = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_44424b18700e)) },
                 containerColor = Panel, shape = NpRadius.Large,
             properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-            )
-        }
-    }
-
-    if (showTemplateManager) {
-        WorkoutTemplateManager(
-            ndot = ndot, templates = templates,
-            onDismiss = { showTemplateManager = false },
-                          onPersonal = { key ->
-                  showTemplateManager = false
-                  launchingTemplateKey = key
-              },
-onEdit = { key ->
-                showTemplateManager = false
-                editingTemplateKey = key
-            },
-            onDelete = { key -> resultPrefs.edit().remove(key).apply(); templateRevision++ }
-        )
-    }
-
-          launchingTemplateKey?.let { templateKey ->
-          val raw = resultPrefs.getString(templateKey, null)
-          val obj = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
-          LaunchedEffect(templateKey, raw) {
-              launchingTemplateKey = null
-              if (obj == null) {
-                  showTemplateManager = true
-                  return@LaunchedEffect
-              }
-              val catalog = parseNpefExercises(obj.optJSONObject("catalog")?.toString().orEmpty()).getOrDefault(emptyList())
-              val sourceIds = obj.optJSONArray("sourceIds") ?: JSONArray()
-              val resolved = catalog.mapIndexedNotNull { i, ex ->
-                  exercises.find { it.id == sourceIds.optString(i) }
-                      ?: exercises.find { it.name.equals(ex.name, true) && it.kind == ex.kind }
-              }
-              if (resolved.isEmpty()) {
-                  Toast.makeText(context, npString(R.string.np_96e38a67352f), Toast.LENGTH_SHORT).show()
-                  showTemplateManager = true
-                  return@LaunchedEffect
-              }
-              val kind = runCatching { WorkoutKind.valueOf(obj.optString("kind")) }.getOrDefault(WorkoutKind.CLASSIC)
-              val targets = resolved.associate { ex -> ex.id to (catalog.firstOrNull { it.name.equals(ex.name, true) }?.targetReps ?: ex.targetReps) }
-              val weights = resolved.associate { ex -> ex.id to (catalog.firstOrNull { it.name.equals(ex.name, true) }?.targetWeightKg ?: ex.targetWeightKg) }
-              val created = Workout(UUID.randomUUID().toString(), obj.optString("name"), resolved.map { it.id }, obj.optString("note"),
-                  kind, obj.optInt("duration"), targets, weights)
-              onCreateWorkout(created)
-              openWorkoutId = created.id
-          }
-      }
-
-editingTemplateKey?.let { templateKey ->
-        key(templateKey) {
-            WorkoutEditorDialog(
-                ndot = ndot, title = "VORLAGE BEARBEITEN",
-                initialName = "", initialNote = "", initialPersonalKey = templateKey,
-                editingTemplate = true,
-                initialSelectedIds = emptySet(), initialKind = WorkoutKind.CLASSIC,
-                initialDurationSeconds = 0, existingWorkouts = workouts,
-                allExercises = exercises, isNew = false,
-                onAddPresetExercises = { missing -> onImportExercises(missing, null) },
-                onDismiss = { editingTemplateKey = null; showTemplateManager = true },
-                onSave = { name, note, ids, kind, seconds, targets, weights ->
-                    val w = Workout("template-edit", name, ids, note, kind, seconds, targets, weights)
-                    savePersonalWorkoutTemplate(context, w, exercises, templateKey)
-                    templateRevision++
-                    editingTemplateKey = null
-                    showTemplateManager = true
-                }
             )
         }
     }
@@ -5667,6 +5590,37 @@ private fun WorkoutExerciseStack(
     }
 }
 
+/** Workout card: name in the heading font, one status line, round start button for one-tap live training. */
+@Composable
+private fun WorkoutPlanCard(name: String, subtitle: String, running: Boolean, canStart: Boolean,
+    onOpen: () -> Unit, onEdit: () -> Unit, onStart: () -> Unit) {
+    Surface(Modifier.fillMaxWidth().clip(NpRadius.Medium).combinedClickable(onClick = npHapticClick(onOpen),
+        onLongClick = npActionWithHaptics(HapticStyle.CONFIRM, onEdit)), color = Panel, shape = NpRadius.Medium) {
+        Row(Modifier.heightIn(min = 84.dp).padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                DisplayTitle(name.uppercase(npLocale()), LocalNdot.current, fontSize = NpType.Title)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (running) {
+                        Box(Modifier.size(6.dp).background(Red, CircleShape))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(subtitle, color = Muted, fontSize = NpType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (canStart) {
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.size(52.dp).clip(CircleShape).background(White)
+                    .clickable(role = Role.Button, onClick = npActionWithHaptics(HapticStyle.CONFIRM, onStart))
+                    .semantics { contentDescription = npString(R.string.np_edca60b8e2fc) },
+                    contentAlignment = Alignment.Center) {
+                    SessionControlGlyph("play", Bg)
+                }
+            }
+        }
+    }
+}
+
 /** One card shape for Training lists: title, one muted line, and a number with its unit on the right. */
 @Composable
 private fun TrainingListCard(title: String, subtitle: String, value: String, unit: String,
@@ -6017,7 +5971,8 @@ private fun WorkoutSheetDialog(
     onRemoveExercise: (String) -> Unit,
     onReorderExercises: (List<String>) -> Unit,
     onQuickLog: (ExerciseLog) -> Unit,
-    onDeleteWorkout: () -> Unit
+    onDeleteWorkout: () -> Unit,
+    onEditWorkout: () -> Unit
 ) {
     val german = npLocale().language == "de"
     var confirmFinish by remember(workout.id, sessionId) { mutableStateOf(false) }
@@ -6059,6 +6014,8 @@ private fun WorkoutSheetDialog(
                     NpEyebrow(npString(R.string.np_a001ef56f69c), Modifier.weight(1f), dotColor = White)
                     SessionControlButton("plus", npString(R.string.np_100f6c24201b), onAddExistingExercise)
                     if (!isActive) {
+                        IconButton(onClick = npHapticClick(onEditWorkout), modifier = Modifier.size(48.dp)
+                            .semantics { contentDescription = npString(R.string.np_104f3bfdc340) }) { WorkoutActionIcon(WorkoutAction.EDIT) }
                         IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(48.dp)
                             .semantics { contentDescription = npString(R.string.np_081c6a21268a) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
                     }
@@ -6235,72 +6192,6 @@ private fun seedEditableWorkoutTemplates(context: Context) {
         }
     }
     prefs.edit().putBoolean("editable_template_catalog_v43", true).apply()
-}
-
-@Composable
-private fun WorkoutTemplateManager(
-    ndot: FontFamily,
-    templates: List<Pair<String, JSONObject>>,
-    onDismiss: () -> Unit,
-    onPersonal: (String) -> Unit,
-    onEdit: (String) -> Unit,
-    onDelete: (String) -> Unit
-) {
-    var deleteKey by remember { mutableStateOf<String?>(null) }
-    val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .85f
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().padding(16.dp).height(height), color = Panel, shape = NpRadius.Large) {
-            Column(Modifier.padding(18.dp)) {
-                NpDialogTitle("VORLAGEN")
-                Text(npString(R.string.np_78c2350a7dac), color = Muted, fontSize = NpType.Body)
-                Spacer(Modifier.height(14.dp))
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (templates.isEmpty()) EmptyState(npString(R.string.np_2a64c542f06d))
-                    templates.forEach { (key, obj) ->
-                        Surface(color = Panel2, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp)) {
-                                Text(obj.optString("name").uppercase(npLocale()), color = White, fontSize = NpType.BodyLarge)
-                                val kind = runCatching { WorkoutKind.valueOf(obj.optString("kind")) }.getOrDefault(WorkoutKind.CLASSIC)
-                                Text(npString(R.string.np_57cd0aa977a8 , obj.optJSONArray("sourceIds")?.length() ?: 0, workoutKindLabel(kind)),
-                                    color = Muted, fontSize = NpType.Caption)
-                                Spacer(Modifier.height(10.dp))
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Button(onClick = npHapticClick { onPersonal(key) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg),
-                                        shape = NpRadius.Small, contentPadding = PaddingValues(horizontal = 14.dp),
-                                        modifier = Modifier.height(40.dp).weight(1f)) {
-                                        Text(npString(R.string.np_10a272b69525), fontSize = NpType.Caption, letterSpacing = 1.sp)
-                                    }
-                                    Spacer(Modifier.width(6.dp))
-                                    IconButton(onClick = { onEdit(key) },
-                                        modifier = Modifier.semantics { contentDescription = npString(R.string.np_bd648e366f1c) }) {
-                                        WorkoutActionIcon(WorkoutAction.EDIT)
-                                    }
-                                    IconButton(onClick = { deleteKey = key },
-                                        modifier = Modifier.semantics { contentDescription = npString(R.string.np_3541f89c389b) }) {
-                                        WorkoutActionIcon(WorkoutAction.DELETE, Red)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = NpRadius.Small, colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
-                    Text(npString(R.string.np_5b769ca72f3c))
-                }
-            }
-        }
-    }
-    deleteKey?.let { key ->
-        AlertDialog(onDismissRequest = { deleteKey = null }, containerColor = Panel, shape = NpRadius.Large,
-            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            title = { NpDialogTitle(npString(R.string.np_c9b65d142c19)) },
-            text = { Text(npString(R.string.np_5d9a1728ae58), color = Muted) },
-            confirmButton = { NpDialogButton(onClick = { onDelete(key); deleteKey = null }, kind = NpButtonKind.Destructive, label = npString(R.string.np_3541f89c389b)) },
-            dismissButton = { NpDialogButton(onClick = { deleteKey = null }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
-    }
 }
 
 private fun workoutKindLabel(kind: WorkoutKind): String = when (kind) {
@@ -6664,7 +6555,7 @@ private fun WorkoutEditorDialog(
                 Spacer(Modifier.height(16.dp))
 
                 if (showDetails) {
-                if (!editingTemplate) {
+                if (!editingTemplate && personalTemplates.isNotEmpty()) {
                 Text(npString(R.string.np_7ddced18c41c), color = Muted, fontSize = NpType.Caption, fontFamily = FontFamily.Default)
                 Spacer(Modifier.height(8.dp))
                 Surface(
