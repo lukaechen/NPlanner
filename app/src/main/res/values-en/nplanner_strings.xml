@@ -165,7 +165,6 @@
     <string name="np_4b985bbac103" formatted="false">"RESTORE"</string>
     <string name="np_4bd2f3421aa0" formatted="false">"▧  IMAGE LINK"</string>
     <string name="np_4c5118cd65ed" formatted="false">"Choose · manage · delete"</string>
-    <string name="np_4c7a986ffe2b" formatted="false">"All"</string>
     <string name="np_4c8fecf40cb0" formatted="false">"%1$s (Optional)"</string>
     <string name="np_4d5975d4a344" formatted="false">"Start set"</string>
     <string name="np_4d62cf662110" formatted="false">"Compared within the same workout configuration. Sessions ended early are marked."</string>
@@ -198,7 +197,6 @@
     <string name="np_5bd731e7619c" formatted="false">"Rename workout"</string>
     <string name="np_5c4529318bde" formatted="false">"WEEKLY TARGET"</string>
     <string name="np_5d9a1728ae58" formatted="false">"Only this template will be removed. Workouts and training data are kept."</string>
-    <string name="np_5dc5a90ef5d3" formatted="false">"QUICK START"</string>
     <string name="np_5e524650a361" formatted="false">"Brachialis"</string>
     <string name="np_5e92ce23146f" formatted="false">"Remove session"</string>
     <string name="np_5f7648103a2a" formatted="false">"Lower chest"</string>
@@ -461,6 +459,7 @@
     <string name="np_cfe7d95c9056" formatted="false">"%1$s · Timed · Target %2$s sec"</string>
     <string name="np_d066842d6959" formatted="false">"Between sets"</string>
     <string name="np_d0cf4a1ac3f0" formatted="false">"Find exercise"</string>
+    <string name="np_d0d41dd95e97" formatted="false">"Manage"</string>
     <string name="np_d0e1ef5286dc" formatted="false">"Your day is complete."</string>
     <string name="np_d1493a657eaf" formatted="false">"%1$s · Timed · Target %2$s reps in %3$s sec"</string>
     <string name="np_d2ae184f0aa5" formatted="false">"RESUME"</string>

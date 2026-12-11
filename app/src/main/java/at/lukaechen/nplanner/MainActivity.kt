@@ -57,6 +57,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -150,7 +151,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.88.0"
+private const val NPLANNER_VERSION = "0.89.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1830,7 +1831,7 @@ private fun DisplayTitle(
     modifier: Modifier = Modifier,
     fontSize: TextUnit = NpType.Display
 ) {
-    // Ndot has no umlauts/ß: such titles (e.g. user-named exercises) use the classic font as a whole.
+    // Ndot lacks Ä/ä/ß: such titles (e.g. user-named exercises) use the classic font as a whole.
     val useDot = LocalDotHeadings.current && !text.npNeedsClassicFont()
     Text(
         text = text,
@@ -3741,37 +3742,45 @@ private fun TrainingScreen(
                     }
                 }
 
-                // Quick start: one tap on a template creates and opens the workout.
+                // Templates as a 2-column grid: every template visible, one tap starts, long press edits.
                 Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    NpEyebrow(npString(R.string.np_5dc5a90ef5d3), Modifier.weight(1f))
-                    if (templates.isNotEmpty()) Text(npString(R.string.np_4c7a986ffe2b), color = Muted, fontSize = NpType.Caption, letterSpacing = 1.sp,
-                        modifier = Modifier.clip(NpRadius.Small).clickable(role = Role.Button, onClick = npHapticClick { showTemplateManager = true })
-                            .padding(horizontal = 10.dp, vertical = 8.dp))
-                }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(color = White, shape = NpRadius.Medium, modifier = Modifier.size(width = 104.dp, height = 112.dp)
-                        .clip(NpRadius.Medium).clickable(onClick = npHapticClick { requestedPersonalTemplate = null; showNewWorkoutDialog = true })
-                        .semantics { contentDescription = npString(R.string.np_6d4ea26db3e6) }) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            NpIconGlyph(NpIcon.Plus, Bg, Modifier.size(22.dp))
-                            Text(npString(R.string.np_e5683279e563), color = Bg, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
-                        }
+                    NpEyebrow(npString(R.string.np_7e022f02cec6), Modifier.weight(1f))
+                    if (templates.isNotEmpty()) Surface(color = Panel, shape = CircleShape,
+                        modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = npHapticClick { showTemplateManager = true })) {
+                        Text(npString(R.string.np_d0d41dd95e97), color = White, fontSize = NpType.Caption, letterSpacing = .6.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
                     }
-                    templates.forEach { (key, obj) ->
-                        val count = obj.optJSONArray("sourceIds")?.length() ?: 0
-                        Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.size(width = 156.dp, height = 112.dp)
-                            .clip(NpRadius.Medium).clickable(onClick = npHapticClick { launchingTemplateKey = key })) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                Text(obj.optString("name"), color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Row(verticalAlignment = Alignment.Bottom) {
-                                    Text("$count", color = White, fontFamily = workoutNumberFont(), fontSize = NpType.Headline)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(npString(R.string.np_bd0ffd87acdf).uppercase(npLocale()), color = Muted, fontSize = NpType.Caption,
-                                        letterSpacing = 1.sp, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                val tiles: List<Pair<String, JSONObject>?> = listOf<Pair<String, JSONObject>?>(null) + templates
+                tiles.chunked(2).forEachIndexed { row, pair ->
+                    Row(Modifier.fillMaxWidth().padding(top = if (row == 0) 0.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { tile ->
+                            val tileModifier = Modifier.weight(1f).height(96.dp).clip(NpRadius.Medium)
+                            if (tile == null) {
+                                Surface(color = White, shape = NpRadius.Medium, modifier = tileModifier
+                                    .clickable(onClick = npHapticClick { requestedPersonalTemplate = null; showNewWorkoutDialog = true })
+                                    .semantics { contentDescription = npString(R.string.np_6d4ea26db3e6) }) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        NpIconGlyph(NpIcon.Plus, Bg, Modifier.size(22.dp))
+                                        Text(npString(R.string.np_e5683279e563), color = Bg, fontSize = NpType.Body, fontWeight = FontWeight.Medium,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            } else {
+                                val (key, obj) = tile
+                                val count = obj.optJSONArray("sourceIds")?.length() ?: 0
+                                Surface(color = Panel, shape = NpRadius.Medium, modifier = tileModifier.combinedClickable(
+                                    onClick = npHapticClick { launchingTemplateKey = key },
+                                    onLongClick = npActionWithHaptics(HapticStyle.CONFIRM) { editingTemplateKey = key })) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        Text(obj.optString("name"), color = White, fontSize = NpType.Body, fontWeight = FontWeight.Medium,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
+                                        Text("$count ${npString(R.string.np_bd0ffd87acdf)}", color = Muted, fontSize = NpType.Caption, maxLines = 1)
+                                    }
                                 }
                             }
                         }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
                 if (templates.isEmpty()) Text(npString(R.string.np_e8abe6e4641a), color = Muted, fontSize = NpType.Caption,
@@ -5510,18 +5519,29 @@ private fun WorkoutExerciseStack(
                             ).heightIn(min = 76.dp).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Position number in the heading font: the order is the plan.
-                            Text("%02d".format(index + 1), color = if (expanded) White else Muted, fontFamily = workoutNumberFont(),
-                                fontSize = NpType.Title, style = TextStyle(fontFeatureSettings = "tnum"),
-                                modifier = Modifier.width(34.dp))
+                            // Position badge: solid once sets are logged, ringed while open, quiet otherwise.
+                            val done = isActive && ownLogs.isNotEmpty()
+                            Box(Modifier.size(32.dp).clip(CircleShape)
+                                .background(if (done) White else Color.Transparent)
+                                .border(1.dp, when { done -> White; expanded -> White; else -> Muted.copy(alpha = .45f) }, CircleShape),
+                                contentAlignment = Alignment.Center) {
+                                Text("${index + 1}", color = when { done -> Bg; expanded -> White; else -> Muted },
+                                    fontFamily = workoutNumberFont(), fontSize = NpType.Body, style = TextStyle(fontFeatureSettings = "tnum"))
+                            }
+                            Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(ex.name, color = White, fontSize = NpType.Title, lineHeight = 21.sp,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) { ExerciseKindIcon(ex.kind) }
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (isActive && ownLogs.isNotEmpty()) npString(R.string.np_1221f3fe1563, ownLogs.size) else exerciseSummary(ex),
-                                        color = if (ownLogs.isNotEmpty()) Red else Muted, fontSize = NpType.Caption,
+                                    val runningHere = isActive && setFlow.running?.exerciseId == id
+                                    Text(when {
+                                            runningHere -> npString(R.string.np_631cf68cea67)
+                                            isActive && ownLogs.isNotEmpty() -> npString(R.string.np_1221f3fe1563, ownLogs.size)
+                                            else -> exerciseSummary(ex)
+                                        },
+                                        color = when { runningHere -> Red; isActive && ownLogs.isNotEmpty() -> White; else -> Muted }, fontSize = NpType.Caption,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -6326,7 +6346,8 @@ private fun majorMuscleGroup(ex: Exercise): String {
 }
 
 /** Characters the Ndot font cannot draw. */
-private fun String.npNeedsClassicFont(): Boolean = any { it in "ÄÖÜäöüẞß" }
+// Ndot 47 has Ö/Ü/ö/ü but no Ä/ä/ß (checked in the font cmap): only those force the classic font.
+private fun String.npNeedsClassicFont(): Boolean = any { it in "ÄäẞßÆæ" }
 
 @Composable
 private fun QuickDialogTitle(text: String, ndot: FontFamily, modifier: Modifier = Modifier) {
