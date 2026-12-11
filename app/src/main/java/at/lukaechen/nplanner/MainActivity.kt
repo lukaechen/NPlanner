@@ -8398,7 +8398,7 @@ private fun PickerGrid(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(text, color = when { isSelected -> Bg; isEnabled -> White; else -> npNeutral(0xFF3A3A3A) },
-                            fontSize = NpType.Body, fontFeatureSettings = "tnum", maxLines = 1)
+                            fontSize = NpType.Body, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
                     }
                     }
                 }
