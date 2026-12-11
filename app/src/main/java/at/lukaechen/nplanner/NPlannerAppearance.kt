@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -31,21 +32,21 @@ internal data class NPlannerPalette(
 
 /** Fixed type scale: every text size in the app is one of these steps. */
 internal object NpType {
-    val Caption = 11.sp
-    val Body = 13.sp
-    val BodyLarge = 15.sp
-    val Title = 17.sp
-    val Headline = 24.sp
-    val Display = 38.sp
+    val Caption: TextUnit = 11.sp
+    val Body: TextUnit = 13.sp
+    val BodyLarge: TextUnit = 15.sp
+    val Title: TextUnit = 17.sp
+    val Headline: TextUnit = 24.sp
+    val Display: TextUnit = 38.sp
     /** Only for the large progress count on the Today screen. */
-    val Hero = 84.sp
+    val Hero: TextUnit = 84.sp
 }
 
 /** Three corner radii: small controls, cards, dialogs and sheets. Fully round pills/dots stay round. */
 internal object NpRadius {
-    val Small = NpRadius.Small
-    val Medium = NpRadius.Medium
-    val Large = NpRadius.Large
+    val Small: RoundedCornerShape = RoundedCornerShape(12.dp)
+    val Medium: RoundedCornerShape = RoundedCornerShape(20.dp)
+    val Large: RoundedCornerShape = RoundedCornerShape(28.dp)
 }
 
 /** Shared heading row: red dot plus a small uppercase label. */
