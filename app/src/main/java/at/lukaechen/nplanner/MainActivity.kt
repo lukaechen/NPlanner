@@ -2702,7 +2702,7 @@ private fun HistoryScreen(
                     Box(
                         Modifier.size(34.dp).clip(CircleShape).background(if (canGoBack) Panel else npNeutral(0xFF101010)),
                         contentAlignment = Alignment.Center
-                    ) { Text("‹", color = if (canGoBack) White else npNeutral(0xFF3A3A3A), fontSize = NpType.Title, modifier = Modifier.clearAndSetSemantics {}) }
+                    ) { NpIconGlyph(NpIcon.Back, if (canGoBack) White else npNeutral(0xFF3A3A3A), Modifier.size(16.dp).clearAndSetSemantics {}) }
                 }
 
                 val canGoNext = if (yearScope) currentYear < today.year else currentMonth < YearMonth.from(today)
@@ -2721,7 +2721,7 @@ private fun HistoryScreen(
                     Box(
                         Modifier.size(34.dp).clip(CircleShape).background(if (canGoNext) Panel else npNeutral(0xFF101010)),
                         contentAlignment = Alignment.Center
-                    ) { Text("›", color = if (canGoNext) White else npNeutral(0xFF3A3A3A), fontSize = NpType.Title, modifier = Modifier.clearAndSetSemantics {}) }
+                    ) { NpIconGlyph(NpIcon.Forward, if (canGoNext) White else npNeutral(0xFF3A3A3A), Modifier.size(16.dp).clearAndSetSemantics {}) }
                 }
             }
         }
@@ -3682,7 +3682,9 @@ private fun TrainingScreen(
                             Text(npString(R.string.np_3d6849f8dec5), color = Red, fontSize = NpType.Caption, fontFamily = FontFamily.Default)
                             Text(running.name, color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
                         }
-                        Text(npString(R.string.np_d3a0c92f97e5), color = White, fontSize = NpType.Caption)
+                        RunningWorkoutTime(sessionStartedAt, setFlow)
+                        Spacer(Modifier.width(10.dp))
+                        NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -3696,7 +3698,7 @@ private fun TrainingScreen(
                     Surface(color = White, shape = NpRadius.Medium, modifier = Modifier.size(58.dp)
                         .semantics { contentDescription = "NEUES WORKOUT" }.clickable(onClick = npHapticClick {
                             requestedPersonalTemplate = null; showNewWorkoutDialog = true
-                        })) { Box(contentAlignment = Alignment.Center) { Text("+", color = Bg, fontSize = NpType.Headline) } }
+                        })) { Box(contentAlignment = Alignment.Center) { NpIconGlyph(NpIcon.Plus, Bg, Modifier.size(24.dp)) } }
                     Surface(color = Panel2, shape = NpRadius.Medium, modifier = Modifier.weight(1f).height(58.dp)
                         .clickable(onClick = npHapticClick { showTemplateManager = true })) {
                         Row(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically,
@@ -3817,14 +3819,12 @@ private fun TrainingScreen(
                                         )
                                     }
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "${wExercises.size}",
-                                        color = Muted,
-                                        fontFamily = FontFamily.Default,
-                                        fontSize = NpType.Body
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("›", color = Muted, fontSize = NpType.Headline)
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("${wExercises.size}", color = White, fontFamily = FontFamily.Default, fontSize = NpType.Title)
+                                        Text(npString(R.string.np_bd0ffd87acdf), color = Muted, fontSize = NpType.Caption)
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -3849,9 +3849,10 @@ private fun TrainingScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Surface(color = Panel2, shape = NpRadius.Small,
-                        modifier = Modifier.size(52.dp).clickable { showExerciseFilters = true }) {
+                        modifier = Modifier.size(52.dp).clickable(role = Role.Button) { showExerciseFilters = true }
+                            .semantics { contentDescription = npString(R.string.np_edc5934c34a6) }) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("☷", color = White, fontSize = NpType.Headline)
+                            NpIconGlyph(NpIcon.Filter, White, Modifier.size(22.dp))
                         }
                     }
                 }
@@ -3969,7 +3970,7 @@ private fun TrainingScreen(
                                             )
                                         }
                                     }
-                                    Text("›", color = Muted, fontSize = NpType.Headline)
+                                    NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -5751,6 +5752,15 @@ private fun workoutNumberFont(): FontFamily {
     return if (LocalDotHeadings.current) LocalNdot.current else LocalClassicHeadings.current
 }
 
+/** Total time of the running workout for the Training banner, ticking once per second. */
+@Composable
+private fun RunningWorkoutTime(start: Long, flow: PhoneSetFlow) {
+    var now by remember(start) { mutableLongStateOf(workoutMonotonicNow()) }
+    LaunchedEffect(start) { while (true) { now = workoutMonotonicNow(); delay(1000L) } }
+    Text(workoutClockLabel(flow.times(start, 0L, now).total), color = White, fontFamily = workoutNumberFont(),
+        fontSize = NpType.Title, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+}
+
 @Composable
 private fun WorkoutElapsedClock(start: Long, flow: PhoneSetFlow) {
     var now by remember(start) { mutableLongStateOf(workoutMonotonicNow()) }
@@ -6571,7 +6581,7 @@ private fun WorkoutEditorDialog(
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(npString(R.string.np_191afa7267a0), color = White, fontSize = NpType.Body, modifier = Modifier.weight(1f))
-                        Text("›", color = Muted)
+                        NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
