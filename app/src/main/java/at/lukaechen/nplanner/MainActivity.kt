@@ -57,6 +57,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -2350,7 +2354,7 @@ private fun TaskRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) 56.dp else 64.dp)
-            .clickable(onClick = click)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { click() })
             .padding(horizontal = 15.dp, vertical = if (compact) 6.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2634,35 +2638,45 @@ private fun HistoryScreen(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 val canGoBack = if (yearScope) currentYear > FIRST_HISTORY_YEAR else currentMonth > firstMonth
                 Box(
                     Modifier
-                        .size(34.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (canGoBack) Panel else npNeutral(0xFF101010))
-                        .clickable(enabled = canGoBack) {
+                        .clickable(enabled = canGoBack, role = Role.Button) {
                             selectedDate = null
                             if (yearScope) currentYear -= 1 else currentMonth = currentMonth.minusMonths(1)
                             onHapticTick()
-                        },
+                        }
+                        .semantics { contentDescription = npString(R.string.np_a76fe14fb61b) },
                     contentAlignment = Alignment.Center
-                ) { Text("‹", color = if (canGoBack) White else npNeutral(0xFF3A3A3A), fontSize = 18.sp) }
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(if (canGoBack) Panel else npNeutral(0xFF101010)),
+                        contentAlignment = Alignment.Center
+                    ) { Text("‹", color = if (canGoBack) White else npNeutral(0xFF3A3A3A), fontSize = 18.sp, modifier = Modifier.clearAndSetSemantics {}) }
+                }
 
                 val canGoNext = if (yearScope) currentYear < today.year else currentMonth < YearMonth.from(today)
                 Box(
                     Modifier
-                        .size(34.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (canGoNext) Panel else npNeutral(0xFF101010))
-                        .clickable(enabled = canGoNext) {
+                        .clickable(enabled = canGoNext, role = Role.Button) {
                             selectedDate = null
                             if (yearScope) currentYear += 1 else currentMonth = currentMonth.plusMonths(1)
                             onHapticTick()
-                        },
+                        }
+                        .semantics { contentDescription = npString(R.string.np_31a9fb6d646f) },
                     contentAlignment = Alignment.Center
-                ) { Text("›", color = if (canGoNext) White else npNeutral(0xFF3A3A3A), fontSize = 18.sp) }
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(if (canGoNext) Panel else npNeutral(0xFF101010)),
+                        contentAlignment = Alignment.Center
+                    ) { Text("›", color = if (canGoNext) White else npNeutral(0xFF3A3A3A), fontSize = 18.sp, modifier = Modifier.clearAndSetSemantics {}) }
+                }
             }
         }
 
@@ -3657,7 +3671,7 @@ private fun TrainingScreen(
                         .clickable(onClick = npHapticClick { showTemplateManager = true })) {
                         Row(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            WorkoutTemplateIcon(false); Text("VORLAGEN", color = White, fontSize = 12.sp,
+                            WorkoutTemplateIcon(false); Text(npString(R.string.np_7e022f02cec6), color = White, fontSize = 12.sp,
                                 letterSpacing = 1.sp, modifier = Modifier.weight(1f))
                         }
                     }
@@ -5185,11 +5199,11 @@ private fun QuickWorkoutSet(
             StrengthSetWheels(wheels, weighted)
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, label = { Text("Minuten") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(seconds, { seconds = it.filter(Char::isDigit).take(2) }, label = { Text("Sekunden") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, label = { Text(npString(R.string.np_497af2bfa633)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(seconds, { seconds = it.filter(Char::isDigit).take(2) }, label = { Text(npString(R.string.np_3655e933dceb)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
             if (exercise.kind == ExerciseKind.CARDIO) {
-                OutlinedTextField(distance, { distance = it.take(8) }, label = { Text("Distanz (km, optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(distance, { distance = it.take(8) }, label = { Text(npString(R.string.np_4760da9619a0)) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 val kmPreview = distance.replace(',', '.').toFloatOrNull() ?: 0f
                 if (kmPreview > 0f && duration > 0) {
                     val pace = (duration / kmPreview).roundToInt(); val speed = kmPreview / (duration / 3600f)
@@ -7654,7 +7668,7 @@ private fun GlyphNav(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(6.dp)
+                    .padding(horizontal = 6.dp)
             ) {
                 val spacing = 4.dp
                 val pillWidth = (maxWidth - spacing * 3) / 4f
@@ -7665,15 +7679,22 @@ private fun GlyphNav(
                         .offset(x = pillOffset)
                         .width(pillWidth)
                         .fillMaxHeight()
+                        .padding(vertical = 6.dp)
                         .clip(CircleShape)
                         .background(White)
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(spacing)
                 ) {
                     glyphs.forEachIndexed { i, glyph ->
+                        val navLabel = when (glyph) {
+                            NavGlyph.TODAY -> npString(R.string.np_1ab33097cd8e)
+                            NavGlyph.HISTORY -> npString(R.string.np_0a38b4f1511d)
+                            NavGlyph.TRAINING -> npString(R.string.np_b6fe7f5e7917)
+                            NavGlyph.SETUP -> npString(R.string.np_3e5af3d1b00c)
+                        }
                         val interactionSource = remember { MutableInteractionSource() }
                         val distance = kotlin.math.abs(pillFraction - i).coerceIn(0f, 1f)
                         val activeWeight = 1f - distance
@@ -7694,13 +7715,16 @@ private fun GlyphNav(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(CircleShape)
-                                .clickable(
+                                .selectable(
+                                    selected = activeTab == i,
                                     interactionSource = interactionSource,
-                                    indication = null
+                                    indication = null,
+                                    role = Role.Tab
                                 ) {
                                         triggerHaptic(navContext, navHaptic, HapticStyle.TICK)
                                         select(i)
-                                    },
+                                    }
+                                .semantics { contentDescription = navLabel },
                             contentAlignment = Alignment.Center
                         ) {
                             Box(
@@ -8111,7 +8135,7 @@ private fun SetupScreen(
                         }
                 ) {
                     Row(
-                        Modifier.padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                        Modifier.padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -8121,18 +8145,20 @@ private fun SetupScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable { onEdit(rule) },
+                                .clickable(role = Role.Button) { onEdit(rule) }
+                                .semantics { contentDescription = npString(R.string.np_104f3bfdc340) },
                             contentAlignment = Alignment.Center
                         ) {
                             WorkoutActionIcon(WorkoutAction.EDIT, White)
                         }
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable { onDelete(rule.id) },
+                                .clickable(role = Role.Button) { onDelete(rule.id) }
+                                .semantics { contentDescription = npString(R.string.np_ffa5a8a7e21d) },
                             contentAlignment = Alignment.Center
                         ) {
                             WorkoutActionIcon(WorkoutAction.DELETE, Red)
