@@ -4,6 +4,7 @@
     <string name="np_01a5e0ece5e4" formatted="false">"Beschreibung &amp; Ausführung"</string>
     <string name="np_02c4dcd4fc46" formatted="false">"SATZPAUSE"</string>
     <string name="np_034f4004a99e" formatted="false">"Eine Minute früher"</string>
+    <string name="np_03f5495222d0" formatted="false">"DIESE WOCHE"</string>
     <string name="np_05942485fc9b" formatted="false">"Aus: Wochenziele sind regulär maximal 1× pro Tag abhakbar."</string>
     <string name="np_05bcabc4a9ba" formatted="false">"Workout-Name (Vorschlag anpassbar)"</string>
     <string name="np_05def8f48ffa" formatted="false">"EMOM"</string>
@@ -164,6 +165,7 @@
     <string name="np_4b985bbac103" formatted="false">"WIEDERHERSTELLEN"</string>
     <string name="np_4bd2f3421aa0" formatted="false">"▧  BILD-LINK"</string>
     <string name="np_4c5118cd65ed" formatted="false">"Wählen · verwalten · löschen"</string>
+    <string name="np_4c7a986ffe2b" formatted="false">"Alle"</string>
     <string name="np_4c8fecf40cb0" formatted="false">"%1$s (Optional)"</string>
     <string name="np_4d5975d4a344" formatted="false">"Satz starten"</string>
     <string name="np_4d62cf662110" formatted="false">"Vergleich je gleicher Workout-Konfiguration. Vorzeitig beendete Einheiten sind gekennzeichnet."</string>
@@ -196,6 +198,7 @@
     <string name="np_5bd731e7619c" formatted="false">"Workout umbenennen"</string>
     <string name="np_5c4529318bde" formatted="false">"ZIEL PRO WOCHE"</string>
     <string name="np_5d9a1728ae58" formatted="false">"Nur diese Vorlage wird entfernt. Workouts und Trainingsdaten bleiben erhalten."</string>
+    <string name="np_5dc5a90ef5d3" formatted="false">"SCHNELLSTART"</string>
     <string name="np_5e524650a361" formatted="false">"Brachialis"</string>
     <string name="np_5e92ce23146f" formatted="false">"Einheit zurücknehmen"</string>
     <string name="np_5f7648103a2a" formatted="false">"Untere Brust"</string>
@@ -227,6 +230,7 @@
     <string name="np_69a89741235d" formatted="false">"NPLANNER · VERSION"</string>
     <string name="np_6a1cae58339e" formatted="false">"Rekorde"</string>
     <string name="np_6a2fce0e54c0" formatted="false">"Keine passende Video-App gefunden."</string>
+    <string name="np_6a36d3b72de1" formatted="false">"Wiederholen"</string>
     <string name="np_6a559f764035" formatted="false">"Ganzkörper"</string>
     <string name="np_6a8982ba88d0" formatted="false">"%1$s Wdh."</string>
     <string name="np_6ac07aa166b6" formatted="false">"Cindy"</string>
@@ -369,6 +373,7 @@
     <string name="np_aa7a64a2aec3" formatted="false">"+ %1$s Übungen der nächsten Runde"</string>
     <string name="np_aac71de4cd34" formatted="false">"%1$s vollständige Runden"</string>
     <string name="np_aafe07526e35" formatted="false">"Sonstiges"</string>
+    <string name="np_ab1cd173aa03" formatted="false">"Tippe auf eine Vorlage oder lege ein neues Workout an."</string>
     <string name="np_abbedd33723c" formatted="false">"Kein Google-Konto verbunden"</string>
     <string name="np_abfe09c3932d" formatted="false">"ART"</string>
     <string name="np_ac8804f7ada4" formatted="false">"Mittlerer Gesäßmuskel"</string>
@@ -396,6 +401,7 @@
     <string name="np_b42782f723f8" formatted="false">"AUSWAHL"</string>
     <string name="np_b46ebac66820" formatted="false">"TRAINING ENTFERNEN?"</string>
     <string name="np_b4984e6f8d38" formatted="false">"Trizeps"</string>
+    <string name="np_b579f51fa950" formatted="false">"BEREIT"</string>
     <string name="np_b5e5727b7dfd" formatted="false">".json Datei"</string>
     <string name="np_b68b2c65027e" formatted="false">"Obere Brust"</string>
     <string name="np_b6dafaa1c8b5" formatted="false">"Punkte"</string>
@@ -500,10 +506,12 @@
     <string name="np_e4e95c845760" formatted="false">"Test-Modus aktiv · %1$s× pro Woche%2$s"</string>
     <string name="np_e51bd6be1fe7" formatted="false">"Balken"</string>
     <string name="np_e51d7b355c0b" formatted="false">"KONTO TRENNEN"</string>
+    <string name="np_e5683279e563" formatted="false">"Neu"</string>
     <string name="np_e5721c734beb" formatted="false">"Ganztägig"</string>
     <string name="np_e643fc8f64d5" formatted="false">"Übungsinformationen"</string>
     <string name="np_e7e229c1b0d1" formatted="false">"STARTEN"</string>
     <string name="np_e88f262429f9" formatted="false">"%1$s kg × %2$s Wdh."</string>
+    <string name="np_e8abe6e4641a" formatted="false">"Speichere ein Workout als Vorlage, um es hier mit einem Tipp zu starten."</string>
     <string name="np_e93ae2b7c3ad" formatted="false">"Automatische Sicherung"</string>
     <string name="np_ea3552526134" formatted="false">"Mittwoch"</string>
     <string name="np_eafdd7e6d735" formatted="false">"Vorlage gespeichert"</string>
@@ -535,6 +543,7 @@
     <string name="np_f7fb4627b990" formatted="false">" · Optional"</string>
     <string name="np_f8777d668985" formatted="false">"Einzelsätze ausblenden ⌃"</string>
     <string name="np_f8e9c756eaa2" formatted="false">"Sonntag"</string>
+    <string name="np_fa8cfe70e1e3" formatted="false">"Einheiten"</string>
     <string name="np_fae16c3927d1" formatted="false">"TEILWEISE"</string>
     <string name="np_fba7bf471cf9" formatted="false">"Ohne Trainingsverlauf, separat wiederverwendbar."</string>
     <string name="np_fca4530c0eb9" formatted="false">"03  AMRAP"</string>

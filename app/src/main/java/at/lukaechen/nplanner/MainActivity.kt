@@ -150,7 +150,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.87.0"
+private const val NPLANNER_VERSION = "0.88.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3670,23 +3670,29 @@ private fun TrainingScreen(
         }
 
         Spacer(Modifier.height(16.dp))
+        // Running session first: one tap back into it.
         activeWorkoutSessionId?.let { id ->
             val running = workouts.firstOrNull { it.id == id }
             if (running != null) {
-                Surface(
-                    color = Panel2, shape = NpRadius.Medium,
-                    modifier = Modifier.fillMaxWidth().clickable { openWorkoutId = id }
-                ) {
-                    Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).background(Red, CircleShape))
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(npString(R.string.np_3d6849f8dec5), color = Red, fontSize = NpType.Caption, fontFamily = FontFamily.Default)
-                            Text(running.name, color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
+                val runningSets = logs.count { it.workoutId == id && it.sessionId == classicRunId }
+                Surface(color = Panel, shape = NpRadius.Large,
+                    modifier = Modifier.fillMaxWidth().clip(NpRadius.Large).clickable(onClick = npHapticClick { openWorkoutId = id })) {
+                    Column(Modifier.padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            NpEyebrow(npString(R.string.np_3d6849f8dec5), Modifier.weight(1f))
+                            NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
                         }
-                        RunningWorkoutTime(sessionStartedAt, setFlow)
-                        Spacer(Modifier.width(10.dp))
-                        NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
+                        DisplayTitle(running.name.uppercase(npLocale()), ndot, Modifier.padding(top = 8.dp), NpType.Headline)
+                        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                            Column(Modifier.weight(1f)) {
+                                RunningWorkoutTime(sessionStartedAt, setFlow)
+                                Text(npString(R.string.np_2a8a291a83fb).uppercase(npLocale()), color = Muted, fontSize = NpType.Caption, letterSpacing = 1.sp)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("$runningSets", color = White, fontFamily = workoutNumberFont(), fontSize = NpType.Title)
+                                Text(npString(R.string.np_60d312b24709).uppercase(npLocale()), color = Muted, fontSize = NpType.Caption, letterSpacing = 1.sp)
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -3696,84 +3702,99 @@ private fun TrainingScreen(
         when (subPage) {
             // ================= UNTERSEITE 0: WORKOUTS (HAUPTFOKUS) =================
             0 -> {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = White, shape = NpRadius.Medium, modifier = Modifier.size(58.dp)
-                        .semantics { contentDescription = npString(R.string.np_6d4ea26db3e6) }.clickable(onClick = npHapticClick {
-                            requestedPersonalTemplate = null; showNewWorkoutDialog = true
-                        })) { Box(contentAlignment = Alignment.Center) { NpIconGlyph(NpIcon.Plus, Bg, Modifier.size(24.dp)) } }
-                    Surface(color = Panel2, shape = NpRadius.Medium, modifier = Modifier.weight(1f).height(58.dp)
-                        .clickable(onClick = npHapticClick { showTemplateManager = true })) {
-                        Row(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            WorkoutTemplateIcon(false); Text(npString(R.string.np_7e022f02cec6), color = White, fontSize = NpType.Body,
-                                letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-                SectionLabel(npString(R.string.np_9bf3182032ce), topPadding = 22.dp, bottomPadding = 10.dp)
-                if (workouts.none { it.kind != WorkoutKind.AMRAP && it.id != activeWorkoutSessionId }) {
-                    Surface(
-                        color = Panel,
-                        shape = NpRadius.Medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onHapticTick()
-
-                        requestedPersonalTemplate = null
-                        showNewWorkoutDialog = true
+                // This week at a glance: trained days as dots, sessions and sets as numbers.
+                val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong())
+                val weekLogs = logs.filter { runCatching { LocalDate.parse(it.date) }.getOrNull()?.let { d -> !d.isBefore(weekStart) && !d.isAfter(today) } == true }
+                val trainedDays = weekLogs.map { it.date }.toSet()
+                val weekSessions = weekLogs.map { it.sessionId.ifBlank { it.workoutId + it.date } }.distinct().size
+                Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                        NpEyebrow(npString(R.string.np_03f5495222d0), dotColor = White)
+                        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                                (0..6).forEach { i ->
+                                    val day = weekStart.plusDays(i.toLong())
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(Modifier.size(14.dp).clip(CircleShape)
+                                            .background(when {
+                                                day.toString() in trainedDays -> White
+                                                day.isAfter(today) -> npNeutral(0xFF141414)
+                                                else -> npNeutral(0xFF2B2B2B)
+                                            })
+                                            .then(if (day == today) Modifier.border(1.5.dp, Red, CircleShape) else Modifier))
+                                        Text(day.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, npLocale()),
+                                            color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 6.dp))
+                                    }
+                                }
                             }
-                    ) {
-                        Column(Modifier.padding(22.dp)) {
-                            Text(npString(R.string.np_1c8383eed46b), color = White, fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                npString(R.string.np_ee3a19e84698),
-                                color = Muted,
-                                fontSize = NpType.Body,
-                                lineHeight = 17.sp
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Box(
-                                Modifier
-                                    .clip(NpRadius.Small)
-                                    .background(White)
-                                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                            ) {
-                                Text(
-                                    npString(R.string.np_9f521292df82),
-                                    color = Bg,
-                                    fontFamily = FontFamily.Default,
-                                    fontSize = NpType.Caption,
-                                    fontWeight = FontWeight.Medium,
-                                    letterSpacing = 1.2.sp
-                                )
+                            Spacer(Modifier.width(18.dp))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("$weekSessions", color = White, fontFamily = workoutNumberFont(), fontSize = NpType.Headline)
+                                Text(npString(R.string.np_fa8cfe70e1e3).uppercase(npLocale()), color = Muted, fontSize = NpType.Caption, letterSpacing = 1.sp)
                             }
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        workouts.filter { it.kind != WorkoutKind.AMRAP && it.id != activeWorkoutSessionId }.forEach { workout ->
-                            val wExercises = workout.exerciseIds.mapNotNull { id -> exercises.find { it.id == id } }
-                            val previewNames = if (wExercises.isEmpty()) npString(R.string.np_6f7a59eef1d7)
-                                else wExercises.take(3).joinToString(" · ") { it.name } +
-                                    if (wExercises.size > 3) " +${wExercises.size - 3}" else ""
-                            TrainingListCard(workout.name, previewNames, "${wExercises.size}", npString(R.string.np_bd0ffd87acdf)) {
-                                openWorkoutId = workout.id
+                            Spacer(Modifier.width(16.dp))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("${weekLogs.size}", color = White, fontFamily = workoutNumberFont(), fontSize = NpType.Headline)
+                                Text(npString(R.string.np_60d312b24709).uppercase(npLocale()), color = Muted, fontSize = NpType.Caption, letterSpacing = 1.sp)
                             }
                         }
                     }
                 }
 
-                if (amrapResults.isNotEmpty()) {
-                    SectionLabel(npString(R.string.np_15baed2cabe0), topPadding = 20.dp, bottomPadding = 10.dp)
-                    amrapResults.forEach { result ->
-                        AmrapResultCard(result, ndot) { selectedAmrapResult = result }
+                // Quick start: one tap on a template creates and opens the workout.
+                Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NpEyebrow(npString(R.string.np_5dc5a90ef5d3), Modifier.weight(1f))
+                    if (templates.isNotEmpty()) Text(npString(R.string.np_4c7a986ffe2b), color = Muted, fontSize = NpType.Caption, letterSpacing = 1.sp,
+                        modifier = Modifier.clip(NpRadius.Small).clickable(role = Role.Button, onClick = npHapticClick { showTemplateManager = true })
+                            .padding(horizontal = 10.dp, vertical = 8.dp))
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(color = White, shape = NpRadius.Medium, modifier = Modifier.size(width = 104.dp, height = 112.dp)
+                        .clip(NpRadius.Medium).clickable(onClick = npHapticClick { requestedPersonalTemplate = null; showNewWorkoutDialog = true })
+                        .semantics { contentDescription = npString(R.string.np_6d4ea26db3e6) }) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            NpIconGlyph(NpIcon.Plus, Bg, Modifier.size(22.dp))
+                            Text(npString(R.string.np_e5683279e563), color = Bg, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    templates.forEach { (key, obj) ->
+                        val count = obj.optJSONArray("sourceIds")?.length() ?: 0
+                        Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.size(width = 156.dp, height = 112.dp)
+                            .clip(NpRadius.Medium).clickable(onClick = npHapticClick { launchingTemplateKey = key })) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                Text(obj.optString("name"), color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text("$count", color = White, fontFamily = workoutNumberFont(), fontSize = NpType.Headline)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(npString(R.string.np_bd0ffd87acdf).uppercase(npLocale()), color = Muted, fontSize = NpType.Caption,
+                                        letterSpacing = 1.sp, modifier = Modifier.padding(bottom = 4.dp))
+                                }
+                            }
+                        }
                     }
                 }
-                SectionLabel(npString(R.string.np_7238de321955), topPadding = 24.dp, bottomPadding = 0.dp)
-                if (pastWorkouts.isEmpty()) EmptyState(npString(R.string.np_761fc34088c6))
-                // History comes last and stays short; the plan is what this page is for.
+                if (templates.isEmpty()) Text(npString(R.string.np_e8abe6e4641a), color = Muted, fontSize = NpType.Caption,
+                    modifier = Modifier.padding(top = 8.dp))
+
+                SectionLabel(npString(R.string.np_b579f51fa950), topPadding = 24.dp, bottomPadding = 10.dp)
+                val ready = workouts.filter { it.kind != WorkoutKind.AMRAP && it.id != activeWorkoutSessionId }
+                if (ready.isEmpty()) EmptyState(npString(R.string.np_ab1cd173aa03))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ready.forEach { workout ->
+                        val wExercises = workout.exerciseIds.mapNotNull { id -> exercises.find { it.id == id } }
+                        val previewNames = if (wExercises.isEmpty()) npString(R.string.np_6f7a59eef1d7)
+                            else wExercises.take(3).joinToString(" · ") { it.name } +
+                                if (wExercises.size > 3) " +${wExercises.size - 3}" else ""
+                        TrainingListCard(workout.name, previewNames, "${wExercises.size}", npString(R.string.np_bd0ffd87acdf)) {
+                            openWorkoutId = workout.id
+                        }
+                    }
+                }
+
+                // History last and short; AMRAP results join it.
+                SectionLabel(npString(R.string.np_8cac2fd9ab83), topPadding = 24.dp, bottomPadding = 0.dp)
+                if (pastWorkouts.isEmpty() && amrapResults.isEmpty()) EmptyState(npString(R.string.np_761fc34088c6), Modifier.padding(top = 10.dp))
                 pastWorkouts.take(if (showAllPast) pastWorkouts.size else 4).forEach { result ->
                     TrainingListCard(result.optString("name"),
                         if (result.optBoolean("legacy")) result.optString("legacyDate") + npString(R.string.np_82d36c5ed290)
@@ -3788,6 +3809,10 @@ private fun TrainingScreen(
                         modifier = Modifier.fillMaxWidth().clip(NpRadius.Small)
                             .clickable(role = Role.Button, onClick = npHapticClick { showAllPast = !showAllPast })
                             .padding(vertical = 12.dp), textAlign = TextAlign.Center)
+                }
+                if (amrapResults.isNotEmpty()) {
+                    SectionLabel(npString(R.string.np_15baed2cabe0), topPadding = 20.dp, bottomPadding = 5.dp)
+                    amrapResults.forEach { result -> AmrapResultCard(result, ndot) { selectedAmrapResult = result } }
                 }
             }
 
@@ -4074,6 +4099,32 @@ private fun TrainingScreen(
             onSaveTemplate = saveTemplateAction,
             onEditTemplate = editTemplateAction,
             onDelete = { pendingHistoryDelete = false to result },
+            onRepeat = {
+                val items = result.optJSONArray("items") ?: JSONArray()
+                val ids = mutableListOf<String>()
+                val reps = mutableMapOf<String, Int>()
+                val weights = mutableMapOf<String, Float>()
+                for (i in 0 until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    val id = item.optString("exerciseId")
+                    if (exercises.none { it.id == id } || id in ids) continue
+                    ids += id
+                    val last = item.optJSONArray("sets")?.let { it.optJSONObject(it.length() - 1) }
+                    if (last != null && last.optInt("reps") > 0) reps[id] = last.optInt("reps")
+                    if (last != null && last.optDouble("weightKg", 0.0) > 0.0) weights[id] = last.optDouble("weightKg").toFloat()
+                }
+                if (ids.isEmpty()) {
+                    Toast.makeText(context, npString(R.string.np_96e38a67352f), Toast.LENGTH_SHORT).show()
+                } else {
+                    val kind = runCatching { WorkoutKind.valueOf(result.optString("kind")) }.getOrDefault(WorkoutKind.CLASSIC)
+                        .takeIf { it != WorkoutKind.AMRAP } ?: WorkoutKind.CLASSIC
+                    val created = Workout(UUID.randomUUID().toString(), result.optString("name"), ids, result.optString("note"),
+                        kind, result.optInt("durationSeconds"), reps, weights)
+                    onCreateWorkout(created)
+                    selectedWorkoutResult = null
+                    openWorkoutId = created.id
+                }
+            },
             onClose = { selectedWorkoutResult = null })
     }
 
@@ -4841,6 +4892,7 @@ private fun WorkoutSessionSummary(
     onSaveTemplate: (() -> Unit)?,
     onEditTemplate: (() -> Unit)?,
     onDelete: (() -> Unit)? = null,
+    onRepeat: (() -> Unit)? = null,
     onClose: () -> Unit
 ) {
     val items = result.optJSONArray("items") ?: JSONArray()
@@ -4872,6 +4924,17 @@ private fun WorkoutSessionSummary(
                     }
                 }
                 DisplayTitle(result.optString("name"), ndot, fontSize = NpType.Headline)
+                if (onRepeat != null) {
+                    // One tap to do the same workout again with the values reached this time.
+                    Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(52.dp).clip(NpRadius.Small).background(White)
+                        .clickable(role = Role.Button, onClick = npHapticClick(onRepeat)), contentAlignment = Alignment.Center) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SessionControlGlyph("play", Bg)
+                            Spacer(Modifier.width(8.dp))
+                            Text(npString(R.string.np_6a36d3b72de1), color = Bg, fontSize = NpType.Body, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(Modifier.weight(1f), color = Panel2, shape = NpRadius.Small) {
@@ -5769,44 +5832,49 @@ private fun WorkoutElapsedClock(start: Long, flow: PhoneSetFlow) {
         flow.times(start, 0L, now).total, Modifier.fillMaxWidth())
 }
 
-/** Floating frosted pill like the app's navigation bar; actions share its width. */
+/** Row of separate floating buttons; each one is its own frosted pill like the navigation bar. */
+private val LocalFrostedBackdrop = compositionLocalOf<Pair<GraphicsLayer?, () -> Offset>> { null to { Offset.Zero } }
+
 @Composable
 private fun FrostedActionBar(backdrop: GraphicsLayer?, backdropOrigin: () -> Offset, modifier: Modifier,
     content: @Composable RowScope.() -> Unit) {
+    CompositionLocalProvider(LocalFrostedBackdrop provides (backdrop to backdropOrigin)) {
+        Row(modifier.widthIn(max = 380.dp).fillMaxWidth().height(56.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+
+/** One floating button: primary = solid white pill (like the active nav tab), otherwise frosted glass. */
+@Composable
+private fun RowScope.FrostedBarAction(label: String, symbol: String, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val (backdrop, backdropOrigin) = LocalFrostedBackdrop.current
     val shape = RoundedCornerShape(percent = 50)
     val dark = Bg.luminance() < .5f
     val highlight = if (dark) Color.White else Color(0xFF333335)
     val tint = if (dark) Color(0xFF242429) else Color(0xFFF2F2F1)
-    Surface(modifier = modifier.widthIn(max = 360.dp).fillMaxWidth().height(62.dp), color = Color.Transparent, shape = shape,
-        border = androidx.compose.foundation.BorderStroke(1.dp, highlight.copy(alpha = .23f))) {
-        Box(Modifier.fillMaxSize().clip(shape)) {
-            if (backdrop != null) {
-                var origin by remember { mutableStateOf(Offset.Zero) }
-                Canvas(Modifier.matchParentSize().onGloballyPositioned { origin = it.positionInRoot() }.blur(16.dp)) {
-                    val offset = origin - backdropOrigin()
-                    translate(left = -offset.x, top = -offset.y) { drawLayer(backdrop) }
-                }
-            }
-            Box(Modifier.matchParentSize().background(tint.copy(alpha = if (backdrop == null) .85f else .62f)))
-            Row(Modifier.fillMaxSize().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), content = content)
-        }
-    }
-}
-
-/** Segment of [FrostedActionBar]: primary = white pill (like the active nav tab), otherwise quiet. */
-@Composable
-private fun RowScope.FrostedBarAction(label: String, symbol: String, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val ink = when { !enabled -> npNeutral(0xFF5A5A5A); primary -> Bg; else -> White }
-    Row(
-        Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-            .background(if (primary && enabled) White else Color.Transparent)
+    Surface(Modifier.weight(1f).fillMaxHeight(), color = Color.Transparent, shape = shape,
+        border = if (primary && enabled) null else androidx.compose.foundation.BorderStroke(1.dp, highlight.copy(alpha = .23f))) {
+        Box(Modifier.fillMaxSize().clip(shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = npHapticClick(onClick)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        SessionControlGlyph(symbol, ink)
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = ink, fontSize = NpType.Body, fontWeight = FontWeight.Medium, maxLines = 1)
+            contentAlignment = Alignment.Center) {
+            if (primary && enabled) Box(Modifier.matchParentSize().background(White))
+            else {
+                if (backdrop != null) {
+                    var origin by remember { mutableStateOf(Offset.Zero) }
+                    Canvas(Modifier.matchParentSize().onGloballyPositioned { origin = it.positionInRoot() }.blur(16.dp)) {
+                        val offset = origin - backdropOrigin()
+                        translate(left = -offset.x, top = -offset.y) { drawLayer(backdrop) }
+                    }
+                }
+                Box(Modifier.matchParentSize().background(tint.copy(alpha = if (backdrop == null) .85f else .62f)))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SessionControlGlyph(symbol, ink)
+                Spacer(Modifier.width(8.dp))
+                Text(label, color = ink, fontSize = NpType.Body, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
     }
 }
 
