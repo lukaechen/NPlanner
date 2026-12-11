@@ -149,7 +149,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.83.1"
+private const val NPLANNER_VERSION = "0.84.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1188,8 +1188,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        fun readDayStatus(d: LocalDate): DayCompletionState {
-            if (d.isAfter(date)) return DayCompletionState.NONE
+        fun readDayStatus(d: LocalDate): HistoryDay {
+            if (d.isAfter(date)) return HistoryDay(d, DayCompletionState.NONE)
             val dayKey = d.toString()
             val daily by lazy(LazyThreadSafetyMode.NONE) {
                 var done = 0
@@ -1213,11 +1213,11 @@ class MainActivity : ComponentActivity() {
                 rule.kind == RuleKind.WEEKLY && rule.id !in excluded &&
                     (rule.createdDate.isBlank() || rule.createdDate <= dayKey) && doneTodayForWeekly(rule, d)
             }
-            fun state(done: Int, total: Int, weekly: Boolean) = when {
+            fun state(done: Int, total: Int, weekly: Boolean) = HistoryDay(d, when {
                 total > 0 && done >= total -> DayCompletionState.ALL
                 done > 0 || weekly -> DayCompletionState.PARTIAL
                 else -> DayCompletionState.NONE
-            }
+            }, if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f)
             if (d.isBefore(date)) {
                 val raw = prefs.getString("snap:$dayKey", null)
                 if (raw != null) {
@@ -1801,7 +1801,24 @@ private data class DaySnapshot(
         }
 }
 
-private data class HistoryDay(val date: LocalDate, val state: DayCompletionState)
+/** [ratio] = share of required goals done (0..1), used for the history intensity ramp. */
+private data class HistoryDay(val date: LocalDate, val state: DayCompletionState, val ratio: Float = 0f) {
+    val level: Int get() = when (state) {
+        DayCompletionState.ALL -> 4
+        DayCompletionState.NONE -> 0
+        DayCompletionState.PARTIAL -> when { ratio >= .67f -> 3; ratio >= .34f -> 2; else -> 1 }
+    }
+}
+
+/** Five-step monochrome ramp: nothing done (0) up to all required goals (4). Red stays reserved for today. */
+private fun historyLevelColor(level: Int): Color = when (level) {
+    4 -> White
+    // Partial days stay clearly below white, so complete days stand out.
+    3 -> npNeutral(0xFF828282)
+    2 -> npNeutral(0xFF5E5E5E)
+    1 -> npNeutral(0xFF404040)
+    else -> npNeutral(0xFF2B2B2B)
+}
 
 private enum class DayCompletionState { ALL, PARTIAL, NONE }
 
@@ -1995,11 +2012,6 @@ private fun TodayScreen(
     }
     val totalToday = todayProgress.total
     val doneToday = todayProgress.done
-    val progress by animateFloatAsState(
-        targetValue = if (totalToday == 0) 1f else doneToday.toFloat() / totalToday,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
-        label = "progress"
-    )
     val open = totalToday - doneToday
     var completionAnimationKey by remember { mutableIntStateOf(0) }
     var wasComplete by remember { mutableStateOf(false) }
@@ -2027,37 +2039,19 @@ private fun TodayScreen(
         title = npString(R.string.np_2ae2ac311151),
         subtitle = date.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", npLocale())),
         scrollable = false,
-        compactHeader = orbit,
-        headerGap = if (orbit) 4.dp else 6.dp
+        headerGap = 6.dp
     ) {
         if (orbit) {
-            ProgressOrbit(
-                progress = progress,
-                done = doneToday,
-                total = totalToday,
-                ndot = ndot,
-                ringSize = 148.dp,
-                boxHeight = 156.dp,
-                strokeWidth = 6.dp,
-                countFontSize = NpType.Display,
-                segmented = true,
-                animateCount = animateCount
-            )
-            Text(
-                status,
-                color = Muted,
-                fontSize = NpType.Body,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp)
-            )
+            ProgressOrbit(doneToday, totalToday, status, ndot, animateCount)
         } else {
             ProgressBars(doneToday, totalToday, ndot, animateCount)
             Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
         }
-        Spacer(Modifier.height(if (orbit) 4.dp else 8.dp))
+        Spacer(Modifier.height(8.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             if (doneToday == totalToday) {
                 AnimatedContent(targetState = completionAnimationKey, label = "day_complete_text") {
-                    Column(Modifier.fillMaxWidth().padding(top = if (orbit) 10.dp else 18.dp),
+                    Column(Modifier.fillMaxWidth().padding(top = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         DisplayTitle(npString(R.string.np_5fdacf19cdc6), ndot, fontSize = NpType.Headline)
                         Text(npString(R.string.np_eef51c581083), color = Muted, fontSize = NpType.Body,
@@ -2067,8 +2061,8 @@ private fun TodayScreen(
             } else if (mandatoryDaily.isNotEmpty()) {
                 SectionLabel(
                     npString(R.string.np_c710983cc05f),
-                    topPadding = if (orbit) 10.dp else 26.dp,
-                    bottomPadding = if (orbit) 8.dp else 12.dp
+                    topPadding = 26.dp,
+                    bottomPadding = 12.dp
                 )
                 Column(Modifier.clip(NpRadius.Medium).background(Panel)) {
                     mandatoryDaily.forEachIndexed { index, rule ->
@@ -2089,8 +2083,7 @@ private fun TodayScreen(
                             checked = c >= total,
                             subtitle = subtitle,
                             chip = chip,
-                            chipHighlight = next?.first === rule,
-                            compact = orbit
+                            chipHighlight = next?.first === rule
                         ) { onToggle(rule) }
                         if (index < mandatoryDaily.lastIndex) {
                             HorizontalDivider(color = npNeutral(0xFF282828), modifier = Modifier.padding(start = 64.dp))
@@ -2102,8 +2095,8 @@ private fun TodayScreen(
             if (optionalDaily.isNotEmpty()) {
                 SectionLabel(
                     npString(R.string.np_f16dba575b22),
-                    topPadding = if (orbit) 12.dp else 20.dp,
-                    bottomPadding = if (orbit) 8.dp else 10.dp
+                    topPadding = 20.dp,
+                    bottomPadding = 10.dp
                 )
                 Column(Modifier.clip(NpRadius.Medium).background(Panel)) {
                     optionalDaily.forEachIndexed { index, rule ->
@@ -2124,8 +2117,7 @@ private fun TodayScreen(
                             checked = c >= total,
                             subtitle = subtitle,
                             chip = chip,
-                            chipHighlight = false,
-                            compact = orbit
+                            chipHighlight = false
                         ) { onToggle(rule) }
                         if (index < optionalDaily.lastIndex) {
                             HorizontalDivider(color = npNeutral(0xFF282828), modifier = Modifier.padding(start = 64.dp))
@@ -2143,8 +2135,7 @@ private fun TodayScreen(
                     pausedTodayWeekly = pausedTodayWeekly,
                     onToggleWeeklyPause = onToggleWeeklyPause,
                     testMode = testMode,
-                    onStepRule = onStepWeeklyRule,
-                    compact = orbit
+                    onStepRule = onStepWeeklyRule
                 )
             }
             FloatingNavScrollClearance()
@@ -2154,49 +2145,63 @@ private fun TodayScreen(
 
 @Composable
 private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
-    val animatedDone by animateFloatAsState(done.toFloat(), spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow), label = "bar_progress")
+    // One animated value, read only while drawing: the bar animates without recomposing anything.
+    val fill = remember { Animatable(done.toFloat()) }
+    LaunchedEffect(done) { fill.animateTo(done.toFloat(), tween(520, easing = FastOutSlowInEasing)) }
     val completed = total > 0 && done >= total
     val celebration = remember { Animatable(1f) }
-    LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2750, easing = androidx.compose.animation.core.LinearEasing)) } }
+    LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2750, easing = LinearEasing)) } }
+    val ink = White
+    val accent = Red
+    val track = npNeutral(0xFF2A2A2A)
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
             DisplayCount(done, total, ndot, NpType.Hero, animate = animateCount)
             Text(if (completed) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475), color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 6.dp))
         }
         Spacer(Modifier.height(16.dp))
-        Box(Modifier.fillMaxWidth().height(38.dp), contentAlignment = Alignment.Center) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (total > 10) 6.dp else 10.dp)) {
-                repeat(total.coerceAtLeast(1)) { i ->
-                    val fill = if (total == 0) 1f else (animatedDone - i).coerceIn(0f,1f)
-                    val c = if (completed && celebration.value < .88f) { val phase=((celebration.value*8f-i*.46f)%2f+2f)%2f; androidx.compose.ui.graphics.lerp(White,Red,if(phase<1f)phase else 2f-phase) } else White
-                    DotBar(fill, c, npNeutral(0xFF2A2A2A), Modifier.weight(1f))
+        Canvas(Modifier.fillMaxWidth().height(38.dp)) {
+            val n = total.coerceAtLeast(1)
+            val gap = (if (n > 10) 4.dp else 6.dp).toPx()
+            val h = 10.dp.toPx()
+            val segW = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+            val top = (size.height - h) / 2f
+            val corner = CornerRadius(minOf(h, segW) / 2f)
+            val lit = if (total == 0) n.toFloat() else fill.value
+            val c = celebration.value
+            repeat(n) { i ->
+                val left = i * (segW + gap)
+                drawRoundRect(track, Offset(left, top), Size(segW, h), corner)
+                val f = (lit - i).coerceIn(0f, 1f)
+                if (f > 0f) {
+                    val color = if (completed && c < .88f) {
+                        val phase = ((c * 8f - i * .46f) % 2f + 2f) % 2f
+                        androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
+                    } else ink
+                    // Continuous fill inside the segment: no stepping, smooth at any frame rate.
+                    clipRect(left, top, left + segW * f, top + h) {
+                        drawRoundRect(color, Offset(left, top), Size(segW, h), corner)
+                    }
                 }
             }
-            if (completed && celebration.value < .82f) Canvas(Modifier.fillMaxSize()) {
-                val burst=((celebration.value-.18f)/.58f).coerceIn(0f,1f)
-                repeat(20) { i -> val base=(i+.5f)/20f; val stagger=(i%5)*.04f; val q=((burst-stagger)/(1f-stagger)).coerceIn(0f,1f); if(q>0f&&q<1f){ val dir=if(i%2==0)-1f else 1f; val x=size.width*base+kotlin.math.sin(i*2.1).toFloat()*q*8.dp.toPx(); val y=size.height/2+dir*(5.dp.toPx()+q*14.dp.toPx()); if(i%4==0)drawRoundRect(Red.copy(alpha=1f-q),Offset(x-3.dp.toPx(),y),Size(6.dp.toPx(),2.dp.toPx()),CornerRadius(1.dp.toPx())) else drawCircle(White.copy(alpha=1f-q),if(i%3==0)1.8.dp.toPx() else 1.1.dp.toPx(),Offset(x,y)) } }
+            if (completed && c < .82f) {
+                val burst = ((c - .18f) / .58f).coerceIn(0f, 1f)
+                repeat(20) { i ->
+                    val base = (i + .5f) / 20f
+                    val stagger = (i % 5) * .04f
+                    val q = ((burst - stagger) / (1f - stagger)).coerceIn(0f, 1f)
+                    if (q > 0f && q < 1f) {
+                        val dir = if (i % 2 == 0) -1f else 1f
+                        val x = size.width * base + sin(i * 2.1).toFloat() * q * 8.dp.toPx()
+                        val y = size.height / 2 + dir * (5.dp.toPx() + q * 14.dp.toPx())
+                        if (i % 4 == 0) drawRoundRect(accent.copy(alpha = 1f - q), Offset(x - 3.dp.toPx(), y), Size(6.dp.toPx(), 2.dp.toPx()), CornerRadius(1.dp.toPx()))
+                        else drawCircle(ink.copy(alpha = 1f - q), if (i % 3 == 0) 1.8.dp.toPx() else 1.1.dp.toPx(), Offset(x, y))
+                    }
+                }
             }
         }
     }
 }
-/** Dot-matrix track: dots light up from the left up to [fill] (0..1). */
-@Composable
-private fun DotBar(fill: Float, color: Color, track: Color, modifier: Modifier = Modifier, dot: Dp = 7.dp, gap: Dp = 3.dp) {
-    Canvas(modifier.height(dot)) {
-        val d = dot.toPx()
-        val g = gap.toPx()
-        val count = ((size.width + g) / (d + g)).toInt().coerceAtLeast(1)
-        val start = (size.width - (count * (d + g) - g)) / 2f
-        val lit = fill.coerceIn(0f, 1f) * count
-        repeat(count) { i ->
-            val center = Offset(start + i * (d + g) + d / 2f, size.height / 2f)
-            drawCircle(track, d / 2f, center)
-            val alpha = (lit - i).coerceIn(0f, 1f)
-            if (alpha > 0f) drawCircle(color, d / 2f, center, alpha = alpha)
-        }
-    }
-}
-
 /** Empty state: small dim dot-matrix mark plus text. */
 @Composable
 private fun EmptyState(text: String, modifier: Modifier = Modifier) {
@@ -2216,19 +2221,12 @@ private fun EmptyState(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ProgressOrbit(
-    progress: Float,
-    done: Int,
-    total: Int,
-    ndot: FontFamily,
-    ringSize: Dp = 148.dp,
-    boxHeight: Dp = 156.dp,
-    strokeWidth: Dp = 6.dp,
-    countFontSize: TextUnit = NpType.Display,
-    segmented: Boolean = true,
-    animateCount: Boolean = false
-) {
+private fun ProgressOrbit(done: Int, total: Int, status: String, ndot: FontFamily, animateCount: Boolean = false) {
     val complete = total > 0 && done >= total
+    val target = if (total == 0) 1f else done.toFloat() / total
+    // One animated value, read only in the draw phase: the ring animates without recomposing the screen.
+    val progress = remember { Animatable(target) }
+    LaunchedEffect(target) { progress.animateTo(target, tween(520, easing = FastOutSlowInEasing)) }
     val celebration = remember { Animatable(1f) }
     var previouslyComplete by remember { mutableStateOf(complete) }
     LaunchedEffect(complete) {
@@ -2237,91 +2235,102 @@ private fun ProgressOrbit(
         if (justCompleted) {
             if (animateCount) kotlinx.coroutines.delay(240L)
             celebration.snapTo(0f)
-            celebration.animateTo(1f, tween(1850, easing = androidx.compose.animation.core.LinearEasing))
+            celebration.animateTo(1f, tween(1850, easing = LinearEasing))
         } else {
             celebration.snapTo(1f)
         }
     }
-    Box(Modifier.fillMaxWidth().height(boxHeight), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(ringSize)) {
-            val stroke = strokeWidth.toPx()
-            val inset = stroke / 2f
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            if (segmented && total > 1) {
-                val gapDeg = if (total > 10) 4f else 7f
-                val stepDeg = 360f / total
-                val sweepDeg = (stepDeg - gapDeg).coerceAtLeast(3f)
-                val startBase = -90f + gapDeg / 2f
-                val animatedSegments = progress.coerceIn(0f, 1f) * total
-                repeat(total) { i ->
-                    val segStart = startBase + i * stepDeg
-                    drawArc(npNeutral(0xFF2A2A2A), segStart, sweepDeg, false,
-                        Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                    val fill = (animatedSegments - i).coerceIn(0f, 1f)
-                    if (fill > 0f) {
-                        val celebrationColor = if (complete && celebration.value < .88f) {
-                            val phase = ((celebration.value * 8f - i * .45f) % 2f + 2f) % 2f
-                            androidx.compose.ui.graphics.lerp(White, Red, if (phase < 1f) phase else 2f - phase)
-                        } else White
-                        drawArc(celebrationColor, segStart, sweepDeg * fill, false,
-                        Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+    val ink = White
+    val accent = Red
+    val track = npNeutral(0xFF333333)
+    val useDot = LocalDotHeadings.current
+    val percentStyle = TextStyle(
+        fontFamily = if (useDot) ndot else LocalClassicHeadings.current,
+        fontWeight = if (useDot) FontWeight.Normal else FontWeight.Light,
+        fontSize = NpType.Display,
+        fontFeatureSettings = "tnum",
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(156.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val p = progress.value.coerceIn(0f, 1f)
+                val c = celebration.value
+                val celebrating = complete && c < .88f
+                // Bezel of radial ticks: done ticks grow and turn white, the current one is red.
+                val ticks = 60
+                val outer = size.minDimension / 2f - 1.dp.toPx()
+                val tickStroke = 2.2.dp.toPx()
+                val shortTick = 6.dp.toPx()
+                val longTick = 11.dp.toPx()
+                val lit = p * ticks
+                val head = if (complete) -1 else lit.toInt().coerceAtMost(ticks - 1)
+                // Goal boundaries (2–12 goals) get a tiny gap marker, so the ring still reads per goal.
+                val boundaries = if (total in 2..12) (0 until total).map { (it * ticks.toFloat() / total).roundToInt() }.toSet() else emptySet()
+                repeat(ticks) { i ->
+                    val f = (lit - i).coerceIn(0f, 1f)
+                    val color = when {
+                        i == head -> accent
+                        celebrating -> {
+                            val phase = ((c * 8f - i * .12f) % 2f + 2f) % 2f
+                            androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
+                        }
+                        else -> androidx.compose.ui.graphics.lerp(track, ink, f)
+                    }
+                    val len = if (i == head) longTick + 3.dp.toPx() else shortTick + (longTick - shortTick) * f
+                    val a = Math.toRadians(-90.0 + i * 360.0 / ticks)
+                    val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
+                    if (i in boundaries && i != head) {
+                        drawCircle(if (f > 0f || celebrating) color else track, tickStroke * .6f, center + dir * (outer - longTick - 6.dp.toPx()))
+                    }
+                    drawLine(color, center + dir * outer, center + dir * (outer - len), tickStroke, StrokeCap.Round)
+                }
+                if (celebrating) {
+                    // The glyph stays in place. Only the individual dots light up.
+                    val pattern = listOf(
+                        -5 to 0, -4 to 1, -3 to 2, -2 to 3, -1 to 4,
+                        0 to 3, 1 to 2, 2 to 1, 3 to 0, 4 to -1, 5 to -2, 6 to -3
+                    )
+                    val step = size.minDimension * .045f
+                    val fade = ((.88f - c) / .12f).coerceIn(0f, 1f)
+                    pattern.forEachIndexed { index, (x, y) ->
+                        val lighting = ((c - index * .035f) / .10f).coerceIn(0f, 1f)
+                        if (lighting > 0f) {
+                            val tip = ((1f - lighting) * 1.4f).coerceIn(0f, 1f)
+                            drawCircle(androidx.compose.ui.graphics.lerp(ink, accent, tip), step * .37f,
+                                Offset(center.x + (x - .5f) * step, center.y + (y - .5f) * step), alpha = lighting * fade)
+                        }
                     }
                 }
-            } else {
-                drawArc(
-                    color = npNeutral(0xFF242424),
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(stroke, cap = StrokeCap.Round)
+            }
+            // Hidden while the completion glyph plays; read in the layer, so no recomposition per frame.
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.graphicsLayer { alpha = if (complete && celebration.value < .88f) 0f else 1f }
+            ) {
+                Text(
+                    buildAnnotatedString {
+                        append("${(target * 100).roundToInt()}")
+                        withStyle(SpanStyle(fontSize = NpType.Title, color = Muted)) { append("%") }
+                    },
+                    color = ink,
+                    style = percentStyle,
+                    maxLines = 1
                 )
-                val completionRingColor = if (complete && celebration.value < .88f) {
-                    val phase = (celebration.value * 6f) % 2f
-                    androidx.compose.ui.graphics.lerp(White, Red, if (phase < 1f) phase else 2f-phase)
-                } else White
-                drawArc(
-                    color = completionRingColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * progress.coerceIn(0f, 1f),
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(stroke, cap = StrokeCap.Round)
-                )
+                Text(npString(R.string.np_1ab33097cd8e).uppercase(npLocale()), color = Muted, fontFamily = FontFamily.Default,
+                    fontSize = NpType.Caption, letterSpacing = 2.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        if (complete && celebration.value < .88f) {
-            Canvas(Modifier.size(ringSize)) {
-                // The glyph stays in place. Only the individual dots light up.
-                val pattern = listOf(
-                    -5 to 0, -4 to 1, -3 to 2, -2 to 3, -1 to 4,
-                    0 to 3, 1 to 2, 2 to 1, 3 to 0, 4 to -1, 5 to -2, 6 to -3
-                )
-                val step = size.minDimension * .048f
-                val time = celebration.value
-                val fade = ((.88f - time) / .12f).coerceIn(0f, 1f)
-                pattern.forEachIndexed { index, (x, y) ->
-                    val lighting = ((time - index * .035f) / .10f).coerceIn(0f, 1f)
-                    if (lighting > 0f) {
-                        val tip = ((1f - lighting) * 1.4f).coerceIn(0f, 1f)
-                        val color = androidx.compose.ui.graphics.lerp(White, Red, tip)
-                        drawCircle(
-                            color = color,
-                            radius = step * .37f,
-                            center = Offset(center.x + (x - .5f) * step, center.y + (y - .5f) * step),
-                            alpha = lighting * fade
-                        )
-                    }
-                }
-            }
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                DisplayCount(done, total, ndot, countFontSize, animate = animateCount)
-                Text(if (complete) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475),
-                    color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp)
-            }
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text(if (complete) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475),
+                color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp)
+            Spacer(Modifier.height(2.dp))
+            DisplayCount(done, total, ndot, NpType.Headline, animate = animateCount)
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.width(28.dp).height(1.dp).background(npNeutral(0xFF333333)))
+            Spacer(Modifier.height(10.dp))
+            Text(status, color = White, fontSize = NpType.Body, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -2514,8 +2523,7 @@ private fun WeeklyRow(
             Text(
                 rule.name,
                 color = if (weekDone || (checkedToday && !testMode)) Muted else White,
-                fontSize = NpType.BodyLarge,
-                fontWeight = FontWeight.Medium
+                fontSize = NpType.Title
             )
             Text(
                 statusText,
@@ -2625,7 +2633,7 @@ private fun HistoryScreen(
     ndot: FontFamily,
     today: LocalDate,
     historyDots: Boolean,
-    statusFor: (LocalDate) -> DayCompletionState,
+    statusFor: (LocalDate) -> HistoryDay,
     snapshotFor: (LocalDate) -> DaySnapshot,
     historyRules: List<Rule>,
     doneCountFor: (Rule, LocalDate) -> Int,
@@ -2722,7 +2730,7 @@ private fun HistoryScreen(
         if (!yearScope) {
             val monthSnapshots = remember(currentMonth, today, historyRules, tick) {
                 (1..currentMonth.lengthOfMonth()).map { day ->
-                    HistoryDay(currentMonth.atDay(day), statusFor(currentMonth.atDay(day)))
+                    statusFor(currentMonth.atDay(day))
                 }
             }
             val perfectDays = monthSnapshots.count { !it.date.isAfter(today) && it.state == DayCompletionState.ALL }
@@ -2795,6 +2803,8 @@ private fun HistoryScreen(
                                         MonthDayCell(
                                             dayNum = dayNum,
                                             state = if (isFuture) null else snap.state,
+                                            ratio = snap.ratio,
+                                            level = snap.level,
                                             useDots = historyDots,
                                             isToday = isToday,
                                             isSelected = isSelected,
@@ -2832,7 +2842,7 @@ private fun HistoryScreen(
                 val daysInYear = Year.of(currentYear).length()
                 val allYearSnaps = (1..daysInYear).map { dayOfYear ->
                     val d = LocalDate.ofYearDay(currentYear, dayOfYear)
-                    val s = HistoryDay(d, statusFor(d))
+                    val s = statusFor(d)
                     if (!d.isAfter(today)) {
                         when (s.state) {
                             DayCompletionState.ALL -> allCount++
@@ -2877,12 +2887,8 @@ private fun HistoryScreen(
                                             val isFuture = snap.date.isAfter(today)
                                             val isSelected = snap.date == selectedDate
                                             val isToday = snap.date == today
-                                            val dotColor = when {
-                                                isFuture -> npNeutral(0xFF141414)
-                                                snap.state == DayCompletionState.ALL -> White
-                                                snap.state == DayCompletionState.PARTIAL -> npNeutral(0xFF7A7A7A)
-                                                else -> npNeutral(0xFF2B2B2B)
-                                            }
+                                            val dotColor = if (isFuture) npNeutral(0xFF141414) else historyLevelColor(snap.level)
+                                            val dotScale = when { isFuture -> .44f; snap.level == 4 -> .86f; else -> .5f + .04f * snap.level }
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -2903,7 +2909,7 @@ private fun HistoryScreen(
                                             ) {
                                                 Box(
                                                     Modifier
-                                                        .fillMaxSize(0.76f)
+                                                        .fillMaxSize(dotScale)
                                                         .background(dotColor, CircleShape)
                                                 )
                                             }
@@ -2964,24 +2970,17 @@ private fun HistoryScreen(
 private fun MonthDayCell(
     dayNum: Int,
     state: DayCompletionState?,
+    ratio: Float,
+    level: Int,
     useDots: Boolean,
     isToday: Boolean,
     isSelected: Boolean,
     modifier: Modifier = Modifier
 ) {
     if (useDots) {
-        val dotColor = when (state) {
-            DayCompletionState.ALL -> White
-            DayCompletionState.PARTIAL -> npNeutral(0xFF7A7A7A)
-            DayCompletionState.NONE -> npNeutral(0xFF2D2D2D)
-            null -> npNeutral(0xFF141414)
-        }
-        val dotSize = when (state) {
-            DayCompletionState.ALL -> 13.dp
-            DayCompletionState.PARTIAL -> 11.dp
-            DayCompletionState.NONE -> 8.dp
-            null -> 5.dp
-        }
+        val dotColor = if (state == null) npNeutral(0xFF141414) else historyLevelColor(level)
+        // Size grows with the level, so the month reads as a heat map even without color.
+        val dotSize = when { state == null -> 5.dp; level == 4 -> 16.dp; else -> 8.dp + 1.dp * level }
         Box(
             modifier = modifier
                 .height(30.dp)
@@ -3036,8 +3035,11 @@ private fun MonthDayCell(
                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                 )
                 if (state == DayCompletionState.PARTIAL) {
-                    Spacer(Modifier.height(2.dp))
-                    Box(Modifier.size(4.dp).background(npNeutral(0xFF7A7A7A), CircleShape))
+                    // Mini meter: how much of the day's required goals was done.
+                    Spacer(Modifier.height(3.dp))
+                    Box(Modifier.width(14.dp).height(2.dp).clip(CircleShape).background(npNeutral(0xFF3A3A3A))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(ratio.coerceIn(.15f, 1f)).background(historyLevelColor(level)))
+                    }
                 }
             }
         }
@@ -3092,12 +3094,7 @@ private fun YearMonthCard(
                             if (d in 1..ym.lengthOfMonth()) {
                                 val s = snaps[d - 1]
                                 val isFuture = s.date.isAfter(today)
-                                val cellColor = when {
-                                    isFuture -> npNeutral(0xFF141414)
-                                    s.state == DayCompletionState.ALL -> White
-                                    s.state == DayCompletionState.PARTIAL -> npNeutral(0xFF7A7A7A)
-                                    else -> npNeutral(0xFF2B2B2B)
-                                }
+                                val cellColor = if (isFuture) npNeutral(0xFF141414) else historyLevelColor(s.level)
                                 Box(
                                     Modifier
                                         .weight(1f)
@@ -3106,7 +3103,7 @@ private fun YearMonthCard(
                                 ) {
                                     Box(
                                         Modifier
-                                            .fillMaxSize(0.88f)
+                                            .fillMaxSize(if (!isFuture && s.level == 4) .96f else .62f)
                                             .clip(CircleShape)
                                             .background(cellColor)
                                     )
@@ -3146,17 +3143,16 @@ private fun HistoryLegend() {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LegendItem(White, npString(R.string.np_f77edaf1cc27))
-        LegendItem(npNeutral(0xFF7A7A7A), "Teilweise")
-        LegendItem(npNeutral(0xFF2D2D2D), npString(R.string.np_b730f7bffbc0))
-    }
-}
-
-@Composable
-private fun LegendItem(color: Color, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(8.dp).background(color, CircleShape))
-        Text(text, color = Muted, fontSize = NpType.Caption)
+        // Scale from "no goal" to "all required goals", plus today's red ring.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(npString(R.string.np_b730f7bffbc0), color = Muted, fontSize = NpType.Caption)
+            (0..4).forEach { level -> Box(Modifier.size(8.dp).background(historyLevelColor(level), CircleShape)) }
+            Text(npString(R.string.np_f77edaf1cc27), color = Muted, fontSize = NpType.Caption)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(8.dp).border(1.5.dp, Red, CircleShape))
+            Text(npString(R.string.np_1ab33097cd8e), color = Muted, fontSize = NpType.Caption)
+        }
     }
 }
 
@@ -3678,12 +3674,12 @@ private fun TrainingScreen(
                     color = Panel2, shape = NpRadius.Medium,
                     modifier = Modifier.fillMaxWidth().clickable { openWorkoutId = id }
                 ) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).background(Red, CircleShape))
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(npString(R.string.np_3d6849f8dec5), color = Red, fontSize = NpType.Caption, fontFamily = FontFamily.Default)
-                            Text(running.name, color = White, fontSize = NpType.Body)
+                            Text(running.name, color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
                         }
                         Text(npString(R.string.np_d3a0c92f97e5), color = White, fontSize = NpType.Caption)
                     }
@@ -3714,9 +3710,9 @@ private fun TrainingScreen(
                 pastWorkouts.forEach { result ->
                     Surface(color = Panel, shape = NpRadius.Medium,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedWorkoutResult = result }) {
-                        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(result.optString("name"), color = White, fontSize = NpType.BodyLarge)
+                                Text(result.optString("name"), color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
                                 Text(if (result.optBoolean("legacy")) result.optString("legacyDate") + npString(R.string.np_82d36c5ed290)
                                     else java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", npLocale()).format(java.util.Date(result.optLong("endedAt"))),
                                     color = Muted, fontSize = NpType.Caption)
@@ -4538,8 +4534,8 @@ private fun amrapScoreText(r: JSONObject): String =
 private fun AmrapResultCard(result: JSONObject, ndot: FontFamily, onClick: () -> Unit) {
     Surface(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(onClick = onClick),
         color = Panel2, shape = NpRadius.Medium) {
-        Column(Modifier.padding(15.dp)) {
-            Text(result.optString("name"), color = White, fontSize = NpType.BodyLarge)
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Text(result.optString("name"), color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
             Text(amrapScoreText(result), color = Red, fontSize = NpType.Body)
             Text(java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", npLocale()).format(java.util.Date(result.optLong("endedAt"))) +
                 if (result.optBoolean("completed")) npString(R.string.np_2453a761b048) else npString(R.string.np_3448fa26997a), color = Muted, fontSize = NpType.Caption)
@@ -7843,9 +7839,7 @@ private fun NavIcon(glyph: NavGlyph, color: Color) {
 @Composable
 private fun MiniBars(filled: Color, track: Color) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        DotBar(1f, filled, track, Modifier.width(22.dp), dot = 5.dp, gap = 3.dp)
-        DotBar(0f, filled, track, Modifier.width(22.dp), dot = 5.dp, gap = 3.dp)
-        DotBar(0f, filled, track, Modifier.width(22.dp), dot = 5.dp, gap = 3.dp)
+        repeat(3) { i -> Box(Modifier.width(22.dp).height(6.dp).background(if (i == 0) filled else track, CircleShape)) }
     }
 }
 
