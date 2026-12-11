@@ -165,7 +165,6 @@
     <string name="np_4b985bbac103" formatted="false">"WIEDERHERSTELLEN"</string>
     <string name="np_4bd2f3421aa0" formatted="false">"▧  BILD-LINK"</string>
     <string name="np_4c5118cd65ed" formatted="false">"Wählen · verwalten · löschen"</string>
-    <string name="np_4c7a986ffe2b" formatted="false">"Alle"</string>
     <string name="np_4c8fecf40cb0" formatted="false">"%1$s (Optional)"</string>
     <string name="np_4d5975d4a344" formatted="false">"Satz starten"</string>
     <string name="np_4d62cf662110" formatted="false">"Vergleich je gleicher Workout-Konfiguration. Vorzeitig beendete Einheiten sind gekennzeichnet."</string>
@@ -198,7 +197,6 @@
     <string name="np_5bd731e7619c" formatted="false">"Workout umbenennen"</string>
     <string name="np_5c4529318bde" formatted="false">"ZIEL PRO WOCHE"</string>
     <string name="np_5d9a1728ae58" formatted="false">"Nur diese Vorlage wird entfernt. Workouts und Trainingsdaten bleiben erhalten."</string>
-    <string name="np_5dc5a90ef5d3" formatted="false">"SCHNELLSTART"</string>
     <string name="np_5e524650a361" formatted="false">"Brachialis"</string>
     <string name="np_5e92ce23146f" formatted="false">"Einheit zurücknehmen"</string>
     <string name="np_5f7648103a2a" formatted="false">"Untere Brust"</string>
@@ -461,6 +459,7 @@
     <string name="np_cfe7d95c9056" formatted="false">"%1$s · Zeit · Ziel %2$s Sek."</string>
     <string name="np_d066842d6959" formatted="false">"Zwischenzeit"</string>
     <string name="np_d0cf4a1ac3f0" formatted="false">"Übung suchen"</string>
+    <string name="np_d0d41dd95e97" formatted="false">"Verwalten"</string>
     <string name="np_d0e1ef5286dc" formatted="false">"Dein Tag ist abgeschlossen."</string>
     <string name="np_d1493a657eaf" formatted="false">"%1$s · Zeit · Ziel %2$s Wdh. in %3$s Sek."</string>
     <string name="np_d2ae184f0aa5" formatted="false">"FORTSETZEN"</string>
