@@ -2,6 +2,7 @@
 <resources>
     <string name="np_0164e250ee12" formatted="false">"%1$s (Weekly goal)"</string>
     <string name="np_01a5e0ece5e4" formatted="false">"Description &amp; instructions"</string>
+    <string name="np_034f4004a99e" formatted="false">"One minute earlier"</string>
     <string name="np_05942485fc9b" formatted="false">"Off: weekly goals can normally be checked off only once per day."</string>
     <string name="np_05bcabc4a9ba" formatted="false">"Workout name (editable suggestion)"</string>
     <string name="np_05def8f48ffa" formatted="false">"EMOM"</string>
@@ -108,6 +109,7 @@
     <string name="np_3e2b606422c8" formatted="false">"Duration (minutes)"</string>
     <string name="np_3e30e6838966" formatted="false">"Share exercise"</string>
     <string name="np_3e5af3d1b00c" formatted="false">"Settings"</string>
+    <string name="np_3f74c9f6fb42" formatted="false">"One minute later"</string>
     <string name="np_3f85c2f7419d" formatted="false">"1 active workout"</string>
     <string name="np_40119a2c9c19" formatted="false">"%1$s exercises · Prepare your exercise order"</string>
     <string name="np_40641d40924f" formatted="false">"%1$s · %2$s past sessions"</string>
@@ -325,6 +327,7 @@
     <string name="np_b0bae95080a9" formatted="false">"YOUR RULES."</string>
     <string name="np_b13ccfe84c88" formatted="false">"Open video ↗"</string>
     <string name="np_b15d10e09c4f" formatted="false">"EDIT WORKOUT"</string>
+    <string name="np_b1d83ecdb774" formatted="false">"Choose date"</string>
     <string name="np_b28f6f150a0f" formatted="false">"LANGUAGE"</string>
     <string name="np_b2ce6b5d7cb1" formatted="false">"Tuesday"</string>
     <string name="np_b3acd2792395" formatted="false">"TIME"</string>
@@ -357,6 +360,7 @@
     <string name="np_c05fabc0e5af" formatted="false">"SAVE"</string>
     <string name="np_c0c0bc392194" formatted="false">"Forearms"</string>
     <string name="np_c0ddbd78adad" formatted="false">"Search muscle groups"</string>
+    <string name="np_c1335d3e7a03" formatted="false">"Minute"</string>
     <string name="np_c14c5be3b07e" formatted="false">"%1$s perfect · %2$s active"</string>
     <string name="np_c1c8487f611d" formatted="false">"CINDY TEMPLATE (20 MIN)"</string>
     <string name="np_c235598fe990" formatted="false">"This session and its sets will be deleted. Records are recalculated. Workouts and templates are kept."</string>
@@ -459,6 +463,7 @@
     <string name="np_fae16c3927d1" formatted="false">"PARTIAL"</string>
     <string name="np_fba7bf471cf9" formatted="false">"Reusable separately, without workout history."</string>
     <string name="np_fca4530c0eb9" formatted="false">"03  AMRAP"</string>
+    <string name="np_fe290bdd1e87" formatted="false">"Hour"</string>
     <string name="np_fe564f789dc6" formatted="false">"Tue"</string>
     <string name="np_ffa5a8a7e21d" formatted="false">"Delete"</string>
     <string name="np_ffb4fb4a1c5c" formatted="false">"Show individual sets ⌄"</string>

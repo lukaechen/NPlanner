@@ -2,6 +2,7 @@
 <resources>
     <string name="np_0164e250ee12" formatted="false">"%1$s (Wochenziel)"</string>
     <string name="np_01a5e0ece5e4" formatted="false">"Beschreibung &amp; Ausführung"</string>
+    <string name="np_034f4004a99e" formatted="false">"Eine Minute früher"</string>
     <string name="np_05942485fc9b" formatted="false">"Aus: Wochenziele sind regulär maximal 1× pro Tag abhakbar."</string>
     <string name="np_05bcabc4a9ba" formatted="false">"Workout-Name (Vorschlag anpassbar)"</string>
     <string name="np_05def8f48ffa" formatted="false">"EMOM"</string>
@@ -108,6 +109,7 @@
     <string name="np_3e2b606422c8" formatted="false">"Dauer (Minuten)"</string>
     <string name="np_3e30e6838966" formatted="false">"Übung teilen"</string>
     <string name="np_3e5af3d1b00c" formatted="false">"Einstellungen"</string>
+    <string name="np_3f74c9f6fb42" formatted="false">"Eine Minute später"</string>
     <string name="np_3f85c2f7419d" formatted="false">"1 aktives Workout"</string>
     <string name="np_40119a2c9c19" formatted="false">"%1$s Übungen · Bereite deine Reihenfolge vor"</string>
     <string name="np_40641d40924f" formatted="false">"%1$s · %2$s vergangene Einheiten"</string>
@@ -325,6 +327,7 @@
     <string name="np_b0bae95080a9" formatted="false">"DEINE REGELN."</string>
     <string name="np_b13ccfe84c88" formatted="false">"Video öffnen ↗"</string>
     <string name="np_b15d10e09c4f" formatted="false">"WORKOUT BEARBEITEN"</string>
+    <string name="np_b1d83ecdb774" formatted="false">"Datum wählen"</string>
     <string name="np_b28f6f150a0f" formatted="false">"SPRACHE"</string>
     <string name="np_b2ce6b5d7cb1" formatted="false">"Dienstag"</string>
     <string name="np_b3acd2792395" formatted="false">"UHRZEIT"</string>
@@ -357,6 +360,7 @@
     <string name="np_c05fabc0e5af" formatted="false">"SPEICHERN"</string>
     <string name="np_c0c0bc392194" formatted="false">"Unterarme"</string>
     <string name="np_c0ddbd78adad" formatted="false">"Muskelgruppe suchen"</string>
+    <string name="np_c1335d3e7a03" formatted="false">"Minute"</string>
     <string name="np_c14c5be3b07e" formatted="false">"%1$s perfekt · %2$s aktiv"</string>
     <string name="np_c1c8487f611d" formatted="false">"CINDY-VORLAGE (20 MIN.)"</string>
     <string name="np_c235598fe990" formatted="false">"Diese Trainingseinheit und ihre Sätze werden gelöscht. Rekorde werden neu berechnet. Workouts und Vorlagen bleiben erhalten."</string>
@@ -459,6 +463,7 @@
     <string name="np_fae16c3927d1" formatted="false">"TEILWEISE"</string>
     <string name="np_fba7bf471cf9" formatted="false">"Ohne Trainingsverlauf, separat wiederverwendbar."</string>
     <string name="np_fca4530c0eb9" formatted="false">"03  AMRAP"</string>
+    <string name="np_fe290bdd1e87" formatted="false">"Stunde"</string>
     <string name="np_fe564f789dc6" formatted="false">"Di"</string>
     <string name="np_ffa5a8a7e21d" formatted="false">"Löschen"</string>
     <string name="np_ffb4fb4a1c5c" formatted="false">"Einzelsätze anzeigen ⌄"</string>

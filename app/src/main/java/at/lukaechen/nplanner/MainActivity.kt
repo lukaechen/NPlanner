@@ -8326,6 +8326,151 @@ private fun TimeBox(label: String, minutes: Int, ndot: FontFamily, modifier: Mod
     }
 }
 
+internal enum class NpIcon { Minus, Plus, Back, Forward, Filter }
+
+/** Line icons drawn in the app's stroke style, instead of text glyphs. */
+@Composable
+private fun NpIconGlyph(icon: NpIcon, tint: Color, modifier: Modifier = Modifier.size(18.dp)) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            drawLine(tint, Offset(w * x1, h * y1), Offset(w * x2, h * y2), stroke.width, StrokeCap.Round)
+        when (icon) {
+            NpIcon.Minus -> line(.2f, .5f, .8f, .5f)
+            NpIcon.Plus -> { line(.2f, .5f, .8f, .5f); line(.5f, .2f, .5f, .8f) }
+            NpIcon.Back -> drawPath(Path().apply { moveTo(w * .62f, h * .2f); lineTo(w * .32f, h * .5f); lineTo(w * .62f, h * .8f) }, tint, style = stroke)
+            NpIcon.Forward -> drawPath(Path().apply { moveTo(w * .38f, h * .2f); lineTo(w * .68f, h * .5f); lineTo(w * .38f, h * .8f) }, tint, style = stroke)
+            NpIcon.Filter -> {
+                line(.15f, .28f, .85f, .28f); line(.15f, .5f, .85f, .5f); line(.15f, .72f, .85f, .72f)
+                drawCircle(Panel2, w * .09f, Offset(w * .35f, h * .28f)); drawCircle(tint, w * .09f, Offset(w * .35f, h * .28f), style = stroke)
+                drawCircle(Panel2, w * .09f, Offset(w * .65f, h * .5f)); drawCircle(tint, w * .09f, Offset(w * .65f, h * .5f), style = stroke)
+                drawCircle(Panel2, w * .09f, Offset(w * .45f, h * .72f)); drawCircle(tint, w * .09f, Offset(w * .45f, h * .72f), style = stroke)
+            }
+        }
+    }
+}
+
+/** Round 44 dp icon button (48 dp touch target). */
+@Composable
+private fun NpIconButton(icon: NpIcon, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (enabled) Panel2 else npNeutral(0xFF101010)), contentAlignment = Alignment.Center) {
+            NpIconGlyph(icon, if (enabled) White else npNeutral(0xFF3A3A3A))
+        }
+    }
+}
+
+/** Tap grid for pickers. Values <= 0 with an empty label are blank cells; [marked] gets a red ring (today/now). */
+@Composable
+private fun PickerGrid(
+    items: List<Int>, columns: Int, selected: Int, label: (Int) -> String,
+    enabled: (Int) -> Boolean = { true }, marked: (Int) -> Boolean = { false }, onSelect: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { v ->
+                    val text = label(v)
+                    if (text.isEmpty()) Spacer(Modifier.weight(1f).height(40.dp)) else {
+                    val isSelected = v == selected
+                    val isEnabled = enabled(v)
+                    Box(
+                        Modifier.weight(1f).height(40.dp).clip(NpRadius.Small)
+                            .background(if (isSelected) White else Panel2)
+                            .then(if (!isSelected && marked(v)) Modifier.border(1.5.dp, Red, NpRadius.Small) else Modifier)
+                            .clickable(enabled = isEnabled, role = Role.Button) { onSelect(v) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text, color = when { isSelected -> Bg; isEnabled -> White; else -> npNeutral(0xFF3A3A3A) },
+                            fontSize = NpType.Body, fontFeatureSettings = "tnum", maxLines = 1)
+                    }
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** App-style time picker: hour grid, 5-minute grid, ±1 minute for exact times. */
+@Composable
+private fun NpTimePickerDialog(title: String, initial: Int, ndot: FontFamily, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    var value by remember { mutableIntStateOf(initial.coerceIn(0, 1439)) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
+                NpDialogTitle(title)
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    NpIconButton(NpIcon.Minus, npString(R.string.np_034f4004a99e)) { value = (value + 1439) % 1440 }
+                    DisplayTitle(fmt(value), ndot, Modifier, NpType.Display)
+                    NpIconButton(NpIcon.Plus, npString(R.string.np_3f74c9f6fb42)) { value = (value + 1) % 1440 }
+                }
+                SectionLabel(npString(R.string.np_fe290bdd1e87), topPadding = 4.dp, bottomPadding = 8.dp)
+                PickerGrid((0..23).toList(), 6, value / 60, { "%02d".format(it) }) { value = it * 60 + value % 60 }
+                SectionLabel(npString(R.string.np_c1335d3e7a03), topPadding = 16.dp, bottomPadding = 8.dp)
+                PickerGrid((0..55 step 5).toList(), 6, value % 60, { ":%02d".format(it) }) { value = value / 60 * 60 + it }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(onClick = { onPick(value) }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372))
+                }
+            }
+        }
+    }
+}
+
+/** App-style date picker: month grid, days before [min] disabled, today ringed red. */
+@Composable
+private fun NpDatePickerDialog(initial: LocalDate, min: LocalDate, ndot: FontFamily, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    var picked by remember { mutableStateOf(maxOf(initial, min)) }
+    var month by remember { mutableStateOf(YearMonth.from(picked)) }
+    val today = LocalDate.now()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Panel, shape = NpRadius.Large) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
+                NpDialogTitle(npString(R.string.np_b1d83ecdb774))
+                DisplayTitle(picked.format(DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", npLocale())), ndot,
+                    Modifier.padding(top = 12.dp), NpType.Headline)
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NpIconButton(NpIcon.Back, npString(R.string.np_a76fe14fb61b), enabled = month > YearMonth.from(min)) { month = month.minusMonths(1) }
+                    Text(month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", npLocale())).uppercase(npLocale()),
+                        color = White, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 1.6.sp,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    NpIconButton(NpIcon.Forward, npString(R.string.np_31a9fb6d646f)) { month = month.plusMonths(1) }
+                }
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    java.time.DayOfWeek.values().forEach { d ->
+                        Text(d.getDisplayName(java.time.format.TextStyle.SHORT, npLocale()).take(2).uppercase(npLocale()),
+                            color = Muted, fontSize = NpType.Caption, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    }
+                }
+                val offset = month.atDay(1).dayOfWeek.value - 1
+                PickerGrid(
+                    items = List(offset) { -it } + (1..month.lengthOfMonth()).toList(),
+                    columns = 7,
+                    selected = if (YearMonth.from(picked) == month) picked.dayOfMonth else -100,
+                    label = { if (it > 0) "$it" else "" },
+                    enabled = { !month.atDay(it).isBefore(min) },
+                    marked = { month.atDay(it) == today }
+                ) { picked = month.atDay(it) }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(onClick = { onPick(picked) }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun NewTaskDialog(
     ndot: FontFamily,
@@ -8346,21 +8491,19 @@ private fun NewTaskDialog(
     var days by remember(initialRule?.id) { mutableStateOf(initialRule?.days ?: (1..7).toSet()) }
     var optional by remember(initialRule?.id) { mutableStateOf(initialRule?.optional ?: false) }
 
-    fun pick(initial: Int, set: (Int) -> Unit) {
-        android.app.TimePickerDialog(
-            context,
-            android.R.style.Theme_DeviceDefault_Dialog_Alert,
-            { _, h, m -> set(h * 60 + m) },
-            initial / 60, initial % 60, true
-        ).show()
+    var timePick by remember { mutableStateOf<Triple<String, Int, (Int) -> Unit>?>(null) }
+    var datePick by remember { mutableStateOf(false) }
+    fun pick(title: String, initial: Int, set: (Int) -> Unit) { timePick = Triple(title, initial, set) }
+    fun pickDate() { datePick = true }
+    timePick?.let { (title, initial, set) ->
+        NpTimePickerDialog(title, initial, ndot, onDismiss = { timePick = null }) { set(it); timePick = null }
     }
-
-    fun pickDate() {
+    if (datePick) {
         val initial = runCatching { LocalDate.parse(oneTimeDate) }.getOrDefault(LocalDate.now())
-        android.app.DatePickerDialog(context, android.R.style.Theme_DeviceDefault_Dialog_Alert,
-            { _, year, month, day -> oneTimeDate = LocalDate.of(year, month + 1, day).toString() },
-            initial.year, initial.monthValue - 1, initial.dayOfMonth
-        ).apply { datePicker.minDate = System.currentTimeMillis() - 86_400_000L }.show()
+        // Same lower bound as before: from yesterday on.
+        NpDatePickerDialog(initial, LocalDate.now().minusDays(1), ndot, onDismiss = { datePick = false }) {
+            oneTimeDate = it.toString(); datePick = false
+        }
     }
 
     val valid = name.isNotBlank() &&
@@ -8406,7 +8549,7 @@ private fun NewTaskDialog(
                 when (kind) {
                     RuleKind.FIXED -> {
                         SectionLabel(npString(R.string.np_b3acd2792395))
-                        TimeBox("Uhrzeit", timeMin, ndot, Modifier.fillMaxWidth()) { pick(timeMin) { timeMin = it } }
+                        TimeBox("Uhrzeit", timeMin, ndot, Modifier.fillMaxWidth()) { pick("Uhrzeit", timeMin) { timeMin = it } }
                     }
                     RuleKind.INTERVAL -> {
                         SectionLabel(npString(R.string.np_b8f128a679b7))
@@ -8420,8 +8563,8 @@ private fun NewTaskDialog(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TimeBox(npString(R.string.np_a4b078f9eb7b), startMin, ndot, Modifier.weight(1f)) { pick(startMin) { startMin = it } }
-                            TimeBox(npString(R.string.np_0afaa0e566a1), endMin, ndot, Modifier.weight(1f)) { pick(endMin) { endMin = it } }
+                            TimeBox(npString(R.string.np_a4b078f9eb7b), startMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_a4b078f9eb7b), startMin) { startMin = it } }
+                            TimeBox(npString(R.string.np_0afaa0e566a1), endMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_0afaa0e566a1), endMin) { endMin = it } }
                         }
                         Text(
                             if (endMin >= startMin) npString(R.string.np_9587a83db38f , slotCount) else npString(R.string.np_8e4bdae0da46),
