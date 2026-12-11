@@ -1849,6 +1849,7 @@ private fun DisplayCount(
             fontSize.toPx().toDp() * (if (useDot) .30f else .14f)
     }
     val verticalInset = if (useDot) 0.dp else 2.dp
+    // Total and slash: 0x7A gives 4.7:1 on dark and 3.5:1 on light background (0x5A was 2.9 / 2.3).
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Box(Modifier.width(numberWidth).clipToBounds().padding(vertical = verticalInset),
             contentAlignment = Alignment.CenterEnd) {
@@ -1856,11 +1857,11 @@ private fun DisplayCount(
         }
         Box(Modifier.width(slashWidth).clipToBounds().padding(vertical = verticalInset),
             contentAlignment = Alignment.Center) {
-            Text("/", color = npNeutral(0xFF5A5A5A), style = slashStyle, maxLines = 1, softWrap = false)
+            Text("/", color = npNeutral(0xFF7A7A7A), style = slashStyle, maxLines = 1, softWrap = false)
         }
         Box(Modifier.width(numberWidth).clipToBounds().padding(vertical = verticalInset),
             contentAlignment = Alignment.CenterStart) {
-            CountWheelNumber(total, npNeutral(0xFF5A5A5A), digitStyle, animate, Alignment.CenterStart)
+            CountWheelNumber(total, npNeutral(0xFF7A7A7A), digitStyle, animate, Alignment.CenterStart)
         }
     }
 }
@@ -2324,15 +2325,16 @@ private fun CheckCircle(checked: Boolean, optional: Boolean = false) {
                 )
             )
         } else {
+            // Empty circle ≥3:1 against panel in both modes (0x5A was 2.5 / 2.5).
             drawCircle(
-                color = if (optional) npNeutral(0xFF454545) else npNeutral(0xFF5A5A5A),
+                color = if (optional) npNeutral(0xFF454545) else npNeutral(0xFF7A7A7A),
                 radius = radius,
                 center = center,
                 style = Stroke(width = strokePx)
             )
             if (optional) {
                 drawCircle(
-                    color = npNeutral(0xFF5A5A5A),
+                    color = npNeutral(0xFF7A7A7A),
                     radius = 2.dp.toPx(),
                     center = center
                 )

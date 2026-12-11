@@ -68,7 +68,7 @@ internal object NPlannerAppearance {
     private lateinit var context: Context
     private val resourceCache = ConcurrentHashMap<String, Resources>()
     private val darkPalette = NPlannerPalette(true, Color(0xFF080808), Color(0xFF191919), Color(0xFF252525),
-        Color(0xFFE8E7E2), Color(0xFF929292), Color(0xFFF2554B))
+        Color(0xFFE8E7E2), Color(0xFF929292), Color(0xFFF2554B)) // red ≥4.5:1 on panel and panel2 for small text
     private val lightPalette = NPlannerPalette(false, Color(0xFFF8F8F5), Color(0xFFFFFFFF), Color(0xFFECECE8),
         Color(0xFF171717), Color(0xFF626262), Color(0xFFC42C24))
     var palette by mutableStateOf(darkPalette)
