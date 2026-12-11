@@ -151,7 +151,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.90.0"
+private const val NPLANNER_VERSION = "0.91.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3680,7 +3680,7 @@ private fun TrainingScreen(
                     onHapticTick()
                 }
             }
-            ChoiceChip(npString(R.string.np_35bec7db746f), subPage == 2, Modifier.weight(1f)) {
+            ChoiceChip(npString(R.string.np_6a1cae58339e), subPage == 2, Modifier.weight(1f)) {
                 if (subPage != 2) {
                     subPage = 2
                     onHapticTick()
@@ -3786,7 +3786,8 @@ private fun TrainingScreen(
                             canStart = count > 0 && (activeWorkoutSessionId == null || running),
                             onOpen = { openWorkoutId = workout.id },
                             onEdit = { editingWorkout = workout },
-                            onStart = { beginWorkout(workout.id, WorkoutLoggingMode.LIVE) })
+                            onStartLog = { beginWorkout(workout.id, WorkoutLoggingMode.LOG) },
+                            onStartLive = { beginWorkout(workout.id, WorkoutLoggingMode.LIVE) })
                     }
                 }
                 Surface(color = Color.Transparent, shape = NpRadius.Medium,
@@ -3943,11 +3944,50 @@ private fun TrainingScreen(
                 }
             }
 
-            // ================= UNTERSEITE 2: VERLAUF (Einheiten + Rekorde) =================
+            // ================= UNTERSEITE 2: REKORDE im Fokus, Verlauf darunter =================
             else -> {
-                // Past sessions first, then personal records.
-                SectionLabel(npString(R.string.np_8cac2fd9ab83), topPadding = 0.dp, bottomPadding = 0.dp)
-                if (pastWorkouts.isEmpty() && amrapResults.isEmpty()) EmptyState(npString(R.string.np_761fc34088c6), Modifier.padding(top = 10.dp))
+                val records = remember(exercises, logs) {
+                    exercises.filter { it.kind != ExerciseKind.AMRAP }.mapNotNull { ex ->
+                        val exLogs = logs.filter { it.exerciseId == ex.id }
+                        bestRecordText(ex, exLogs)?.let { pr -> RecordEntry(ex, pr.first, pr.second, recordTrend(ex, exLogs)) }
+                    }.sortedByDescending { it.date }
+                }
+                val monthPrefix = today.toString().take(7)
+                val freshCount = records.count { it.date.startsWith(monthPrefix) }
+                Surface(color = Panel, shape = NpRadius.Large, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            NpEyebrow(npString(R.string.np_eb3f070bc197))
+                            DisplayTitle("${records.size}", ndot, Modifier.padding(top = 6.dp), NpType.Display)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("$freshCount", color = White, fontFamily = workoutNumberFont(), fontSize = NpType.Headline)
+                            Text(npString(R.string.np_76a0a8d3790d), color = Muted, fontSize = NpType.Caption, letterSpacing = 1.sp)
+                        }
+                    }
+                }
+                if (records.isEmpty()) EmptyState(npString(R.string.np_17e45c81cc42), Modifier.padding(top = 10.dp))
+                // Newest records first; tiles show the value big and the trend as a dot matrix.
+                records.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { entry ->
+                            RecordTile(entry, entry.date.startsWith(monthPrefix), Modifier.weight(1f)) {
+                                detailWorkoutId = null
+                                activeExercise = entry.exercise
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                val amrapBests = amrapResults.groupBy { it.optString("signature") }
+                    .values.mapNotNull { group -> group.maxByOrNull { it.optInt("score") } }
+                if (amrapBests.isNotEmpty()) {
+                    SectionLabel(npString(R.string.np_3c22ccd4029f), topPadding = 24.dp, bottomPadding = 5.dp)
+                    amrapBests.forEach { result -> AmrapResultCard(result, ndot) { selectedAmrapResult = result } }
+                }
+
+                SectionLabel(npString(R.string.np_8cac2fd9ab83), topPadding = 28.dp, bottomPadding = 0.dp)
+                if (pastWorkouts.isEmpty()) EmptyState(npString(R.string.np_761fc34088c6), Modifier.padding(top = 10.dp))
                 pastWorkouts.take(if (showAllPast) pastWorkouts.size else 4).forEach { result ->
                     TrainingListCard(result.optString("name"),
                         if (result.optBoolean("legacy")) result.optString("legacyDate") + npString(R.string.np_82d36c5ed290)
@@ -3963,69 +4003,7 @@ private fun TrainingScreen(
                             .clickable(role = Role.Button, onClick = npHapticClick { showAllPast = !showAllPast })
                             .padding(vertical = 12.dp), textAlign = TextAlign.Center)
                 }
-                if (amrapResults.isNotEmpty()) {
-                    SectionLabel(npString(R.string.np_15baed2cabe0), topPadding = 20.dp, bottomPadding = 5.dp)
-                    amrapResults.forEach { result -> AmrapResultCard(result, ndot) { selectedAmrapResult = result } }
-                }
 
-                val records = remember(exercises, logs) {
-                    exercises.filter { it.kind != ExerciseKind.AMRAP }.mapNotNull { ex ->
-                        val exLogs = logs.filter { it.exerciseId == ex.id }
-                        bestRecordText(ex, exLogs)?.let { pr -> Triple(ex, pr.first, pr.second) }
-                    }
-                }
-
-                Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(Modifier.weight(1f), color = Panel, shape = NpRadius.Medium) {
-                        Column(Modifier.padding(16.dp)) {
-                            NpEyebrow(npString(R.string.np_eb3f070bc197))
-                            Spacer(Modifier.height(8.dp))
-                            DisplayTitle("${records.size + amrapResults.map { it.optString("signature") }.distinct().size}", ndot, fontSize = NpType.Headline)
-                        }
-                    }
-                    Surface(Modifier.weight(1f), color = Panel, shape = NpRadius.Medium) {
-                        Column(Modifier.padding(16.dp)) {
-                            NpEyebrow(npString(R.string.np_dadafe9ea717), dotColor = White)
-                            Spacer(Modifier.height(8.dp))
-                            DisplayTitle("${logs.size}", ndot, fontSize = NpType.Headline)
-                        }
-                    }
-                }
-
-                val amrapBests = amrapResults.groupBy { it.optString("signature") }
-                    .values.mapNotNull { group -> group.maxByOrNull { it.optInt("score") } }
-                val strength = records.filter { it.first.kind in listOf(ExerciseKind.WEIGHT, ExerciseKind.BODYWEIGHT, ExerciseKind.TIMED) }
-                val cardio = records.filter { it.first.kind == ExerciseKind.CARDIO }
-                @Composable
-                fun RecordGroup(title: String, entries: List<Triple<Exercise, String, String>>) {
-                    SectionLabel(title, topPadding = 18.dp, bottomPadding = 10.dp)
-                    if (entries.isEmpty()) EmptyState(npString(R.string.np_17e45c81cc42))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        entries.sortedBy { it.first.name.lowercase(Locale.GERMAN) }.forEach { (ex, value, day) ->
-                            Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().clickable {
-                                detailWorkoutId = null
-                                activeExercise = ex
-                            }) {
-                                Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ExerciseKindIcon(ex.kind)
-                                    Spacer(Modifier.width(14.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(ex.name, color = White, fontSize = NpType.Title, fontWeight = FontWeight.Medium)
-                                        Text(day, color = Muted, fontSize = NpType.Caption, fontFamily = FontFamily.Default)
-                                    }
-                                    Text(value, color = White, fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Default)
-                                }
-                            }
-                        }
-                    }
-                }
-                RecordGroup(npString(R.string.np_84415f0defd3), strength)
-                RecordGroup(npString(R.string.np_3e0f7ed18a84), cardio)
-                SectionLabel(npString(R.string.np_fca4530c0eb9), topPadding = 18.dp, bottomPadding = 10.dp)
-                if (amrapBests.isEmpty()) EmptyState(npString(R.string.np_73a8664f0b43))
-                amrapBests.forEach { result -> AmrapResultCard(result, ndot) { selectedAmrapResult = result } }
-                if (amrapBests.isNotEmpty()) Text(npString(R.string.np_4d62cf662110),
-                    color = Muted, fontSize = NpType.Caption)
             }
         }
     }
@@ -5590,10 +5568,71 @@ private fun WorkoutExerciseStack(
     }
 }
 
+private class RecordEntry(val exercise: Exercise, val value: String, val date: String, val trend: List<Float>)
+
+/** Best value per training day, last 8 days, in the unit the record is measured in. */
+private fun recordTrend(ex: Exercise, logs: List<ExerciseLog>): List<Float> =
+    logs.groupBy { it.date }.toSortedMap().values.map { day ->
+        day.maxOf { log -> when (ex.kind) {
+            ExerciseKind.WEIGHT -> log.weightKg
+            ExerciseKind.CARDIO -> log.seconds.toFloat()
+            ExerciseKind.TIMED -> if (ex.targetReps > 1) log.reps.toFloat() else log.seconds.toFloat()
+            else -> log.reps.toFloat()
+        } }
+    }.takeLast(8)
+
+@Composable
+private fun RecordTile(entry: RecordEntry, fresh: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Surface(modifier.height(176.dp).clip(NpRadius.Medium).clickable(onClick = npHapticClick(onClick)),
+        color = Panel, shape = NpRadius.Medium) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) { ExerciseKindIcon(entry.exercise.kind) }
+                Spacer(Modifier.width(6.dp))
+                Text(entry.exercise.name, color = Muted, fontSize = NpType.Caption, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (fresh) Box(Modifier.padding(start = 6.dp).size(7.dp).background(White, CircleShape))
+            }
+            Spacer(Modifier.weight(1f))
+            DisplayTitle(entry.value.uppercase(npLocale()), LocalNdot.current, fontSize = 20.sp)
+            Text(runCatching { LocalDate.parse(entry.date).format(DateTimeFormatter.ofPattern("d. MMM yyyy", npLocale())) }
+                .getOrDefault(entry.date), color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 2.dp))
+            RecordTrendDots(entry.trend, Modifier.padding(top = 10.dp).fillMaxWidth().height(26.dp))
+        }
+    }
+}
+
+/** Dot-matrix trend: one column per training day, lit dots scale from the lowest to the best value. */
+@Composable
+private fun RecordTrendDots(values: List<Float>, modifier: Modifier) {
+    val dim = Muted.copy(alpha = .22f)
+    Canvas(modifier) {
+        val rows = 4
+        val cols = 8
+        val lo = values.minOrNull() ?: 0f
+        val hi = values.maxOrNull() ?: 0f
+        val stepX = size.width / cols
+        val stepY = size.height / rows
+        val radius = minOf(stepX, stepY) * .3f
+        val offset = cols - values.size
+        for (c in 0 until cols) {
+            val v = values.getOrNull(c - offset)
+            val level = when {
+                v == null -> 0
+                hi > lo -> ((v - lo) / (hi - lo) * (rows - 1)).roundToInt() + 1
+                else -> rows
+            }
+            for (r in 0 until rows) {
+                drawCircle(if (r < level) White else dim, radius, Offset(stepX * (c + .5f), size.height - stepY * (r + .5f)))
+            }
+        }
+    }
+}
+
 /** Workout card: name in the heading font, one status line, round start button for one-tap live training. */
 @Composable
 private fun WorkoutPlanCard(name: String, subtitle: String, running: Boolean, canStart: Boolean,
-    onOpen: () -> Unit, onEdit: () -> Unit, onStart: () -> Unit) {
+    onOpen: () -> Unit, onEdit: () -> Unit, onStartLog: () -> Unit, onStartLive: () -> Unit) {
     Surface(Modifier.fillMaxWidth().clip(NpRadius.Medium).combinedClickable(onClick = npHapticClick(onOpen),
         onLongClick = npActionWithHaptics(HapticStyle.CONFIRM, onEdit)), color = Panel, shape = NpRadius.Medium) {
         Row(Modifier.heightIn(min = 84.dp).padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
@@ -5610,8 +5649,15 @@ private fun WorkoutPlanCard(name: String, subtitle: String, running: Boolean, ca
             }
             if (canStart) {
                 Spacer(Modifier.width(12.dp))
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Panel2)
+                    .clickable(role = Role.Button, onClick = npActionWithHaptics(HapticStyle.CONFIRM, onStartLog))
+                    .semantics { contentDescription = npString(R.string.np_440c156b2409) },
+                    contentAlignment = Alignment.Center) {
+                    SessionControlGlyph("log", White)
+                }
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(52.dp).clip(CircleShape).background(White)
-                    .clickable(role = Role.Button, onClick = npActionWithHaptics(HapticStyle.CONFIRM, onStart))
+                    .clickable(role = Role.Button, onClick = npActionWithHaptics(HapticStyle.CONFIRM, onStartLive))
                     .semantics { contentDescription = npString(R.string.np_edca60b8e2fc) },
                     contentAlignment = Alignment.Center) {
                     SessionControlGlyph("play", Bg)
