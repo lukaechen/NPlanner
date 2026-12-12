@@ -69,6 +69,7 @@
     <string name="np_21199640e8ea" formatted="false">"Flexibles Wochenziel · %1$s× pro Woche%2$s"</string>
     <string name="np_223bca3610fc" formatted="false">"Backup erfolgreich gespeichert"</string>
     <string name="np_223dfb13b951" formatted="false">"Kleiner Gesäßmuskel"</string>
+    <string name="np_2275b1bbdb2c" formatted="false">"SÄTZE"</string>
     <string name="np_228d2ab8ff7e" formatted="false">"Laufen"</string>
     <string name="np_22bdf47be3fd" formatted="false">"Do"</string>
     <string name="np_237d426ca60f" formatted="false">"Gewicht (kg)"</string>
@@ -112,6 +113,7 @@
     <string name="np_34d251f16f5b" formatted="false">"%1$s Runden in %2$s Min."</string>
     <string name="np_3541f89c389b" formatted="false">"Vorlage löschen"</string>
     <string name="np_35bec7db746f" formatted="false">"Verlauf"</string>
+    <string name="np_36136194ef1f" formatted="false">"SEIT BEGINN"</string>
     <string name="np_364cc90e77c5" formatted="false">"Gastrocnemius"</string>
     <string name="np_3655e933dceb" formatted="false">"Sekunden"</string>
     <string name="np_365b02b7539f" formatted="false">"WORKOUT PLANEN"</string>
@@ -410,6 +412,7 @@
     <string name="np_b5e5727b7dfd" formatted="false">".json Datei"</string>
     <string name="np_b68b2c65027e" formatted="false">"Obere Brust"</string>
     <string name="np_b6dafaa1c8b5" formatted="false">"Punkte"</string>
+    <string name="np_b6e6068ab1d9" formatted="false">"Satz speichern"</string>
     <string name="np_b6fe7f5e7917" formatted="false">"Training"</string>
     <string name="np_b70dbc20af23" formatted="false">"NEU"</string>
     <string name="np_b730f7bffbc0" formatted="false">"Kein Ziel"</string>
@@ -443,6 +446,7 @@
     <string name="np_c235598fe990" formatted="false">"Diese Trainingseinheit und ihre Sätze werden gelöscht. Rekorde werden neu berechnet. Workouts und Vorlagen bleiben erhalten."</string>
     <string name="np_c2c726a4f959" formatted="false">"2 Std."</string>
     <string name="np_c2cce2114451" formatted="false">"Bauch &amp; Core"</string>
+    <string name="np_c34a4b21258a" formatted="false">"Tippen öffnet · Halten bearbeitet · Ziehen sortiert"</string>
     <string name="np_c3d9640af515" formatted="false">"Heute pausiert"</string>
     <string name="np_c44923907ba8" formatted="false">"%1$s/%2$s Übungen übernommen."</string>
     <string name="np_c45203d53584" formatted="false">"Wiederholungen (Körpergewicht)"</string>
@@ -453,6 +457,7 @@
     <string name="np_c6cc1e126c5e" formatted="false">"Trapezmuskel"</string>
     <string name="np_c710983cc05f" formatted="false">"FÜR HEUTE GEPLANT"</string>
     <string name="np_c7618bdb3fde" formatted="false">"30 Min."</string>
+    <string name="np_c7b87240d12c" formatted="false">"REKORD"</string>
     <string name="np_c80854a748cc" formatted="false">"Vergangenes AMRAP löschen"</string>
     <string name="np_c843c5c939d0" formatted="false">"TRAINING BEENDEN"</string>
     <string name="np_c8b0363f9a47" formatted="false">"Datensicherung · Google Drive"</string>
@@ -552,6 +557,7 @@
     <string name="np_f8777d668985" formatted="false">"Einzelsätze ausblenden ⌃"</string>
     <string name="np_f8e9c756eaa2" formatted="false">"Sonntag"</string>
     <string name="np_f9649d0a675a" formatted="false">"Lege dein erstes Workout an. Es bleibt gespeichert und ist danach mit einem Tipp startklar."</string>
+    <string name="np_fa3966c58253" formatted="false">"ZULETZT"</string>
     <string name="np_fa8cfe70e1e3" formatted="false">"Einheiten"</string>
     <string name="np_fae16c3927d1" formatted="false">"TEILWEISE"</string>
     <string name="np_fba7bf471cf9" formatted="false">"Ohne Trainingsverlauf, separat wiederverwendbar."</string>
