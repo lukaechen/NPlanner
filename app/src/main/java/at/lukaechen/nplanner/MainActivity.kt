@@ -38,6 +38,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -89,6 +91,8 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -153,7 +157,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.95.0"
+private const val NPLANNER_VERSION = "0.96.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3623,7 +3627,6 @@ private fun TrainingScreen(
         openWorkoutId = null
     }
     var activeExercise by remember { mutableStateOf<Exercise?>(null) }
-    var editingExercise by remember { mutableStateOf<Exercise?>(null) }
     var showNewWorkoutDialog by remember { mutableStateOf(false) }
     var requestedPersonalTemplate by remember { mutableStateOf<String?>(null) }
     var detailWorkoutId by remember { mutableStateOf<String?>(null) }
@@ -4039,7 +4042,7 @@ private fun TrainingScreen(
                     }
                 }
                 if (records.isEmpty()) EmptyState(npString(R.string.np_17e45c81cc42), Modifier.padding(top = 10.dp))
-                // Newest records first; tiles show the value big and the trend as a dot matrix.
+                // Newest records first; tiles show the last training days as columns and the value big.
                 records.chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         pair.forEach { entry ->
@@ -4331,6 +4334,7 @@ private fun TrainingScreen(
                     targetWeightKg = logs.lastOrNull { it.exerciseId == freshEx.id }?.weightKg ?: freshEx.targetWeightKg,
                     targetReps = logs.lastOrNull { it.exerciseId == freshEx.id && it.reps > 0 }?.reps ?: freshEx.targetReps
                 ),
+                editableExercise = freshEx,
                 logs = logs.filter { it.exerciseId == freshEx.id },
                 onDismiss = { activeExercise = null },
                 canLog = detailWorkoutId != null && detailWorkoutId == activeWorkoutSessionId &&
@@ -4347,7 +4351,7 @@ private fun TrainingScreen(
                         activeExercise = null
                     }
                 },
-                onEditExercise = { editingExercise = freshEx },
+                onSaveExercise = { updated -> onUpdateExercise(updated); activeExercise = updated },
                 onShareExercise = { shareExercise(freshEx) },
                 onExportExercise = {
                     pendingExerciseExport = exportNpefJson(listOf(freshEx))
@@ -4358,22 +4362,6 @@ private fun TrainingScreen(
                     activeExercise = null
                 },
                 onHapticTick = onHapticTick
-            )
-        }
-    }
-
-    editingExercise?.let { original ->
-        key(original.id) {
-            NewExerciseDialog(
-                ndot = ndot,
-                targetWorkoutName = null,
-                initialExercise = original,
-                onDismiss = { editingExercise = null; activeExercise = original },
-                onCreate = { updated ->
-                    onUpdateExercise(updated)
-                    editingExercise = null
-                    activeExercise = updated
-                }
             )
         }
     }
@@ -5633,26 +5621,82 @@ private fun ExerciseStat(label: String, value: String, modifier: Modifier, note:
     }
 }
 
-/** Record tile: exercise name (two lines), best value big, gain as a small pill. Nothing else. */
+/** Record tile: name, the last training days as columns (record day white), then best value big with its gain. */
 @Composable
 private fun RecordTile(entry: RecordEntry, modifier: Modifier, onClick: () -> Unit) {
-    Surface(modifier.height(132.dp).clip(NpRadius.Medium).clickable(onClick = npHapticClick(onClick)),
+    Surface(modifier.height(164.dp).clip(NpRadius.Medium).clickable(onClick = npHapticClick(onClick)),
         color = Panel, shape = NpRadius.Medium) {
         Column(Modifier.padding(14.dp)) {
             Text(entry.exercise.name, color = White, fontSize = NpType.Body, fontWeight = FontWeight.Medium, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
+                overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
             Spacer(Modifier.weight(1f))
-            // Best value and this exercise's gain since its first training day, side by side.
-            Row(verticalAlignment = Alignment.Bottom) {
-                DisplayTitle(entry.value.uppercase(npLocale()), LocalNdot.current, Modifier.weight(1f), 20.sp)
-                recordGainText(entry.exercise, entry.trend)?.let { gain ->
-                    Surface(color = Panel2, shape = CircleShape, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)) {
-                        Text(gain, color = White, fontSize = NpType.Caption, maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
-                    }
-                }
+            RecordBars(entry.trend, Modifier.fillMaxWidth().height(26.dp))
+            Text(recordDateLabel(entry.date), color = Muted, fontSize = NpType.Caption, maxLines = 1,
+                modifier = Modifier.padding(top = 10.dp))
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                DisplayTitle(entry.value.uppercase(npLocale()), LocalNdot.current, Modifier.weight(1f, fill = false), 20.sp)
+                recordGainText(entry.exercise, entry.trend)?.let { GainPill(it, Modifier.padding(start = 6.dp)) }
             }
         }
+    }
+}
+
+/** Short date of a record day, e.g. "12. Dez" or with year. */
+private fun recordDateLabel(date: String, withYear: Boolean = false): String =
+    runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern(if (withYear) "d. MMM yyyy" else "d. MMM", npLocale())) }
+        .getOrDefault(date)
+
+/** Small pill with this exercise's gain since its first training day. */
+@Composable
+private fun GainPill(text: String, modifier: Modifier = Modifier) {
+    Surface(color = Panel2, shape = CircleShape, modifier = modifier) {
+        Row(Modifier.padding(start = 7.dp, end = 9.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(8.dp)) {
+                drawPath(Path().apply { moveTo(size.width / 2f, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }, White)
+            }
+            Spacer(Modifier.width(5.dp))
+            Text(text, color = White, fontSize = NpType.Caption, maxLines = 1)
+        }
+    }
+}
+
+/** Best value of the last training days as rounded columns; the record day is white, the rest grey. */
+@Composable
+private fun RecordBars(trend: List<Float>, modifier: Modifier, maxBars: Int = 8) {
+    val values = trend.takeLast(maxBars)
+    val bestIndex = values.indices.maxByOrNull { values[it] } ?: -1
+    val dim = Muted.copy(alpha = .35f)
+    Canvas(modifier) {
+        if (values.isEmpty()) return@Canvas
+        val lo = values.minOrNull() ?: 0f
+        val hi = values.maxOrNull() ?: 0f
+        val gap = 4.dp.toPx()
+        val barW = ((size.width - gap * (maxBars - 1)) / maxBars).coerceAtLeast(2f)
+        val startX = size.width - values.size * barW - (values.size - 1) * gap
+        values.forEachIndexed { i, v ->
+            val ratio = if (hi > lo) .28f + .72f * (v - lo) / (hi - lo) else 1f
+            val h = size.height * ratio
+            drawRoundRect(if (i == bestIndex) White else dim, Offset(startX + i * (barW + gap), size.height - h),
+                Size(barW, h), CornerRadius(barW / 2f))
+        }
+    }
+}
+
+/** 40 dp round top-bar button on a dark disc (48 dp touch target). */
+@Composable
+private fun TopBarCircle(description: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Box(Modifier.size(48.dp).clip(CircleShape)
+        .clickable(role = Role.Button, onClick = npHapticClick(onClick))
+        .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Panel2), contentAlignment = Alignment.Center) { icon() }
+    }
+}
+
+/** Three dots, drawn instead of the "⋮" text glyph. */
+@Composable
+private fun MoreGlyph(tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        listOf(.22f, .5f, .78f).forEach { x -> drawCircle(tint, 1.6.dp.toPx(), Offset(size.width * x, size.height / 2f)) }
     }
 }
 
@@ -5779,8 +5823,8 @@ private fun LiveExerciseSets(workout: Workout, current: Exercise, ownSets: List<
                             onQuickLog(corrected)
                             editingId = null
                         }, editing = log)
-                        TextButton(onClick = { editingId = null }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                            Text(npString(R.string.np_07af7cb30fca), color = Muted)
+                        Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)) {
+                            NpDialogButton(onClick = { editingId = null }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
                         }
                     }
                 }
@@ -5802,6 +5846,12 @@ private fun SessionControlGlyph(symbol: String, ink: Color = White) {
             "plus" -> { line(.22f,.50f,.78f,.50f); line(.50f,.22f,.50f,.78f) }
             "pause" -> { line(.34f,.23f,.34f,.77f); line(.66f,.23f,.66f,.77f) }
             "check" -> { line(.19f,.50f,.42f,.72f); line(.42f,.72f,.81f,.30f) }
+            "edit" -> {
+                drawPath(Path().apply { moveTo(size.width*.20f,size.height*.79f); lineTo(size.width*.26f,size.height*.59f)
+                    lineTo(size.width*.70f,size.height*.15f); lineTo(size.width*.85f,size.height*.30f); lineTo(size.width*.41f,size.height*.74f); close() },
+                    ink, style = Stroke(1.7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                line(.63f,.22f,.78f,.37f)
+            }
             "move" -> {
                 line(.31f,.18f,.31f,.80f); line(.31f,.18f,.14f,.35f); line(.31f,.18f,.48f,.35f)
                 line(.69f,.20f,.69f,.82f); line(.69f,.82f,.52f,.65f); line(.69f,.82f,.86f,.65f)
@@ -5917,6 +5967,9 @@ private fun RowScope.FrostedBarAction(label: String, symbol: String, primary: Bo
                     }
                 }
                 Box(Modifier.matchParentSize().background(tint.copy(alpha = if (backdrop == null) .85f else .62f)))
+                // Soft top sheen so the glass reads as glass even over an empty, dark page.
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    listOf(highlight.copy(alpha = if (dark) .12f else .06f), Color.Transparent))))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SessionControlGlyph(symbol, ink)
@@ -6514,7 +6567,7 @@ private fun WorkoutBuilder(
                 FrostedActionBar(if (blurFooter) backdrop else null, { backdropPosition },
                     Modifier.align(Alignment.BottomCenter).padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
                     FrostedBarAction(npString(R.string.np_07af7cb30fca), "close", false, true, onDismiss)
-                    FrostedBarAction(if (isNew) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d), "log", true, order.isNotEmpty()) {
+                    FrostedBarAction(if (isNew) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d), "check", true, order.isNotEmpty()) {
                         val duration = if (kind == WorkoutKind.CLASSIC) 0 else minutes * 60
                         onSave(name.trim().ifBlank { suggestion }, initial?.note.orEmpty(), order, kind, duration,
                             initial?.amrapTargets.orEmpty().filterKeys { it in order }, initial?.targetWeights.orEmpty().filterKeys { it in order })
@@ -6555,19 +6608,22 @@ private fun ExerciseDetailDialog(
     ndot: FontFamily,
     today: LocalDate,
     exercise: Exercise,
+    editableExercise: Exercise,
     logs: List<ExerciseLog>,
     onDismiss: () -> Unit,
     onLogSet: (ExerciseLog) -> Unit,
     canLog: Boolean,
     onRemoveFromWorkout: (() -> Unit)?,
     onDeleteExercise: () -> Unit,
-    onEditExercise: () -> Unit,
+    onSaveExercise: (Exercise) -> Unit,
     onShareExercise: () -> Unit,
     onExportExercise: () -> Unit,
     onHapticTick: () -> Unit
 ) {
     var confirmExerciseDelete by remember { mutableStateOf(false) }
     var showExerciseActions by remember { mutableStateOf(false) }
+    // Editing swaps this page's content in place: one window, back returns to the overview.
+    var editing by remember(exercise.id) { mutableStateOf(false) }
     val lastLog = logs.lastOrNull()
     val weighted = exercise.kind == ExerciseKind.WEIGHT
     val wheels = if (canLog && (weighted || exercise.kind == ExerciseKind.BODYWEIGHT)) key(exercise.id) {
@@ -6583,39 +6639,95 @@ private fun ExerciseDetailDialog(
     }
 
     val best = bestRecordText(exercise, logs)
-    val gain = recordGainText(exercise, recordTrend(exercise, logs))
+    val trend = recordTrend(exercise, logs)
+    val gain = recordGainText(exercise, trend)
     val days = logs.groupBy { it.date }.entries.sortedByDescending { it.key }.take(8)
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = Bg) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+    val logSet: () -> Unit = {
+        val w = wheels?.weightKg ?: 0f
+        val r = wheels?.reps ?: repsText.toIntOrNull()?.coerceIn(1, 500) ?: 1
+        val s = secondsText.toIntOrNull()?.coerceIn(1, 3600) ?: 30
+        if (canLog) onLogSet(
+            ExerciseLog(
+                id = UUID.randomUUID().toString(),
+                exerciseId = exercise.id,
+                date = today.toString(),
+                weightKg = if (exercise.kind == ExerciseKind.WEIGHT) w else 0f,
+                reps = r,
+                seconds = if (exercise.kind in listOf(ExerciseKind.TIMED, ExerciseKind.CARDIO, ExerciseKind.AMRAP)) s else 0,
+                distanceKm = if (exercise.kind == ExerciseKind.CARDIO) distanceText.replace(',', '.').toFloatOrNull()?.coerceIn(0f, 1000f) ?: 0f else 0f
+            )
+        )
+    }
+    Dialog(onDismissRequest = { if (editing) editing = false else onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        AnimatedContent(editing, transitionSpec = {
+            (fadeIn(tween(180)) togetherWith fadeOut(tween(120)))
+        }, label = "exerciseEdit") { isEditing ->
+        if (isEditing) {
+            ExerciseEditorPage(null, editableExercise, onDismiss = { editing = false }, onAiCreate = null) { updated ->
+                onSaveExercise(updated)
+                editing = false
+            }
+        } else Surface(Modifier.fillMaxSize(), color = Bg) {
+            val backdrop = rememberGraphicsLayer()
+            val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated
+            var backdropPosition by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Column(Modifier.fillMaxSize().then(if (blurFooter) Modifier
+                .onGloballyPositioned { backdropPosition = it.positionInRoot() }
+                .drawWithContent {
+                    backdrop.record { this@drawWithContent.drawContent() }
+                    drawLayer(backdrop)
+                } else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+                // Top bar: back on the left, delete and the overflow menu on the right. Nothing else.
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    NpEyebrow(exerciseKindLabel(exercise.kind).uppercase(npLocale()), Modifier.weight(1f))
+                    TopBarCircle(npString(R.string.np_4080624342b2), onDismiss) { NpIconGlyph(NpIcon.Back, White) }
+                    Spacer(Modifier.weight(1f))
+                    TopBarCircle(npString(R.string.np_ffa5a8a7e21d), { confirmExerciseDelete = true }) {
+                        WorkoutActionIcon(WorkoutAction.DELETE, White)
+                    }
+                    Spacer(Modifier.width(8.dp))
                     Box {
-                        IconButton(onClick = npHapticClick { showExerciseActions = true }, modifier = Modifier.size(48.dp)) {
-                            Text("⋮", color = White, fontSize = NpType.Headline)
-                        }
-                        DropdownMenu(expanded = showExerciseActions, onDismissRequest = { showExerciseActions = false }) {
-                            DropdownMenuItem(text = { Text(npString(R.string.np_3e30e6838966)) }, onClick = { showExerciseActions = false; onShareExercise() })
-                            DropdownMenuItem(text = { Text(npString(R.string.np_f3434075835f)) }, onClick = { showExerciseActions = false; onExportExercise() })
-                            if (onRemoveFromWorkout != null) DropdownMenuItem(text = { Text(npString(R.string.np_4dfb6705cdd7)) },
+                        TopBarCircle(npString(R.string.np_dfc8541c9304), { showExerciseActions = true }) { MoreGlyph(White) }
+                        DropdownMenu(expanded = showExerciseActions, onDismissRequest = { showExerciseActions = false },
+                            containerColor = Panel2, shape = NpRadius.Medium) {
+                            DropdownMenuItem(text = { Text(npString(R.string.np_3e30e6838966), color = White) }, onClick = { showExerciseActions = false; onShareExercise() })
+                            DropdownMenuItem(text = { Text(npString(R.string.np_f3434075835f), color = White) }, onClick = { showExerciseActions = false; onExportExercise() })
+                            if (onRemoveFromWorkout != null) DropdownMenuItem(text = { Text(npString(R.string.np_4dfb6705cdd7), color = White) },
                                 onClick = { showExerciseActions = false; onRemoveFromWorkout() })
                         }
                     }
-                    IconButton(onClick = npHapticClick(onEditExercise), modifier = Modifier.size(48.dp)
-                        .semantics { contentDescription = npString(R.string.np_104f3bfdc340) }) { WorkoutActionIcon(WorkoutAction.EDIT) }
-                    IconButton(onClick = npHapticClick { confirmExerciseDelete = true }, modifier = Modifier.size(48.dp)
-                        .semantics { contentDescription = npString(R.string.np_ffa5a8a7e21d) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
-                    SessionControlButton("close", npString(R.string.np_4ab2a0890502), onDismiss)
                 }
-                DisplayTitle(exercise.name.uppercase(npLocale()), ndot, Modifier.padding(top = 6.dp), NpType.Headline)
+                NpEyebrow(exerciseKindLabel(exercise.kind).uppercase(npLocale()), Modifier.padding(top = 18.dp))
+                DisplayTitle(exercise.name.uppercase(npLocale()), ndot, Modifier.padding(top = 8.dp), NpType.Headline)
                 Text(npMuscleLabel(exercise.muscle), color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 4.dp))
 
-                // Record, last set and set count at a glance.
-                Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ExerciseStat(npString(R.string.np_c7b87240d12c), best?.first ?: "–", Modifier.weight(1.3f).fillMaxHeight(), gain)
-                    ExerciseStat(npString(R.string.np_fa3966c58253), lastLog?.let { logSummary(exercise, it) } ?: "–", Modifier.weight(1.2f).fillMaxHeight())
-                    ExerciseStat(npString(R.string.np_2275b1bbdb2c), "${logs.size}", Modifier.weight(.8f).fillMaxHeight())
+                // Record as the hero: value big, gain and date, best days as columns.
+                Surface(color = Panel, shape = NpRadius.Large, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                    Column(Modifier.padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            NpEyebrow(npString(R.string.np_c7b87240d12c), Modifier.weight(1f))
+                            best?.second?.let { Text(recordDateLabel(it, true), color = Muted, fontSize = NpType.Caption) }
+                        }
+                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
+                            DisplayTitle((best?.first ?: "–").uppercase(npLocale()), ndot, Modifier.weight(1f, fill = false), 32.sp)
+                            gain?.let { GainPill(it, Modifier.padding(start = 10.dp, bottom = 5.dp)) }
+                        }
+                        if (trend.size > 1) RecordBars(trend, Modifier.padding(top = 16.dp).fillMaxWidth().height(44.dp))
+                        Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(1.dp).background(Muted.copy(alpha = .18f)))
+                        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(npString(R.string.np_fa3966c58253), color = Muted, fontSize = NpType.Caption, letterSpacing = 1.sp)
+                                Text(lastLog?.let { logSummary(exercise, it) } ?: "–", color = White, fontSize = NpType.Body,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(npString(R.string.np_2275b1bbdb2c), color = Muted, fontSize = NpType.Caption, letterSpacing = 1.sp)
+                                Text("${logs.size}", color = White, fontFamily = workoutNumberFont(), fontSize = NpType.Title,
+                                    style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.padding(top = 2.dp))
+                            }
+                        }
+                    }
                 }
 
                 if (exercise.mediaPath.isNotBlank()) {
@@ -6686,25 +6798,6 @@ private fun ExerciseDetailDialog(
                     }
                 }
 
-                Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(percent = 50)).background(White)
-                    .clickable(enabled = canLog && wheels?.isMoving(weighted) != true) {
-                            val w = wheels?.weightKg ?: 0f
-                            val r = wheels?.reps ?: repsText.toIntOrNull()?.coerceIn(1, 500) ?: 1
-                            val s = secondsText.toIntOrNull()?.coerceIn(1, 3600) ?: 30
-                            if (canLog) onLogSet(
-                                ExerciseLog(
-                                    id = UUID.randomUUID().toString(),
-                                    exerciseId = exercise.id,
-                                    date = today.toString(),
-                                    weightKg = if (exercise.kind == ExerciseKind.WEIGHT) w else 0f,
-                                    reps = r,
-                                    seconds = if (exercise.kind in listOf(ExerciseKind.TIMED, ExerciseKind.CARDIO, ExerciseKind.AMRAP)) s else 0,
-                                    distanceKm = if (exercise.kind == ExerciseKind.CARDIO) distanceText.replace(',', '.').toFloatOrNull()?.coerceIn(0f, 1000f) ?: 0f else 0f
-                                )
-                            )
-                        }, contentAlignment = Alignment.Center) {
-                    Text(npString(R.string.np_b6e6068ab1d9), color = Bg, fontSize = NpType.Body, fontWeight = FontWeight.Medium)
-                }
                 }
 
                 if (days.isNotEmpty()) {
@@ -6722,8 +6815,16 @@ private fun ExerciseDetailDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(120.dp))
             }
+            // Edit and log as floating glass/white pills, like the workout editor.
+            FrostedActionBar(if (blurFooter) backdrop else null, { backdropPosition },
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
+                FrostedBarAction(npString(R.string.np_104f3bfdc340), "edit", false, true) { editing = true }
+                if (canLog) FrostedBarAction(npString(R.string.np_b6e6068ab1d9), "plus", true, wheels?.isMoving(weighted) != true) { logSet() }
+            }
+            }
+        }
         }
     }
     if (confirmExerciseDelete) AlertDialog(
@@ -6974,6 +7075,20 @@ private fun NewExerciseDialog(
     onAiCreate: (() -> Unit)? = null,
     onCreate: (Exercise) -> Unit
 ) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        ExerciseEditorPage(targetWorkoutName, initialExercise, onDismiss, onAiCreate, onCreate)
+    }
+}
+
+/** Exercise form as a full page; used for creating (own window) and editing (inside the exercise page, no second window). */
+@Composable
+private fun ExerciseEditorPage(
+    targetWorkoutName: String?,
+    initialExercise: Exercise?,
+    onDismiss: () -> Unit,
+    onAiCreate: (() -> Unit)?,
+    onCreate: (Exercise) -> Unit
+) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var name by remember { mutableStateOf(initialExercise?.name ?: "") }
@@ -7019,7 +7134,6 @@ private fun NewExerciseDialog(
     val isNew = initialExercise == null
     val canSave = name.isNotBlank() && (mediaUrl.isBlank() || validatedMediaUrl(mediaUrl) != null)
     val font = workoutNumberFont()
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
             val backdrop = rememberGraphicsLayer()
             val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated
@@ -7031,10 +7145,8 @@ private fun NewExerciseDialog(
                         backdrop.record { this@drawWithContent.drawContent() }
                         drawLayer(backdrop)
                     } else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NpEyebrow(if (isNew) npString(R.string.np_12b67bb6f916) else npString(R.string.np_e3417b4e7753), Modifier.weight(1f))
-                        SessionControlButton("close", npString(R.string.np_4ab2a0890502), onDismiss)
-                    }
+                    // Only the label up top; cancel and save sit together in the bottom bar.
+                    NpEyebrow(if (isNew) npString(R.string.np_12b67bb6f916) else npString(R.string.np_e3417b4e7753), Modifier.padding(top = 18.dp))
                     // Name typed in the heading font, like the workout editor.
                     val nameStyle = TextStyle(color = White, fontFamily = font, fontSize = NpType.Headline, lineHeight = NpType.Headline * 1.15f)
                     Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -7175,7 +7287,7 @@ private fun NewExerciseDialog(
                 FrostedActionBar(if (blurFooter) backdrop else null, { backdropPosition },
                     Modifier.align(Alignment.BottomCenter).padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
                     FrostedBarAction(npString(R.string.np_07af7cb30fca), "close", false, true, onDismiss)
-                    FrostedBarAction(if (isNew) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d), "log", true, canSave) {
+                    FrostedBarAction(if (isNew) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d), "check", true, canSave) {
                             onCreate(
                                 Exercise(
                                     id = initialExercise?.id ?: UUID.randomUUID().toString(),
@@ -7197,7 +7309,6 @@ private fun NewExerciseDialog(
                 }
             }
         }
-    }
     if (musclePickerOpen) {
         MusclePickerDialog(
             primary = primaryMuscleId,
@@ -8440,15 +8551,22 @@ private fun NpDialogButton(onClick: () -> Unit, kind: NpButtonKind, label: Strin
         NpButtonKind.Destructive -> HapticStyle.DELETE
         NpButtonKind.Quiet -> HapticStyle.TICK
     }, onClick)
-    val bg = when (kind) { NpButtonKind.Primary -> White; NpButtonKind.Destructive -> Red; NpButtonKind.Quiet -> Color.Transparent }
-    val fg = when (kind) { NpButtonKind.Primary -> Bg; NpButtonKind.Destructive -> Color.White; NpButtonKind.Quiet -> Muted }
+    // Quiet = glass pill like the floating bars: translucent fill, light hairline, soft top sheen.
+    val dark = Bg.luminance() < .5f
+    val glassEdge = (if (dark) Color.White else Color(0xFF333335)).copy(alpha = .23f)
+    val glassFill = Brush.verticalGradient(if (dark) listOf(Color.White.copy(alpha = .14f), Color.White.copy(alpha = .05f))
+        else listOf(Color.Black.copy(alpha = .03f), Color.Black.copy(alpha = .08f)))
+    val bg = when (kind) { NpButtonKind.Primary -> SolidColor(White); NpButtonKind.Destructive -> SolidColor(Red); NpButtonKind.Quiet -> glassFill }
+    val fg = when (kind) { NpButtonKind.Primary -> Bg; NpButtonKind.Destructive -> Color.White; NpButtonKind.Quiet -> White }
+    val pill = RoundedCornerShape(percent = 50)
     Box(
         Modifier
             .padding(start = 8.dp)
             .heightIn(min = 44.dp)
             .alpha(if (enabled) 1f else .38f)
-            .clip(NpRadius.Small)
+            .clip(pill)
             .background(bg)
+            .then(if (kind == NpButtonKind.Quiet) Modifier.border(1.dp, glassEdge, pill) else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = click)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center
