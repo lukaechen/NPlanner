@@ -542,6 +542,7 @@
     <string name="np_ee22333397e5" formatted="false">"Format: %1$s · Send the prompt to Gemini, ChatGPT or Claude, then paste the JSON response here."</string>
     <string name="np_ee3a19e84698" formatted="false">"Regular workouts appear here. AMRAP results are in AMRAP history."</string>
     <string name="np_eef51c581083" formatted="false">"All required goals achieved. The rest of the day is yours."</string>
+    <string name="np_ef62bebe082e" formatted="false">"Share the prompt, import the answer as JSON"</string>
     <string name="np_f16dba575b22" formatted="false">"OPTIONAL · DOES NOT COUNT TOWARDS YOUR DAILY SCORE"</string>
     <string name="np_f1a3cf2f741b" formatted="false">" (Optional)"</string>
     <string name="np_f31b77ee81d2" formatted="false">"Log set"</string>

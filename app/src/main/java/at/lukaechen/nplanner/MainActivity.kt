@@ -4384,6 +4384,8 @@ private fun TrainingScreen(
             ndot = ndot,
             targetWorkoutName = targetName,
             onDismiss = { showNewExerciseDialog = false },
+            // Replaces the editor (no dialog chain): back from the import closes to the list.
+            onAiCreate = { showNewExerciseDialog = false; showAiImportDialog = true },
             onCreate = { created ->
                 onAddExercise(created, targetWorkoutForNewEx)
                 showNewExerciseDialog = false
@@ -6969,6 +6971,7 @@ private fun NewExerciseDialog(
     targetWorkoutName: String?,
     initialExercise: Exercise? = null,
     onDismiss: () -> Unit,
+    onAiCreate: (() -> Unit)? = null,
     onCreate: (Exercise) -> Unit
 ) {
     val context = LocalContext.current
@@ -7043,6 +7046,21 @@ private fun NewExerciseDialog(
                     Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Muted.copy(alpha = .35f)))
                     if (!targetWorkoutName.isNullOrBlank()) Text(npString(R.string.np_5b4eeaeb72a7, targetWorkoutName), color = Muted,
                         fontSize = NpType.Caption, modifier = Modifier.padding(top = 6.dp))
+
+                    // Shortcut to the existing AI prompt + JSON import, only when creating.
+                    if (onAiCreate != null) {
+                        Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.padding(top = 18.dp).fillMaxWidth().clip(NpRadius.Medium)
+                            .clickable(role = Role.Button, onClick = npHapticClick(onAiCreate))) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).background(Red, CircleShape))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(npString(R.string.np_8d255d3f1bd7), color = White, fontSize = NpType.Body, letterSpacing = 1.sp)
+                                    Text(npString(R.string.np_ef62bebe082e), color = Muted, fontSize = NpType.Caption)
+                                }
+                                NpIconGlyph(NpIcon.Forward, Muted, Modifier.size(16.dp))
+                            }
+                        }
+                    }
 
                     NpEyebrow(npString(R.string.np_4fbe9a060f6f), Modifier.padding(top = 26.dp))
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

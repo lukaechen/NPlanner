@@ -542,6 +542,7 @@
     <string name="np_ee22333397e5" formatted="false">"Format: %1$s · Sende die Vorlage an Gemini, ChatGPT oder Claude und füge die JSON-Antwort hier ein."</string>
     <string name="np_ee3a19e84698" formatted="false">"Klassische Workouts erscheinen hier. AMRAP-Ergebnisse findest du im AMRAP-Verlauf."</string>
     <string name="np_eef51c581083" formatted="false">"Alle Pflichtziele erreicht. Der Rest des Tages gehört dir."</string>
+    <string name="np_ef62bebe082e" formatted="false">"Prompt teilen, Antwort als JSON importieren"</string>
     <string name="np_f16dba575b22" formatted="false">"OPTIONAL · ZÄHLT NICHT ZUM TAGESSCORE"</string>
     <string name="np_f1a3cf2f741b" formatted="false">" (Optional)"</string>
     <string name="np_f31b77ee81d2" formatted="false">"Satz eintragen"</string>
