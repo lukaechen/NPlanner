@@ -111,6 +111,7 @@
     <string name="np_34a7f3d134eb" formatted="false">"TRAININGSERGEBNIS"</string>
     <string name="np_34d251f16f5b" formatted="false">"%1$s Runden in %2$s Min."</string>
     <string name="np_3541f89c389b" formatted="false">"Vorlage löschen"</string>
+    <string name="np_35bec7db746f" formatted="false">"Verlauf"</string>
     <string name="np_364cc90e77c5" formatted="false">"Gastrocnemius"</string>
     <string name="np_3655e933dceb" formatted="false">"Sekunden"</string>
     <string name="np_365b02b7539f" formatted="false">"WORKOUT PLANEN"</string>
@@ -142,6 +143,7 @@
     <string name="np_418ebf21947a" formatted="false">"RÜCKBLICK-DARSTELLUNG"</string>
     <string name="np_42a94d15d8f2" formatted="false">"+ Foto wählen"</string>
     <string name="np_42c1112fd679" formatted="false">"NPLANNER"</string>
+    <string name="np_430eac225b64" formatted="false">"Zuletzt %1$s"</string>
     <string name="np_439bad12630a" formatted="false">"Eigengewicht"</string>
     <string name="np_440c156b2409" formatted="false">"Protokoll"</string>
     <string name="np_44424b18700e" formatted="false">"Schließen"</string>
@@ -178,6 +180,7 @@
     <string name="np_51c7037a75ce" formatted="false">"VERLAUF (%1$s SÄTZE)"</string>
     <string name="np_5253512f28de" formatted="false">"In YouTube öffnen ↗"</string>
     <string name="np_532b4ce76727" formatted="false">"Verbindung fehlgeschlagen: %1$s"</string>
+    <string name="np_541a5354f7dd" formatted="false">"Läuft gerade"</string>
     <string name="np_542e47525458" formatted="false">"ENTFERNEN?"</string>
     <string name="np_55d7ec1d936c" formatted="false">"Einmal täglich bei Internetverbindung"</string>
     <string name="np_5600339b66ff" formatted="false">"%1$s ÜBUNGEN · "</string>
@@ -265,8 +268,10 @@
     <string name="np_75993db09725" formatted="false">"Hauptmuskel"</string>
     <string name="np_761fc34088c6" formatted="false">"Abgeschlossene Workouts erscheinen hier."</string>
     <string name="np_7662a4352ac6" formatted="false">"Ziel-Gewicht (kg)"</string>
+    <string name="np_76a0a8d3790d" formatted="false">"NEU DIESEN MONAT"</string>
     <string name="np_7704a2ed7811" formatted="false">"%1$s Runden"</string>
     <string name="np_77400e4f0ec5" formatted="false">"Ausführungsschritte · eine Zeile pro Schritt"</string>
+    <string name="np_774ee3f1d3c3" formatted="false">"WORKOUTS"</string>
     <string name="np_77c51fce099a" formatted="false">" kg"</string>
     <string name="np_78b296080ae2" formatted="false">"Name der Übung"</string>
     <string name="np_78ba515b2614" formatted="false">"Kreis"</string>
@@ -275,6 +280,7 @@
     <string name="np_7a61498caf47" formatted="false">"Selbst zusammenstellen"</string>
     <string name="np_7a82603f955e" formatted="false">"%1$s · AMRAP · %2$s Min. · %3$s Runden"</string>
     <string name="np_7a9f1f7e8ce8" formatted="false">"KI-Prompt erstellen  ↗"</string>
+    <string name="np_7abd52ad1ccd" formatted="false">"Noch nicht trainiert"</string>
     <string name="np_7af3a3ab6306" formatted="false">"BACKUP WIEDERHERSTELLEN"</string>
     <string name="np_7b614cb2eba5" formatted="false">"Vordere Schulter"</string>
     <string name="np_7ba1f7ddbcf7" formatted="false">"Einmalig"</string>
@@ -349,12 +355,14 @@
     <string name="np_9df6718de96c" formatted="false">"Endgültig löschen"</string>
     <string name="np_9e8be764359c" formatted="false">"AUSFÜHRUNG"</string>
     <string name="np_9efdcfb98021" formatted="false">"+ ÜBUNG"</string>
+    <string name="np_9f36593a54ff" formatted="false">"Erstes Training"</string>
     <string name="np_9f521292df82" formatted="false">"+ WORKOUT ANLEGEN"</string>
     <string name="np_9ff8f89a6660" formatted="false">"Optional (Bonus)"</string>
     <string name="np_a001ef56f69c" formatted="false">"ÜBUNGEN"</string>
     <string name="np_a0b60ec855e9" formatted="false">"Bezeichnung"</string>
     <string name="np_a26b53ae58e2" formatted="false">"Externer Medienlink (HTTPS)"</string>
     <string name="np_a31fbb1a8dfd" formatted="false">"%1$s Wiederholungen"</string>
+    <string name="np_a3a09fdcd6e0" formatted="false">"Tippen öffnet, gedrückt halten bearbeitet."</string>
     <string name="np_a4565af537e2" formatted="false">"Zurücksetzen"</string>
     <string name="np_a4b078f9eb7b" formatted="false">"Von"</string>
     <string name="np_a4d267c75665" formatted="false">"KI-IMPORT"</string>
@@ -526,6 +534,7 @@
     <string name="np_ee22333397e5" formatted="false">"Format: %1$s · Sende die Vorlage an Gemini, ChatGPT oder Claude und füge die JSON-Antwort hier ein."</string>
     <string name="np_ee3a19e84698" formatted="false">"Klassische Workouts erscheinen hier. AMRAP-Ergebnisse findest du im AMRAP-Verlauf."</string>
     <string name="np_eef51c581083" formatted="false">"Alle Pflichtziele erreicht. Der Rest des Tages gehört dir."</string>
+    <string name="np_efe3c020fb80" formatted="false">"%1$s seit Start · %2$s Trainings"</string>
     <string name="np_f16dba575b22" formatted="false">"OPTIONAL · ZÄHLT NICHT ZUM TAGESSCORE"</string>
     <string name="np_f1a3cf2f741b" formatted="false">" (Optional)"</string>
     <string name="np_f31b77ee81d2" formatted="false">"Satz eintragen"</string>
@@ -542,6 +551,7 @@
     <string name="np_f7fb4627b990" formatted="false">" · Optional"</string>
     <string name="np_f8777d668985" formatted="false">"Einzelsätze ausblenden ⌃"</string>
     <string name="np_f8e9c756eaa2" formatted="false">"Sonntag"</string>
+    <string name="np_f9649d0a675a" formatted="false">"Lege dein erstes Workout an. Es bleibt gespeichert und ist danach mit einem Tipp startklar."</string>
     <string name="np_fa8cfe70e1e3" formatted="false">"Einheiten"</string>
     <string name="np_fae16c3927d1" formatted="false">"TEILWEISE"</string>
     <string name="np_fba7bf471cf9" formatted="false">"Ohne Trainingsverlauf, separat wiederverwendbar."</string>
