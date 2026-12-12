@@ -4042,7 +4042,7 @@ private fun TrainingScreen(
                     }
                 }
                 if (records.isEmpty()) EmptyState(npString(R.string.np_17e45c81cc42), Modifier.padding(top = 10.dp))
-                // Newest records first; tiles show the last training days as columns and the value big.
+                // Newest records first; tiles show the value big with its unit apart, date and gain below. No graphic (Luke).
                 records.chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         pair.forEach { entry ->
@@ -5621,23 +5621,33 @@ private fun ExerciseStat(label: String, value: String, modifier: Modifier, note:
     }
 }
 
-/** Record tile: name, the last training days as columns (record day white), then best value big with its gain. */
+/** Record tile: name, then the number big with its unit set apart, record date and gain on one line. No graphic. */
 @Composable
 private fun RecordTile(entry: RecordEntry, modifier: Modifier, onClick: () -> Unit) {
-    Surface(modifier.height(164.dp).clip(NpRadius.Medium).clickable(onClick = npHapticClick(onClick)),
+    Surface(modifier.height(156.dp).clip(NpRadius.Medium).clickable(onClick = npHapticClick(onClick)),
         color = Panel, shape = NpRadius.Medium) {
         Column(Modifier.padding(14.dp)) {
             Text(entry.exercise.name, color = White, fontSize = NpType.Body, fontWeight = FontWeight.Medium, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
             Spacer(Modifier.weight(1f))
-            RecordBars(entry.trend, Modifier.fillMaxWidth().height(26.dp))
-            Text(recordDateLabel(entry.date), color = Muted, fontSize = NpType.Caption, maxLines = 1,
-                modifier = Modifier.padding(top = 10.dp))
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                DisplayTitle(entry.value.uppercase(npLocale()), LocalNdot.current, Modifier.weight(1f, fill = false), 20.sp)
-                recordGainText(entry.exercise, entry.trend)?.let { GainPill(it, Modifier.padding(start = 6.dp)) }
+            RecordValue(entry.value, 30.sp)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(recordDateLabel(entry.date), color = Muted, fontSize = NpType.Caption, maxLines = 1, modifier = Modifier.weight(1f))
+                recordGainText(entry.exercise, entry.trend)?.let { GainPill(it) }
             }
         }
+    }
+}
+
+/** Record value split into the leading number (heading font, big) and the rest as a small muted unit, e.g. "80" + "KG × 8". */
+@Composable
+private fun RecordValue(value: String, size: TextUnit) {
+    val number = value.substringBefore(' ')
+    val unit = value.substringAfter(' ', "").uppercase(npLocale())
+    Row(verticalAlignment = Alignment.Bottom) {
+        DisplayTitle(number.uppercase(npLocale()), LocalNdot.current, Modifier.weight(1f, fill = false), size)
+        if (unit.isNotEmpty()) Text(unit, color = Muted, fontSize = NpType.Body, letterSpacing = .6.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = (size.value * .14f).dp))
     }
 }
 
@@ -5656,28 +5666,6 @@ private fun GainPill(text: String, modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.width(5.dp))
             Text(text, color = White, fontSize = NpType.Caption, maxLines = 1)
-        }
-    }
-}
-
-/** Best value of the last training days as rounded columns; the record day is white, the rest grey. */
-@Composable
-private fun RecordBars(trend: List<Float>, modifier: Modifier, maxBars: Int = 8) {
-    val values = trend.takeLast(maxBars)
-    val bestIndex = values.indices.maxByOrNull { values[it] } ?: -1
-    val dim = Muted.copy(alpha = .35f)
-    Canvas(modifier) {
-        if (values.isEmpty()) return@Canvas
-        val lo = values.minOrNull() ?: 0f
-        val hi = values.maxOrNull() ?: 0f
-        val gap = 4.dp.toPx()
-        val barW = ((size.width - gap * (maxBars - 1)) / maxBars).coerceAtLeast(2f)
-        val startX = size.width - values.size * barW - (values.size - 1) * gap
-        values.forEachIndexed { i, v ->
-            val ratio = if (hi > lo) .28f + .72f * (v - lo) / (hi - lo) else 1f
-            val h = size.height * ratio
-            drawRoundRect(if (i == bestIndex) White else dim, Offset(startX + i * (barW + gap), size.height - h),
-                Size(barW, h), CornerRadius(barW / 2f))
         }
     }
 }
@@ -6702,7 +6690,7 @@ private fun ExerciseDetailDialog(
                 DisplayTitle(exercise.name.uppercase(npLocale()), ndot, Modifier.padding(top = 8.dp), NpType.Headline)
                 Text(npMuscleLabel(exercise.muscle), color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 4.dp))
 
-                // Record as the hero: value big, gain and date, best days as columns.
+                // Record as the hero: value big with unit apart, date and gain. No graphic.
                 Surface(color = Panel, shape = NpRadius.Large, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
                     Column(Modifier.padding(20.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6710,10 +6698,9 @@ private fun ExerciseDetailDialog(
                             best?.second?.let { Text(recordDateLabel(it, true), color = Muted, fontSize = NpType.Caption) }
                         }
                         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
-                            DisplayTitle((best?.first ?: "–").uppercase(npLocale()), ndot, Modifier.weight(1f, fill = false), 32.sp)
-                            gain?.let { GainPill(it, Modifier.padding(start = 10.dp, bottom = 5.dp)) }
+                            Box(Modifier.weight(1f)) { RecordValue(best?.first ?: "–", NpType.Display) }
+                            gain?.let { GainPill(it, Modifier.padding(start = 10.dp, bottom = 8.dp)) }
                         }
-                        if (trend.size > 1) RecordBars(trend, Modifier.padding(top = 16.dp).fillMaxWidth().height(44.dp))
                         Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(1.dp).background(Muted.copy(alpha = .18f)))
                         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
