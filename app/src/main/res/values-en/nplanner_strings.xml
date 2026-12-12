@@ -69,6 +69,7 @@
     <string name="np_21199640e8ea" formatted="false">"Flexible weekly goal · %1$s× per week%2$s"</string>
     <string name="np_223bca3610fc" formatted="false">"Backup saved successfully"</string>
     <string name="np_223dfb13b951" formatted="false">"Gluteus minimus"</string>
+    <string name="np_2275b1bbdb2c" formatted="false">"SETS"</string>
     <string name="np_228d2ab8ff7e" formatted="false">"Running"</string>
     <string name="np_22bdf47be3fd" formatted="false">"Thu"</string>
     <string name="np_237d426ca60f" formatted="false">"Weight (kg)"</string>
@@ -112,6 +113,7 @@
     <string name="np_34d251f16f5b" formatted="false">"%1$s rounds in %2$s min"</string>
     <string name="np_3541f89c389b" formatted="false">"Delete template"</string>
     <string name="np_35bec7db746f" formatted="false">"History"</string>
+    <string name="np_36136194ef1f" formatted="false">"SINCE START"</string>
     <string name="np_364cc90e77c5" formatted="false">"Gastrocnemius"</string>
     <string name="np_3655e933dceb" formatted="false">"Seconds"</string>
     <string name="np_365b02b7539f" formatted="false">"PLAN YOUR WORKOUT"</string>
@@ -410,6 +412,7 @@
     <string name="np_b5e5727b7dfd" formatted="false">".json file"</string>
     <string name="np_b68b2c65027e" formatted="false">"Upper chest"</string>
     <string name="np_b6dafaa1c8b5" formatted="false">"Dots"</string>
+    <string name="np_b6e6068ab1d9" formatted="false">"Save set"</string>
     <string name="np_b6fe7f5e7917" formatted="false">"Training"</string>
     <string name="np_b70dbc20af23" formatted="false">"NEW"</string>
     <string name="np_b730f7bffbc0" formatted="false">"No goal"</string>
@@ -443,6 +446,7 @@
     <string name="np_c235598fe990" formatted="false">"This session and its sets will be deleted. Records are recalculated. Workouts and templates are kept."</string>
     <string name="np_c2c726a4f959" formatted="false">"2 h"</string>
     <string name="np_c2cce2114451" formatted="false">"Abs &amp; Core"</string>
+    <string name="np_c34a4b21258a" formatted="false">"Tap opens · hold edits · drag sorts"</string>
     <string name="np_c3d9640af515" formatted="false">"Skipped today"</string>
     <string name="np_c44923907ba8" formatted="false">"%1$s/%2$s exercises added."</string>
     <string name="np_c45203d53584" formatted="false">"Repetitions (bodyweight)"</string>
@@ -453,6 +457,7 @@
     <string name="np_c6cc1e126c5e" formatted="false">"Trapezius"</string>
     <string name="np_c710983cc05f" formatted="false">"PLANNED FOR TODAY"</string>
     <string name="np_c7618bdb3fde" formatted="false">"30 min"</string>
+    <string name="np_c7b87240d12c" formatted="false">"RECORD"</string>
     <string name="np_c80854a748cc" formatted="false">"Delete past AMRAP"</string>
     <string name="np_c843c5c939d0" formatted="false">"FINISH WORKOUT"</string>
     <string name="np_c8b0363f9a47" formatted="false">"Backup · Google Drive"</string>
@@ -552,6 +557,7 @@
     <string name="np_f8777d668985" formatted="false">"Hide individual sets ⌃"</string>
     <string name="np_f8e9c756eaa2" formatted="false">"Sunday"</string>
     <string name="np_f9649d0a675a" formatted="false">"Create your first workout. It stays saved and starts with one tap."</string>
+    <string name="np_fa3966c58253" formatted="false">"LAST"</string>
     <string name="np_fa8cfe70e1e3" formatted="false">"Sessions"</string>
     <string name="np_fae16c3927d1" formatted="false">"PARTIAL"</string>
     <string name="np_fba7bf471cf9" formatted="false">"Reusable separately, without workout history."</string>
