@@ -355,6 +355,7 @@
     <string name="np_9df6718de96c" formatted="false">"Endgültig löschen"</string>
     <string name="np_9e8be764359c" formatted="false">"AUSFÜHRUNG"</string>
     <string name="np_9efdcfb98021" formatted="false">"+ ÜBUNG"</string>
+    <string name="np_9f36593a54ff" formatted="false">"Erstes Training"</string>
     <string name="np_9f521292df82" formatted="false">"+ WORKOUT ANLEGEN"</string>
     <string name="np_9ff8f89a6660" formatted="false">"Optional (Bonus)"</string>
     <string name="np_a001ef56f69c" formatted="false">"ÜBUNGEN"</string>
@@ -533,6 +534,7 @@
     <string name="np_ee22333397e5" formatted="false">"Format: %1$s · Sende die Vorlage an Gemini, ChatGPT oder Claude und füge die JSON-Antwort hier ein."</string>
     <string name="np_ee3a19e84698" formatted="false">"Klassische Workouts erscheinen hier. AMRAP-Ergebnisse findest du im AMRAP-Verlauf."</string>
     <string name="np_eef51c581083" formatted="false">"Alle Pflichtziele erreicht. Der Rest des Tages gehört dir."</string>
+    <string name="np_efe3c020fb80" formatted="false">"%1$s seit Start · %2$s Trainings"</string>
     <string name="np_f16dba575b22" formatted="false">"OPTIONAL · ZÄHLT NICHT ZUM TAGESSCORE"</string>
     <string name="np_f1a3cf2f741b" formatted="false">" (Optional)"</string>
     <string name="np_f31b77ee81d2" formatted="false">"Satz eintragen"</string>

@@ -355,6 +355,7 @@
     <string name="np_9df6718de96c" formatted="false">"Delete permanently"</string>
     <string name="np_9e8be764359c" formatted="false">"INSTRUCTIONS"</string>
     <string name="np_9efdcfb98021" formatted="false">"+ EXERCISE"</string>
+    <string name="np_9f36593a54ff" formatted="false">"First session"</string>
     <string name="np_9f521292df82" formatted="false">"+ CREATE WORKOUT"</string>
     <string name="np_9ff8f89a6660" formatted="false">"Optional (bonus)"</string>
     <string name="np_a001ef56f69c" formatted="false">"EXERCISES"</string>
@@ -533,6 +534,7 @@
     <string name="np_ee22333397e5" formatted="false">"Format: %1$s · Send the prompt to Gemini, ChatGPT or Claude, then paste the JSON response here."</string>
     <string name="np_ee3a19e84698" formatted="false">"Regular workouts appear here. AMRAP results are in AMRAP history."</string>
     <string name="np_eef51c581083" formatted="false">"All required goals achieved. The rest of the day is yours."</string>
+    <string name="np_efe3c020fb80" formatted="false">"%1$s since start · %2$s sessions"</string>
     <string name="np_f16dba575b22" formatted="false">"OPTIONAL · DOES NOT COUNT TOWARDS YOUR DAILY SCORE"</string>
     <string name="np_f1a3cf2f741b" formatted="false">" (Optional)"</string>
     <string name="np_f31b77ee81d2" formatted="false">"Log set"</string>

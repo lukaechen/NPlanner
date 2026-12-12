@@ -151,7 +151,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.91.1"
+private const val NPLANNER_VERSION = "0.92.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -5573,7 +5573,7 @@ private fun WorkoutExerciseStack(
 
 private class RecordEntry(val exercise: Exercise, val value: String, val date: String, val trend: List<Float>)
 
-/** Best value per training day, last 8 days, in the unit the record is measured in. */
+/** Best value per training day, oldest first, in the unit the record is measured in. */
 private fun recordTrend(ex: Exercise, logs: List<ExerciseLog>): List<Float> =
     logs.groupBy { it.date }.toSortedMap().values.map { day ->
         day.maxOf { log -> when (ex.kind) {
@@ -5582,11 +5582,25 @@ private fun recordTrend(ex: Exercise, logs: List<ExerciseLog>): List<Float> =
             ExerciseKind.TIMED -> if (ex.targetReps > 1) log.reps.toFloat() else log.seconds.toFloat()
             else -> log.reps.toFloat()
         } }
-    }.takeLast(8)
+    }
+
+/** "+7,5 kg seit Start · 8 Trainings": progress from the first training day to the best day. */
+private fun recordProgressText(ex: Exercise, trend: List<Float>): String {
+    if (trend.size < 2) return npString(R.string.np_9f36593a54ff)
+    val delta = (trend.maxOrNull() ?: 0f) - trend.first()
+    val amount = when (ex.kind) {
+        ExerciseKind.WEIGHT -> fmtKg(delta)
+        ExerciseKind.CARDIO -> npString(R.string.np_0e961ac28402, (delta / 60f).roundToInt())
+        ExerciseKind.TIMED -> if (ex.targetReps > 1) npString(R.string.np_6a8982ba88d0, delta.roundToInt())
+            else npString(R.string.np_7f854c57c3cb, delta.roundToInt())
+        else -> npString(R.string.np_6a8982ba88d0, delta.roundToInt())
+    }
+    return npString(R.string.np_efe3c020fb80, (if (delta > 0f) "+" else "±") + amount, trend.size)
+}
 
 @Composable
 private fun RecordTile(entry: RecordEntry, fresh: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Surface(modifier.height(176.dp).clip(NpRadius.Medium).clickable(onClick = npHapticClick(onClick)),
+    Surface(modifier.height(164.dp).clip(NpRadius.Medium).clickable(onClick = npHapticClick(onClick)),
         color = Panel, shape = NpRadius.Medium) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -5600,34 +5614,8 @@ private fun RecordTile(entry: RecordEntry, fresh: Boolean, modifier: Modifier, o
             DisplayTitle(entry.value.uppercase(npLocale()), LocalNdot.current, fontSize = 20.sp)
             Text(runCatching { LocalDate.parse(entry.date).format(DateTimeFormatter.ofPattern("d. MMM yyyy", npLocale())) }
                 .getOrDefault(entry.date), color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 2.dp))
-            RecordTrendDots(entry.trend, Modifier.padding(top = 10.dp).fillMaxWidth().height(26.dp))
-        }
-    }
-}
-
-/** Dot-matrix trend: one column per training day, lit dots scale from the lowest to the best value. */
-@Composable
-private fun RecordTrendDots(values: List<Float>, modifier: Modifier) {
-    val dim = Muted.copy(alpha = .22f)
-    Canvas(modifier) {
-        val rows = 4
-        val cols = 8
-        val lo = values.minOrNull() ?: 0f
-        val hi = values.maxOrNull() ?: 0f
-        val stepX = size.width / cols
-        val stepY = size.height / rows
-        val radius = minOf(stepX, stepY) * .3f
-        val offset = cols - values.size
-        for (c in 0 until cols) {
-            val v = values.getOrNull(c - offset)
-            val level = when {
-                v == null -> 0
-                hi > lo -> ((v - lo) / (hi - lo) * (rows - 1)).roundToInt() + 1
-                else -> rows
-            }
-            for (r in 0 until rows) {
-                drawCircle(if (r < level) White else dim, radius, Offset(stepX * (c + .5f), size.height - stepY * (r + .5f)))
-            }
+            Text(recordProgressText(entry.exercise, entry.trend), color = White, fontSize = NpType.Caption, maxLines = 2,
+                modifier = Modifier.padding(top = 10.dp))
         }
     }
 }
