@@ -26,6 +26,7 @@
     <string name="np_0d949b4e9677" formatted="false">"4 Std."</string>
     <string name="np_0e20248ad581" formatted="false">"JSON importieren  ↗"</string>
     <string name="np_0e961ac28402" formatted="false">"%1$s Min."</string>
+    <string name="np_0f7f84ddb96e" formatted="false">"MUSKELN"</string>
     <string name="np_0fd0d5762ce7" formatted="false">"Großer Gesäßmuskel"</string>
     <string name="np_100f6c24201b" formatted="false">"Aus Katalog hinzufügen"</string>
     <string name="np_104f3bfdc340" formatted="false">"Bearbeiten"</string>
@@ -40,6 +41,7 @@
     <string name="np_1176c327052b" formatted="false">"Alle anzeigen (%1$s)"</string>
     <string name="np_1221f3fe1563" formatted="false">"%1$s Sätze in dieser Einheit"</string>
     <string name="np_12922384ee76" formatted="false">"WORKOUT ENTFERNEN?"</string>
+    <string name="np_12b67bb6f916" formatted="false">"NEUE ÜBUNG"</string>
     <string name="np_133ef6da2558" formatted="false">"VORLAGE BEARBEITEN"</string>
     <string name="np_1389845b02c0" formatted="false">"kg"</string>
     <string name="np_147fca586077" formatted="false">"Rudern"</string>
@@ -113,7 +115,6 @@
     <string name="np_34d251f16f5b" formatted="false">"%1$s Runden in %2$s Min."</string>
     <string name="np_3541f89c389b" formatted="false">"Vorlage löschen"</string>
     <string name="np_35bec7db746f" formatted="false">"Verlauf"</string>
-    <string name="np_36136194ef1f" formatted="false">"SEIT BEGINN"</string>
     <string name="np_364cc90e77c5" formatted="false">"Gastrocnemius"</string>
     <string name="np_3655e933dceb" formatted="false">"Sekunden"</string>
     <string name="np_365b02b7539f" formatted="false">"WORKOUT PLANEN"</string>
@@ -414,7 +415,6 @@
     <string name="np_b6dafaa1c8b5" formatted="false">"Punkte"</string>
     <string name="np_b6e6068ab1d9" formatted="false">"Satz speichern"</string>
     <string name="np_b6fe7f5e7917" formatted="false">"Training"</string>
-    <string name="np_b70dbc20af23" formatted="false">"NEU"</string>
     <string name="np_b730f7bffbc0" formatted="false">"Kein Ziel"</string>
     <string name="np_b7a874a0db72" formatted="false">"Zeit (Sek.)"</string>
     <string name="np_b7e25217cedd" formatted="false">"%1$s ausgewählt"</string>
@@ -466,6 +466,7 @@
     <string name="np_c9b65d142c19" formatted="false">"VORLAGE ENTFERNEN?"</string>
     <string name="np_ca4712174561" formatted="false">"Dauer in Sekunden"</string>
     <string name="np_ccb58b229959" formatted="false">"Workouts"</string>
+    <string name="np_cd672d0e26c4" formatted="false">"ZIEL"</string>
     <string name="np_cdeb4e508090" formatted="false">"Bizeps"</string>
     <string name="np_ce23a78c5616" formatted="false">"%02d:%02d"</string>
     <string name="np_ce9e650ed816" formatted="false">"Beenden"</string>
@@ -514,6 +515,7 @@
     <string name="np_e0ad4c95450e" formatted="false">"Vergangenes Workout löschen"</string>
     <string name="np_e1e41fb2b17a" formatted="false">"FOTO ODER VIDEO"</string>
     <string name="np_e33efa2b3499" formatted="false">"Training pausieren"</string>
+    <string name="np_e3417b4e7753" formatted="false">"ÜBUNG BEARBEITEN"</string>
     <string name="np_e35fa12ca640" formatted="false">"Anzeige auf dem Heute-Bildschirm."</string>
     <string name="np_e36d2e63597b" formatted="false">"%1$s Std."</string>
     <string name="np_e4e95c845760" formatted="false">"Test-Modus aktiv · %1$s× pro Woche%2$s"</string>
@@ -540,6 +542,7 @@
     <string name="np_ee22333397e5" formatted="false">"Format: %1$s · Sende die Vorlage an Gemini, ChatGPT oder Claude und füge die JSON-Antwort hier ein."</string>
     <string name="np_ee3a19e84698" formatted="false">"Klassische Workouts erscheinen hier. AMRAP-Ergebnisse findest du im AMRAP-Verlauf."</string>
     <string name="np_eef51c581083" formatted="false">"Alle Pflichtziele erreicht. Der Rest des Tages gehört dir."</string>
+    <string name="np_ef62bebe082e" formatted="false">"Prompt teilen, Antwort als JSON importieren"</string>
     <string name="np_f16dba575b22" formatted="false">"OPTIONAL · ZÄHLT NICHT ZUM TAGESSCORE"</string>
     <string name="np_f1a3cf2f741b" formatted="false">" (Optional)"</string>
     <string name="np_f31b77ee81d2" formatted="false">"Satz eintragen"</string>
