@@ -26,6 +26,7 @@
     <string name="np_0d949b4e9677" formatted="false">"4 h"</string>
     <string name="np_0e20248ad581" formatted="false">"Import JSON  ↗"</string>
     <string name="np_0e961ac28402" formatted="false">"%1$s min"</string>
+    <string name="np_0f7f84ddb96e" formatted="false">"MUSCLES"</string>
     <string name="np_0fd0d5762ce7" formatted="false">"Gluteus maximus"</string>
     <string name="np_100f6c24201b" formatted="false">"Add from catalog"</string>
     <string name="np_104f3bfdc340" formatted="false">"Edit"</string>
@@ -40,6 +41,7 @@
     <string name="np_1176c327052b" formatted="false">"Show all (%1$s)"</string>
     <string name="np_1221f3fe1563" formatted="false">"%1$s sets this session"</string>
     <string name="np_12922384ee76" formatted="false">"DELETE WORKOUT?"</string>
+    <string name="np_12b67bb6f916" formatted="false">"NEW EXERCISE"</string>
     <string name="np_133ef6da2558" formatted="false">"EDIT TEMPLATE"</string>
     <string name="np_1389845b02c0" formatted="false">"kg"</string>
     <string name="np_147fca586077" formatted="false">"Rowing"</string>
@@ -113,7 +115,6 @@
     <string name="np_34d251f16f5b" formatted="false">"%1$s rounds in %2$s min"</string>
     <string name="np_3541f89c389b" formatted="false">"Delete template"</string>
     <string name="np_35bec7db746f" formatted="false">"History"</string>
-    <string name="np_36136194ef1f" formatted="false">"SINCE START"</string>
     <string name="np_364cc90e77c5" formatted="false">"Gastrocnemius"</string>
     <string name="np_3655e933dceb" formatted="false">"Seconds"</string>
     <string name="np_365b02b7539f" formatted="false">"PLAN YOUR WORKOUT"</string>
@@ -414,7 +415,6 @@
     <string name="np_b6dafaa1c8b5" formatted="false">"Dots"</string>
     <string name="np_b6e6068ab1d9" formatted="false">"Save set"</string>
     <string name="np_b6fe7f5e7917" formatted="false">"Training"</string>
-    <string name="np_b70dbc20af23" formatted="false">"NEW"</string>
     <string name="np_b730f7bffbc0" formatted="false">"No goal"</string>
     <string name="np_b7a874a0db72" formatted="false">"Time (sec)"</string>
     <string name="np_b7e25217cedd" formatted="false">"%1$s selected"</string>
@@ -466,6 +466,7 @@
     <string name="np_c9b65d142c19" formatted="false">"DELETE TEMPLATE?"</string>
     <string name="np_ca4712174561" formatted="false">"Duration in seconds"</string>
     <string name="np_ccb58b229959" formatted="false">"Workouts"</string>
+    <string name="np_cd672d0e26c4" formatted="false">"TARGET"</string>
     <string name="np_cdeb4e508090" formatted="false">"Biceps"</string>
     <string name="np_ce23a78c5616" formatted="false">"%02d:%02d"</string>
     <string name="np_ce9e650ed816" formatted="false">"Finish"</string>
@@ -514,6 +515,7 @@
     <string name="np_e0ad4c95450e" formatted="false">"Delete past workout"</string>
     <string name="np_e1e41fb2b17a" formatted="false">"PHOTO OR VIDEO"</string>
     <string name="np_e33efa2b3499" formatted="false">"Pause workout"</string>
+    <string name="np_e3417b4e7753" formatted="false">"EDIT EXERCISE"</string>
     <string name="np_e35fa12ca640" formatted="false">"Display on the Today screen."</string>
     <string name="np_e36d2e63597b" formatted="false">"%1$s h"</string>
     <string name="np_e4e95c845760" formatted="false">"Test mode active · %1$s× per week%2$s"</string>
