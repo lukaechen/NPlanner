@@ -151,7 +151,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.91.0"
+private const val NPLANNER_VERSION = "0.91.1"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3762,9 +3762,10 @@ private fun TrainingScreen(
 
                 // Workouts are kept plans: one tap on the round button starts live training.
                 SectionLabel(npString(R.string.np_774ee3f1d3c3), topPadding = 24.dp, bottomPadding = 10.dp)
-                val plans = workouts.filter { it.kind != WorkoutKind.AMRAP }
-                val lastDone = remember(pastWorkouts) {
-                    pastWorkouts.groupBy { it.optString("workoutId") }.mapValues { (_, runs) ->
+                // AMRAP workouts (e.g. Cindy) are plans too; they start with the timer only.
+                val plans = workouts
+                val lastDone = remember(pastWorkouts, amrapResults) {
+                    (pastWorkouts + amrapResults).groupBy { it.optString("workoutId") }.mapValues { (_, runs) ->
                         runs.maxOf { r -> if (r.optBoolean("legacy")) runCatching {
                             LocalDate.parse(r.optString("legacyDate")).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                         }.getOrDefault(0L) else r.optLong("endedAt") }
@@ -3776,7 +3777,9 @@ private fun TrainingScreen(
                         val count = workout.exerciseIds.count { id -> exercises.any { it.id == id } }
                         val running = workout.id == activeWorkoutSessionId
                         val last = lastDone[workout.id]?.takeIf { it > 0L }
-                        val subtitle = "$count ${npString(R.string.np_bd0ffd87acdf)} · " + when {
+                        val amrap = workout.kind == WorkoutKind.AMRAP
+                        val subtitle = (if (amrap) "AMRAP · ${workout.durationSeconds / 60} min · " else "") +
+                            "$count ${npString(R.string.np_bd0ffd87acdf)} · " + when {
                             running -> npString(R.string.np_541a5354f7dd)
                             last != null -> npString(R.string.np_430eac225b64,
                                 java.text.SimpleDateFormat("d. MMM", npLocale()).format(java.util.Date(last)))
@@ -3786,7 +3789,7 @@ private fun TrainingScreen(
                             canStart = count > 0 && (activeWorkoutSessionId == null || running),
                             onOpen = { openWorkoutId = workout.id },
                             onEdit = { editingWorkout = workout },
-                            onStartLog = { beginWorkout(workout.id, WorkoutLoggingMode.LOG) },
+                            onStartLog = if (amrap) null else ({ beginWorkout(workout.id, WorkoutLoggingMode.LOG) }),
                             onStartLive = { beginWorkout(workout.id, WorkoutLoggingMode.LIVE) })
                     }
                 }
@@ -5632,7 +5635,7 @@ private fun RecordTrendDots(values: List<Float>, modifier: Modifier) {
 /** Workout card: name in the heading font, one status line, round start button for one-tap live training. */
 @Composable
 private fun WorkoutPlanCard(name: String, subtitle: String, running: Boolean, canStart: Boolean,
-    onOpen: () -> Unit, onEdit: () -> Unit, onStartLog: () -> Unit, onStartLive: () -> Unit) {
+    onOpen: () -> Unit, onEdit: () -> Unit, onStartLog: (() -> Unit)?, onStartLive: () -> Unit) {
     Surface(Modifier.fillMaxWidth().clip(NpRadius.Medium).combinedClickable(onClick = npHapticClick(onOpen),
         onLongClick = npActionWithHaptics(HapticStyle.CONFIRM, onEdit)), color = Panel, shape = NpRadius.Medium) {
         Row(Modifier.heightIn(min = 84.dp).padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
@@ -5649,13 +5652,15 @@ private fun WorkoutPlanCard(name: String, subtitle: String, running: Boolean, ca
             }
             if (canStart) {
                 Spacer(Modifier.width(12.dp))
-                Box(Modifier.size(44.dp).clip(CircleShape).background(Panel2)
-                    .clickable(role = Role.Button, onClick = npActionWithHaptics(HapticStyle.CONFIRM, onStartLog))
-                    .semantics { contentDescription = npString(R.string.np_440c156b2409) },
-                    contentAlignment = Alignment.Center) {
-                    SessionControlGlyph("log", White)
+                if (onStartLog != null) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Panel2)
+                        .clickable(role = Role.Button, onClick = npActionWithHaptics(HapticStyle.CONFIRM, onStartLog))
+                        .semantics { contentDescription = npString(R.string.np_440c156b2409) },
+                        contentAlignment = Alignment.Center) {
+                        SessionControlGlyph("log", White)
+                    }
+                    Spacer(Modifier.width(8.dp))
                 }
-                Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(52.dp).clip(CircleShape).background(White)
                     .clickable(role = Role.Button, onClick = npActionWithHaptics(HapticStyle.CONFIRM, onStartLive))
                     .semantics { contentDescription = npString(R.string.np_edca60b8e2fc) },
