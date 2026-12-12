@@ -52,6 +52,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -129,6 +130,7 @@ import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -7701,6 +7703,7 @@ private fun SetupScreen(
     val density = LocalDensity.current
     val latestRules by rememberUpdatedState(rules)
     val latestOnMove by rememberUpdatedState(onMove)
+    val settleScope = rememberCoroutineScope()
     var draggedId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var itemHeightPx by remember { mutableFloatStateOf(with(density) { 68.dp.toPx() }) }
@@ -7742,8 +7745,10 @@ private fun SetupScreen(
                 EmptyState(npString(R.string.np_adf9b9b52535), Modifier.padding(18.dp))
             }
         } else {
-            rules.forEachIndexed { index, rule ->
+            rules.forEachIndexed { index, rule -> key(rule.id) {
                 val isDragging = draggedId == rule.id
+                // Restabstand zwischen Finger und Zielplatz, gleitet nach dem Loslassen auf 0.
+                val settleY = remember { Animatable(0f) }
                 val stepPx = itemHeightPx + itemSpacingPx
 
                 val targetShiftPx = when {
@@ -7752,9 +7757,10 @@ private fun SetupScreen(
                     draggedFromIndex > targetDropIndex && index in targetDropIndex until draggedFromIndex -> stepPx
                     else -> 0f
                 }
+                // Nach dem Ablegen springen die Nachbarn sofort zurück: das Layout hat sie bereits umsortiert.
                 val animatedShiftY by animateFloatAsState(
                     targetValue = targetShiftPx,
-                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                    animationSpec = if (draggedId == null) snap() else tween(durationMillis = 160, easing = FastOutSlowInEasing),
                     label = "reorder_shift"
                 )
 
@@ -7770,13 +7776,14 @@ private fun SetupScreen(
                         }
                         .zIndex(if (isDragging) 10f else 0f)
                         .graphicsLayer {
-                            translationY = if (isDragging) dragOffsetY else animatedShiftY
+                            translationY = if (isDragging) dragOffsetY else (if (draggedId == null) 0f else animatedShiftY) + settleY.value
                             scaleX = if (isDragging) 1.025f else 1f
                             scaleY = if (isDragging) 1.025f else 1f
                         }
                         .pointerInput(rule.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
+                                    settleScope.launch(start = CoroutineStart.UNDISPATCHED) { settleY.snapTo(0f) }
                                     draggedId = rule.id
                                     dragOffsetY = 0f
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -7786,6 +7793,11 @@ private fun SetupScreen(
                                     if (fromIdx >= 0) {
                                         val step = (itemHeightPx + itemSpacingPx).coerceAtLeast(1f)
                                         val toIdx = (fromIdx + (dragOffsetY / step).roundToInt()).coerceIn(0, latestRules.lastIndex)
+                                        val residual = dragOffsetY - (toIdx - fromIdx) * step
+                                        settleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                            settleY.snapTo(residual)
+                                            settleY.animateTo(0f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
+                                        }
                                         if (toIdx != fromIdx) {
                                             latestOnMove(fromIdx, toIdx)
                                         }
@@ -7794,6 +7806,11 @@ private fun SetupScreen(
                                     dragOffsetY = 0f
                                 },
                                 onDragCancel = {
+                                    val residual = dragOffsetY
+                                    settleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        settleY.snapTo(residual)
+                                        settleY.animateTo(0f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
+                                    }
                                     draggedId = null
                                     dragOffsetY = 0f
                                 },
@@ -7835,7 +7852,7 @@ private fun SetupScreen(
                         }
                     }
                 }
-            }
+            } }
         }
 
         if (rules.size > 1) {
