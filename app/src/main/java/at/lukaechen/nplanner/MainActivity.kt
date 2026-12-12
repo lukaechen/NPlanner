@@ -6347,6 +6347,8 @@ private fun WorkoutBuilder(
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         NpEyebrow(if (isNew) npString(R.string.np_6d4ea26db3e6) else npString(R.string.np_b15d10e09c4f), Modifier.weight(1f))
+                        if (onDelete != null) IconButton(onClick = npHapticClick { confirmDelete = true }, modifier = Modifier.size(48.dp)
+                            .semantics { contentDescription = npString(R.string.np_081c6a21268a) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
                         SessionControlButton("close", npString(R.string.np_4ab2a0890502), onDismiss)
                     }
                     // Name typed in the heading font; the suggestion shows until something is typed.
@@ -6412,11 +6414,6 @@ private fun WorkoutBuilder(
                             Spacer(Modifier.width(8.dp))
                             Text(npString(R.string.np_d3686c8c179e), color = White, fontSize = NpType.Body, fontWeight = FontWeight.Medium)
                         }
-                    }
-                    if (onDelete != null) {
-                        Text(npString(R.string.np_081c6a21268a), color = Red, fontSize = NpType.Body, textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 28.dp).fillMaxWidth().clip(NpRadius.Small)
-                                .clickable(role = Role.Button, onClick = npHapticClick { confirmDelete = true }).padding(vertical = 14.dp))
                     }
                     Spacer(Modifier.height(120.dp))
                 }
