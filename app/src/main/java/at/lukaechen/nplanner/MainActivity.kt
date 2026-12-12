@@ -151,7 +151,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.92.0"
+private const val NPLANNER_VERSION = "0.92.1"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1687,10 +1687,14 @@ class MainActivity : ComponentActivity() {
                                 if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
                             onMove = { from, to ->
-                                if (from in rules.indices && to in rules.indices && from != to) {
+                                // Indizes beziehen sich auf die sichtbare Liste ohne archivierte Aufgaben.
+                                val visible = rules.filterNot { it.archived }
+                                val fromIdx = visible.getOrNull(from)?.let { r -> rules.indexOfFirst { it.id == r.id } } ?: -1
+                                val toIdx = visible.getOrNull(to)?.let { r -> rules.indexOfFirst { it.id == r.id } } ?: -1
+                                if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                                     rules = rules.toMutableList().also {
-                                        val item = it.removeAt(from)
-                                        it.add(to, item)
+                                        val item = it.removeAt(fromIdx)
+                                        it.add(toIdx, item)
                                     }
                                     saveRules(rules)
                                     triggerHaptic(context, haptic, HapticStyle.TICK)
@@ -8066,6 +8070,8 @@ private fun SetupScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val latestRules by rememberUpdatedState(rules)
+    val latestOnMove by rememberUpdatedState(onMove)
     var draggedId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var itemHeightPx by remember { mutableFloatStateOf(with(density) { 68.dp.toPx() }) }
@@ -8147,12 +8153,12 @@ private fun SetupScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 },
                                 onDragEnd = {
-                                    val fromIdx = rules.indexOfFirst { it.id == rule.id }
+                                    val fromIdx = latestRules.indexOfFirst { it.id == rule.id }
                                     if (fromIdx >= 0) {
                                         val step = (itemHeightPx + itemSpacingPx).coerceAtLeast(1f)
-                                        val toIdx = (fromIdx + (dragOffsetY / step).roundToInt()).coerceIn(0, rules.lastIndex)
+                                        val toIdx = (fromIdx + (dragOffsetY / step).roundToInt()).coerceIn(0, latestRules.lastIndex)
                                         if (toIdx != fromIdx) {
-                                            onMove(fromIdx, toIdx)
+                                            latestOnMove(fromIdx, toIdx)
                                         }
                                     }
                                     draggedId = null
