@@ -157,7 +157,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.97.0"
+private const val NPLANNER_VERSION = "0.98.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -3515,8 +3515,6 @@ private fun TrainingScreen(
     var kindFilter by remember { mutableStateOf<ExerciseKind?>(null) }
     var exerciseDescending by remember { mutableStateOf(false) }
     var groupExercises by remember { mutableStateOf(true) }
-    var showExerciseFilters by remember { mutableStateOf(false) }
-    var showAiExerciseMenu by remember { mutableStateOf(false) }
     val amrapResults = remember(resultRevision, subPage) {
         resultPrefs.all.entries.filter { it.key.startsWith("amrap_session:") }
             .mapNotNull { runCatching { JSONObject(it.value as String) }.getOrNull() }
@@ -3981,26 +3979,28 @@ private fun TrainingScreen(
 
             // ================= UNTERSEITE 1: ALLE ÜBUNGEN =================
             1 -> {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        exerciseQuery, { exerciseQuery = it },
-                        label = { Text(npString(R.string.np_d8650daa10f4)) }, singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Surface(color = Panel2, shape = NpRadius.Small,
-                        modifier = Modifier.size(52.dp).clickable(role = Role.Button) { showExerciseFilters = true }
-                            .semantics { contentDescription = npString(R.string.np_edc5934c34a6) }) {
-                        Box(contentAlignment = Alignment.Center) {
-                            NpIconGlyph(NpIcon.Filter, White, Modifier.size(22.dp))
-                        }
+                // Search pill plus one chip row for type, order and grouping: no separate filter dialog.
+                Surface(color = Panel, shape = RoundedCornerShape(percent = 50), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                        if (exerciseQuery.isEmpty()) Text(npString(R.string.np_d8650daa10f4), color = Muted, fontSize = NpType.Body)
+                        androidx.compose.foundation.text.BasicTextField(exerciseQuery, { exerciseQuery = it }, singleLine = true,
+                            textStyle = TextStyle(color = White, fontSize = NpType.Body),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(White), modifier = Modifier.fillMaxWidth())
                     }
                 }
-                Text(npString(R.string.np_5600339b66ff , visibleExercises.size) +
-                    (if (groupExercises) npString(R.string.np_370d44de0e4f) else npString(R.string.np_8917bbe624ec)) + " · " +
-                    (if (exerciseDescending) npString(R.string.np_3d0a383079cf) else npString(R.string.np_20ec7e3ddab7)),
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NpFilterChip(npString(R.string.np_4c7a986ffe2b), kindFilter == null) { kindFilter = null }
+                    ExerciseKind.values().forEach { kind ->
+                        NpFilterChip(exerciseKindLabel(kind), kindFilter == kind) { kindFilter = if (kindFilter == kind) null else kind }
+                    }
+                    Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp).background(Muted.copy(alpha = .35f)))
+                    NpFilterChip(npString(R.string.np_3d0a383079cf), exerciseDescending) { exerciseDescending = !exerciseDescending }
+                    NpFilterChip(npString(R.string.np_c0be5ce00db0), groupExercises) { groupExercises = !groupExercises }
+                }
+                Text(npString(R.string.np_eb7dcde7e3ba, visibleExercises.size),
                     color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
+                    modifier = Modifier.padding(top = 10.dp, bottom = 10.dp))
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -4033,7 +4033,11 @@ private fun TrainingScreen(
                         modifier = Modifier
                             .weight(1.3f)
                             .height(44.dp)
-                            .clickable { showAiExerciseMenu = true },
+                            .clickable {
+                                onHapticTick()
+                                targetWorkoutForNewEx = null
+                                showAiImportDialog = true
+                            },
                         color = Panel,
                         shape = NpRadius.Small
                     ) {
@@ -4475,67 +4479,6 @@ private fun TrainingScreen(
         )
     }
 
-    if (showExerciseFilters) {
-        AlertDialog(
-            onDismissRequest = { showExerciseFilters = false },
-            containerColor = Panel, shape = NpRadius.Large,
-            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            title = { NpDialogTitle(npString(R.string.np_edc5934c34a6)) },
-            text = {
-                Column {
-                    Text(npString(R.string.np_4a79bcf07989), color = Muted, fontSize = NpType.Caption, fontFamily = FontFamily.Default)
-                    Spacer(Modifier.height(8.dp))
-                    Column(Modifier.heightIn(max = 235.dp).verticalScroll(rememberScrollState())) {
-                        (listOf<ExerciseKind?>(null) + ExerciseKind.values().toList()).forEach { kind ->
-                            Row(Modifier.fillMaxWidth().clickable { kindFilter = kind }.padding(vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (kindFilter == kind) "●" else "○", color = if (kindFilter == kind) Red else Muted)
-                                Spacer(Modifier.width(12.dp))
-                                Text(kind?.let { exerciseKindLabel(it) } ?: npString(R.string.np_445434ebfa2e), color = White)
-                            }
-                        }
-                    }
-                    HorizontalDivider(color = npNeutral(0xFF303030))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(npString(R.string.np_8e6c596cbe42), color = White, modifier = Modifier.weight(1f), fontSize = NpType.Body)
-                        Switch(checked = exerciseDescending, onCheckedChange = { exerciseDescending = it })
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(npString(R.string.np_3c1c7a067895), color = White, modifier = Modifier.weight(1f), fontSize = NpType.Body)
-                        Switch(checked = groupExercises, onCheckedChange = { groupExercises = it })
-                    }
-                }
-            },
-            confirmButton = { NpDialogButton(onClick = { showExerciseFilters = false }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372)) },
-            dismissButton = { NpDialogButton(onClick = {
-                kindFilter = null; exerciseDescending = false; groupExercises = true; showExerciseFilters = false
-            }, kind = NpButtonKind.Quiet, label = npString(R.string.np_a4565af537e2)) }
-        )
-    }
-    if (showAiExerciseMenu) {
-        AlertDialog(
-            onDismissRequest = { showAiExerciseMenu = false },
-            containerColor = Panel, shape = NpRadius.Large,
-            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            title = { NpDialogTitle(npString(R.string.np_8d255d3f1bd7)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(color = Panel2, shape = NpRadius.Small,
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            showAiExerciseMenu = false
-                            shareAiPromptToExternalApp()
-                        }) { Text(npString(R.string.np_7a9f1f7e8ce8), color = White, modifier = Modifier.padding(16.dp)) }
-                    Surface(color = Panel2, shape = NpRadius.Small,
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            showAiExerciseMenu = false
-                            targetWorkoutForNewEx = null
-                            showAiImportDialog = true
-                        }) { Text(npString(R.string.np_0e20248ad581), color = White, modifier = Modifier.padding(16.dp)) }
-                }
-            },
-            confirmButton = { NpDialogButton(onClick = { showAiExerciseMenu = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_44424b18700e)) }
-        )
-    }
     if (showAiImportDialog) {
         val targetName = targetWorkoutForNewEx?.let { wid -> workouts.find { it.id == wid }?.name }
         AiExerciseImportDialog(
@@ -4767,66 +4710,62 @@ private fun AmrapLiveDialog(
         AmrapSummaryDialog(result!!, ndot) { onFinish() }
         return
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().padding(16.dp), color = Panel, shape = NpRadius.Large) {
-            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(npString(R.string.np_90d2782a0b9e), color = Red, fontSize = NpType.Caption)
-                DisplayTitle(workout.name, ndot, fontSize = NpType.Headline)
-                Spacer(Modifier.height(14.dp))
-                StableWorkoutTimer(left, ndot)
-                Text(if (running) npString(R.string.np_f7a984b986e2) else npString(R.string.np_99946c19db88), color = Muted, fontSize = NpType.Caption)
-                Text(npString(R.string.np_aac71de4cd34 , rounds), color = White, fontSize = NpType.BodyLarge)
-                Spacer(Modifier.height(16.dp))
-                val ex = exercises.getOrNull(index)
-                if (ex != null) {
-                    DisplayTitle(ex.name.uppercase(npLocale()), ndot, fontSize = NpType.Headline)
-                    Text(npString(R.string.np_a31fbb1a8dfd , workout.amrapTargets[ex.id] ?: ex.targetReps.coerceAtLeast(1)), color = White)
-                }
-                Button(onClick = {
-                    if (!running) togglePause()
-                    else if (System.currentTimeMillis() >= endAt) finish(true)
-                    else {
-                        if (index >= exercises.lastIndex) { rounds++; index = 0 } else index++
-                        save(); onHapticTick()
+    fun completeExercise() {
+        if (System.currentTimeMillis() >= endAt) { finish(true); return }
+        if (index >= exercises.lastIndex) { rounds++; index = 0 } else index++
+        save(); onHapticTick()
+    }
+    val started = running || remaining < durationMs
+    // Full screen like the live workout: header row, big timer, current exercise, frosted action bar.
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = Bg) {
+            val backdrop = rememberGraphicsLayer()
+            val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated
+            var backdropPosition by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Column(Modifier.fillMaxSize().then(if (blurFooter) Modifier
+                    .onGloballyPositioned { backdropPosition = it.positionInRoot() }
+                    .drawWithContent {
+                        backdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(backdrop)
+                    } else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NpEyebrow(npString(R.string.np_90d2782a0b9e), Modifier.weight(1f), dotColor = if (running) Red else Muted)
+                        SessionControlButton("close", npString(R.string.np_209bcbdc731e), onDismiss)
                     }
-                }, enabled = exercises.isNotEmpty() && !finished,
-                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
-                    Text(if (running) npString(R.string.np_1e12875abff8) else if (remaining == durationMs) npString(R.string.np_e7e229c1b0d1) else npString(R.string.np_d2ae184f0aa5))
-                }
-                Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
-                    Surface(
-                        modifier = Modifier.size(56.dp).clip(CircleShape).clickable(
-                            enabled = !finished && (running || remaining < durationMs),
-                            onClickLabel = if (running) npString(R.string.np_e33efa2b3499) else npString(R.string.np_dc1478111cc6)
-                        ) { togglePause() },
-                        color = Panel2, shape = CircleShape
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Canvas(Modifier.size(24.dp)) {
-                                if (running) {
-                                    drawRoundRect(White, Offset(size.width*.19f,size.height*.15f),
-                                        Size(size.width*.22f,size.height*.70f),
-                                        androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-                                    drawRoundRect(White, Offset(size.width*.59f,size.height*.15f),
-                                        Size(size.width*.22f,size.height*.70f),
-                                        androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-                                } else {
-                                    val triangle = Path().apply {
-                                        moveTo(size.width*.28f,size.height*.12f)
-                                        lineTo(size.width*.85f,size.height*.5f)
-                                        lineTo(size.width*.28f,size.height*.88f)
-                                        close()
-                                    }
-                                    drawPath(triangle, White)
-                                }
+                    DisplayTitle(workout.name.uppercase(npLocale()), ndot, fontSize = NpType.Display)
+                    Spacer(Modifier.height(24.dp))
+                    StableWorkoutTimer(left, ndot)
+                    Text(if (running) npString(R.string.np_f7a984b986e2) else npString(R.string.np_99946c19db88), color = Muted,
+                        fontSize = NpType.Caption, letterSpacing = 2.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                    Text(npString(R.string.np_aac71de4cd34, rounds), color = White, fontSize = NpType.BodyLarge,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+                    val ex = exercises.getOrNull(index)
+                    if (ex != null) {
+                        Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
+                            Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                                NpEyebrow("${index + 1} / ${exercises.size}")
+                                DisplayTitle(ex.name.uppercase(npLocale()), ndot, Modifier.padding(top = 6.dp), NpType.Headline)
+                                Text(npString(R.string.np_a31fbb1a8dfd, workout.amrapTargets[ex.id] ?: ex.targetReps.coerceAtLeast(1)),
+                                    color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 2.dp))
                             }
                         }
                     }
+                    Spacer(Modifier.height(120.dp))
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_209bcbdc731e))
-                    NpDialogButton(onClick = { finish(running && System.currentTimeMillis() >= endAt) }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ce9e650ed816))
+                FrostedActionBar(if (blurFooter) backdrop else null, { backdropPosition },
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
+                    when {
+                        running -> {
+                            FrostedBarAction("Pause", "pause", false, true) { togglePause() }
+                            FrostedBarAction(npString(R.string.np_adf9ae55db53), "check", true, exercises.isNotEmpty()) { completeExercise() }
+                        }
+                        started -> {
+                            FrostedBarAction(npString(R.string.np_ce9e650ed816), "stop", false, true) { finish(false) }
+                            FrostedBarAction(npString(R.string.np_aeff967b37f0), "play", true, exercises.isNotEmpty()) { togglePause() }
+                        }
+                        else -> FrostedBarAction(npString(R.string.np_2beb73505ac3), "play", true, exercises.isNotEmpty()) { togglePause() }
+                    }
                 }
             }
         }
@@ -8183,6 +8122,10 @@ private fun SetupScreen(
         NPlannerDriveBackupSettings()
         SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 24.dp, bottomPadding = 10.dp)
         WinterSnowSettings(winterSnowMode, onWinterSnowModeChange)
+        // Test mode is a developer tool: hidden until the version line is tapped 7 times (stays visible while on).
+        var versionTaps by remember { mutableIntStateOf(0) }
+        val unlockTestMode = npActionWithHaptics(HapticStyle.CONFIRM) { versionTaps = 7 }
+        if (testMode || versionTaps >= 7) {
         Spacer(Modifier.height(10.dp))
         Surface(
             color = Panel,
@@ -8217,6 +8160,7 @@ private fun SetupScreen(
                 )
             }
         }
+        }
 
         HorizontalDivider(color = npNeutral(0xFF242424), modifier = Modifier.padding(top = 20.dp))
         Text(
@@ -8225,9 +8169,25 @@ private fun SetupScreen(
             fontFamily = FontFamily.Default,
             fontSize = NpType.Caption,
             letterSpacing = 1.3.sp,
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    if (versionTaps < 7 && ++versionTaps == 7) unlockTestMode()
+                }
+                .padding(top = 16.dp, bottom = 10.dp),
             textAlign = TextAlign.Center
         )
+    }
+}
+
+/** Compact pill for filter rows: white when active, panel grey otherwise. */
+@Composable
+private fun NpFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(Modifier.height(36.dp).clip(RoundedCornerShape(percent = 50)).background(if (selected) White else Panel)
+        .semantics { this.selected = selected }
+        .clickable(role = Role.Button, onClick = npHapticClick(onClick)).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, color = if (selected) Bg else White, fontSize = NpType.Caption,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
     }
 }
 

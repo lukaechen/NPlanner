@@ -23,7 +23,6 @@
     <string name="np_0ca5853904f5" formatted="false">"Freitag"</string>
     <string name="np_0d3ca969fdf9" formatted="false">"Winterschnee"</string>
     <string name="np_0d949b4e9677" formatted="false">"4 Std."</string>
-    <string name="np_0e20248ad581" formatted="false">"JSON importieren  ↗"</string>
     <string name="np_0e961ac28402" formatted="false">"%1$s Min."</string>
     <string name="np_0f7f84ddb96e" formatted="false">"MUSKELN"</string>
     <string name="np_0fd0d5762ce7" formatted="false">"Großer Gesäßmuskel"</string>
@@ -57,14 +56,12 @@
     <string name="np_1becf5c9569f" formatted="false">"Vorlage wählen, Details prüfen und Training öffnen."</string>
     <string name="np_1c4b1bd8a17f" formatted="false">"HEUTE ERLEDIGT."</string>
     <string name="np_1c8383eed46b" formatted="false">"Noch kein Workout erstellt"</string>
-    <string name="np_1e12875abff8" formatted="false">"ÜBUNG ERLEDIGT ✓"</string>
     <string name="np_1ecdf65a05c3" formatted="false">"%1$s (Wochenziel · Optional)"</string>
     <string name="np_1f05d3973569" formatted="false">"Ohne Satzpause weiter"</string>
     <string name="np_1f4bd209b7ae" formatted="false">"Alle Muskelgruppen"</string>
     <string name="np_1f89f7c7384a" formatted="false">"Gesäß"</string>
     <string name="np_204a119419ae" formatted="false">"Workout • %1$s %2$s"</string>
     <string name="np_209bcbdc731e" formatted="false">"Minimieren"</string>
-    <string name="np_20ec7e3ddab7" formatted="false">"A–Z"</string>
     <string name="np_21199640e8ea" formatted="false">"Flexibles Wochenziel · %1$s× pro Woche%2$s"</string>
     <string name="np_223bca3610fc" formatted="false">"Backup erfolgreich gespeichert"</string>
     <string name="np_223dfb13b951" formatted="false">"Kleiner Gesäßmuskel"</string>
@@ -115,13 +112,11 @@
     <string name="np_3655e933dceb" formatted="false">"Sekunden"</string>
     <string name="np_365b02b7539f" formatted="false">"WORKOUT PLANEN"</string>
     <string name="np_370a3b22c813" formatted="false">"%1$s kg"</string>
-    <string name="np_370d44de0e4f" formatted="false">"NACH ART"</string>
     <string name="np_376be6cb06fd" formatted="false">"ERSTELLEN · %1$s"</string>
     <string name="np_3839958189dd" formatted="false">"Halte eine Aufgabe gedrückt, ziehe sie an die gewünschte Position und lasse los."</string>
     <string name="np_385486d5bc36" formatted="false">"Zähleranimation"</string>
     <string name="np_3951719550b4" formatted="false">"Satzpause "</string>
     <string name="np_3a26a54dc5cb" formatted="false">"Rücken"</string>
-    <string name="np_3c1c7a067895" formatted="false">"Nach Übungsart gruppieren"</string>
     <string name="np_3c22ccd4029f" formatted="false">"AMRAP"</string>
     <string name="np_3d05c816c2ed" formatted="false">"Mittlere Brust"</string>
     <string name="np_3d0a383079cf" formatted="false">"Z–A"</string>
@@ -146,7 +141,6 @@
     <string name="np_439bad12630a" formatted="false">"Eigengewicht"</string>
     <string name="np_440c156b2409" formatted="false">"Protokoll"</string>
     <string name="np_44424b18700e" formatted="false">"Schließen"</string>
-    <string name="np_445434ebfa2e" formatted="false">"Alle Übungsarten"</string>
     <string name="np_446996825c07" formatted="false">"Alle %1$s · %2$s–%3$s · %4$s"</string>
     <string name="np_449486622154" formatted="false">"Seitliche Schulter"</string>
     <string name="np_44e89254df74" formatted="false">"Pflichtziel"</string>
@@ -160,7 +154,6 @@
     <string name="np_486674669052" formatted="false">"Backup fehlgeschlagen: %1$s"</string>
     <string name="np_497af2bfa633" formatted="false">"Minuten"</string>
     <string name="np_49892ed3adbb" formatted="false">"Vorlage individuell anpassen"</string>
-    <string name="np_4a79bcf07989" formatted="false">"ÜBUNGSART"</string>
     <string name="np_4ab2a0890502" formatted="false">"Ansicht schließen"</string>
     <string name="np_4b84c437442d" formatted="false">"20 Minuten AMRAP: 5 Klimmzüge, 10 Liegestütze, 15 Kniebeugen pro Runde."</string>
     <string name="np_4bd2f3421aa0" formatted="false">"▧  BILD-LINK"</string>
@@ -182,7 +175,6 @@
     <string name="np_541a5354f7dd" formatted="false">"Läuft gerade"</string>
     <string name="np_542e47525458" formatted="false">"ENTFERNEN?"</string>
     <string name="np_55d7ec1d936c" formatted="false">"Einmal täglich bei Internetverbindung"</string>
-    <string name="np_5600339b66ff" formatted="false">"%1$s ÜBUNGEN · "</string>
     <string name="np_56f3e16d6fb7" formatted="false">"Zurück zur Eingabe"</string>
     <string name="np_578a9ee253e4" formatted="false">"Beinbeuger"</string>
     <string name="np_57cd0aa977a8" formatted="false">"%1$s Übungen · %2$s"</string>
@@ -276,7 +268,6 @@
     <string name="np_78db94f73df9" formatted="false">"TRAINING"</string>
     <string name="np_7a61498caf47" formatted="false">"Selbst zusammenstellen"</string>
     <string name="np_7a82603f955e" formatted="false">"%1$s · AMRAP · %2$s Min. · %3$s Runden"</string>
-    <string name="np_7a9f1f7e8ce8" formatted="false">"KI-Prompt erstellen  ↗"</string>
     <string name="np_7abd52ad1ccd" formatted="false">"Noch nicht trainiert"</string>
     <string name="np_7b614cb2eba5" formatted="false">"Vordere Schulter"</string>
     <string name="np_7ba1f7ddbcf7" formatted="false">"Einmalig"</string>
@@ -304,7 +295,6 @@
     <string name="np_85b7821c3553" formatted="false">"%1$s Sätze  ›"</string>
     <string name="np_86d19c0a8ded" formatted="false">"Weitere: %1$s"</string>
     <string name="np_8752f1c63e6e" formatted="false">"Wdh."</string>
-    <string name="np_8917bbe624ec" formatted="false">"ALLE ARTEN"</string>
     <string name="np_893106ea23f8" formatted="false">"WORKOUT-ART"</string>
     <string name="np_8a817d9980c3" formatted="false">"Satzpause überspringen"</string>
     <string name="np_8ab99e35cd2b" formatted="false">"Zeit / Intervall"</string>
@@ -315,7 +305,6 @@
     <string name="np_8cea63e0110b" formatted="false">"Auto: 1. Dezember bis Ende Februar. An: ganzjährig."</string>
     <string name="np_8d255d3f1bd7" formatted="false">"MIT KI ANLEGEN"</string>
     <string name="np_8e4bdae0da46" formatted="false">"„Bis“ muss nach „Von“ liegen."</string>
-    <string name="np_8e6c596cbe42" formatted="false">"Name absteigend (Z–A)"</string>
     <string name="np_8f075c7e5cba" formatted="false">"OFFEN"</string>
     <string name="np_8f60a5524b26" formatted="false">"Radfahren"</string>
     <string name="np_8f9f75816344" formatted="false">"Distanz (km)"</string>
@@ -356,7 +345,6 @@
     <string name="np_a26b53ae58e2" formatted="false">"Externer Medienlink (HTTPS)"</string>
     <string name="np_a31fbb1a8dfd" formatted="false">"%1$s Wiederholungen"</string>
     <string name="np_a3a09fdcd6e0" formatted="false">"Tippen öffnet, gedrückt halten bearbeitet."</string>
-    <string name="np_a4565af537e2" formatted="false">"Zurücksetzen"</string>
     <string name="np_a4b078f9eb7b" formatted="false">"Von"</string>
     <string name="np_a4d267c75665" formatted="false">"KI-IMPORT"</string>
     <string name="np_a52db6aecbe1" formatted="false">"Satzpause"</string>
@@ -464,7 +452,6 @@
     <string name="np_d0e1ef5286dc" formatted="false">"Dein Tag ist abgeschlossen."</string>
     <string name="np_d1493a657eaf" formatted="false">"%1$s · Zeit · Ziel %2$s Wdh. in %3$s Sek."</string>
     <string name="np_d15ae22217cd" formatted="false">"Noch keine Übungen. Füge welche aus dem Katalog hinzu."</string>
-    <string name="np_d2ae184f0aa5" formatted="false">"FORTSETZEN"</string>
     <string name="np_d2b34dbcb52e" formatted="false">"Soleus"</string>
     <string name="np_d2c05164a3b3" formatted="false">"▶  VIDEO-LINK"</string>
     <string name="np_d30ed0e05d1b" formatted="false">"WORKOUTS &amp; PROGRESSION."</string>
@@ -492,7 +479,6 @@
     <string name="np_dadafe9ea717" formatted="false">"SÄTZE GESAMT"</string>
     <string name="np_db4262bdee36" formatted="false">"N-Dot"</string>
     <string name="np_dba8c7f0f351" formatted="false">"PERFEKT"</string>
-    <string name="np_dc1478111cc6" formatted="false">"Training fortsetzen"</string>
     <string name="np_dd40d45b4367" formatted="false">"Übung"</string>
     <string name="np_dd9d4ca852da" formatted="false">"%1$s Wdh. · %2$ss"</string>
     <string name="np_de210adba382" formatted="false">"Schwimmen"</string>
@@ -502,7 +488,6 @@
     <string name="np_e02c09df69bc" formatted="false">"Satz bearbeiten"</string>
     <string name="np_e0ad4c95450e" formatted="false">"Vergangenes Workout löschen"</string>
     <string name="np_e1e41fb2b17a" formatted="false">"FOTO ODER VIDEO"</string>
-    <string name="np_e33efa2b3499" formatted="false">"Training pausieren"</string>
     <string name="np_e3417b4e7753" formatted="false">"ÜBUNG BEARBEITEN"</string>
     <string name="np_e35fa12ca640" formatted="false">"Anzeige auf dem Heute-Bildschirm."</string>
     <string name="np_e36d2e63597b" formatted="false">"%1$s Std."</string>
@@ -511,7 +496,6 @@
     <string name="np_e5683279e563" formatted="false">"Neu"</string>
     <string name="np_e5721c734beb" formatted="false">"Ganztägig"</string>
     <string name="np_e643fc8f64d5" formatted="false">"Übungsinformationen"</string>
-    <string name="np_e7e229c1b0d1" formatted="false">"STARTEN"</string>
     <string name="np_e88f262429f9" formatted="false">"%1$s kg × %2$s Wdh."</string>
     <string name="np_e8abe6e4641a" formatted="false">"Speichere ein Workout als Vorlage, um es hier mit einem Tipp zu starten."</string>
     <string name="np_e93ae2b7c3ad" formatted="false">"Automatische Sicherung"</string>
@@ -524,7 +508,6 @@
     <string name="np_ec4616f89869" formatted="false">"Dunkel"</string>
     <string name="np_ed10fe113de1" formatted="false">"Hell"</string>
     <string name="np_ed3994287ff4" formatted="false">"Normaler Text bleibt in der Systemschrift."</string>
-    <string name="np_edc5934c34a6" formatted="false">"FILTER"</string>
     <string name="np_edca60b8e2fc" formatted="false">"Live-Training"</string>
     <string name="np_ee22333397e5" formatted="false">"Format: %1$s · Sende die Vorlage an Gemini, ChatGPT oder Claude und füge die JSON-Antwort hier ein."</string>
     <string name="np_ee3a19e84698" formatted="false">"Klassische Workouts erscheinen hier. AMRAP-Ergebnisse findest du im AMRAP-Verlauf."</string>
@@ -571,4 +554,9 @@
     <string name="np_513198fb51e2" formatted="false">"Konto trennen"</string>
     <string name="np_1d044bbe1695" formatted="false">"Jetzt sichern"</string>
     <string name="np_98f492b5e015" formatted="false">"Wiederherstellen"</string>
+    <string name="np_4c7a986ffe2b" formatted="false">"Alle"</string>
+    <string name="np_c0be5ce00db0" formatted="false">"Nach Art"</string>
+    <string name="np_eb7dcde7e3ba" formatted="false">"%1$s Übungen"</string>
+    <string name="np_2beb73505ac3" formatted="false">"Starten"</string>
+    <string name="np_adf9ae55db53" formatted="false">"Erledigt"</string>
 </resources>
