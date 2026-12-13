@@ -157,7 +157,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.96.0"
+private const val NPLANNER_VERSION = "0.97.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1067,7 +1067,7 @@ class MainActivity : ComponentActivity() {
         var addDialog by remember { mutableStateOf(false) }
         var editingRule by remember { mutableStateOf<Rule?>(null) }
         var dotHeadings by remember { mutableStateOf(prefs.getBoolean("use_ndot_headings", false)) }
-        var orbit by remember { mutableStateOf(prefs.getString("progress_style", "bars") == "orbit") }
+        var progressStyle by remember { mutableStateOf(prefs.getString("progress_style", "bars") ?: "bars") }
         var animateTodayCount by remember { mutableStateOf(prefs.getBoolean("animate_today_count", true)) }
         var historyDots by remember { mutableStateOf(prefs.getString("history_style", "dots") == "dots") }
         var testMode by remember { mutableStateOf(prefs.getBoolean("test_mode_multi_weekly", false)) }
@@ -1501,7 +1501,7 @@ class MainActivity : ComponentActivity() {
                             onStepWeeklyRule = ::stepWeeklyRule,
                             onToggle = ::toggle,
                             nowMin = nowMin,
-                            orbit = orbit,
+                            progressStyle = progressStyle,
                             animateCount = animateTodayCount,
                             tick = tick
                         )
@@ -1663,17 +1663,17 @@ class MainActivity : ComponentActivity() {
                                 prefs.edit().putBoolean("use_ndot_headings", enabled).apply()
                                 if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
-                            orbit = orbit,
+                            progressStyle = progressStyle,
                             animateCount = animateTodayCount,
                             onAnimateCountChange = { enabled ->
                                 animateTodayCount = enabled
                                 prefs.edit().putBoolean("animate_today_count", enabled).apply()
                                 triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
-                            onProgressStyleChange = { useOrbit ->
-                                val changed = orbit != useOrbit
-                                orbit = useOrbit
-                                prefs.edit().putString("progress_style", if (useOrbit) "orbit" else "bars").apply()
+                            onProgressStyleChange = { style ->
+                                val changed = progressStyle != style
+                                progressStyle = style
+                                prefs.edit().putString("progress_style", style).apply()
                                 if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
                             historyDots = historyDots,
@@ -2018,7 +2018,7 @@ private fun TodayScreen(
     onStepWeeklyRule: (Rule, Int) -> Unit,
     onToggle: (Rule) -> Unit,
     nowMin: Int,
-    orbit: Boolean,
+    progressStyle: String,
     animateCount: Boolean,
     tick: Int
 ) {
@@ -2059,11 +2059,17 @@ private fun TodayScreen(
         scrollable = false,
         headerGap = 6.dp
     ) {
-        if (orbit) {
-            ProgressOrbit(doneToday, totalToday, status, ndot, animateCount)
-        } else {
+        when (progressStyle) {
+            "orbit" -> ProgressOrbit(doneToday, totalToday, status, ndot, animateCount)
+            "matrix" -> {
+                ProgressMatrix(doneToday, totalToday, ndot, animateCount)
+                Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
+            }
+            "digit" -> ProgressDigit(doneToday, totalToday, status, ndot)
+            else -> {
             ProgressBars(doneToday, totalToday, ndot, animateCount)
             Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
+            }
         }
         Spacer(Modifier.height(8.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -2220,6 +2226,90 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
         }
     }
 }
+/** Dot-matrix display: 100 dots, one per percent, lit in reading order; the dot being filled is red. */
+@Composable
+private fun ProgressMatrix(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
+    val target = if (total == 0) 1f else done.toFloat() / total
+    // One animated value, read only while drawing: the matrix animates without recomposing anything.
+    val fill = remember { Animatable(target) }
+    LaunchedEffect(target) { fill.animateTo(target, tween(620, easing = FastOutSlowInEasing)) }
+    val completed = total > 0 && done >= total
+    val celebration = remember { Animatable(1f) }
+    LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2200, easing = LinearEasing)) } }
+    val ink = White
+    val accent = Red
+    val track = npNeutral(0xFF2A2A2A)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+            DisplayCount(done, total, ndot, NpType.Hero, animate = animateCount)
+            Text(if (completed) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475), color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Canvas(Modifier.fillMaxWidth().aspectRatio(4f)) {
+            val cols = 20
+            val rows = 5
+            val pitch = minOf(size.width / cols, size.height / rows)
+            val radius = pitch * .32f
+            val lit = fill.value.coerceIn(0f, 1f) * 100f
+            val head = if (target >= 1f) -1 else lit.toInt().coerceAtMost(99)
+            val c = celebration.value
+            val celebrating = completed && c < .88f
+            repeat(rows * cols) { i ->
+                val col = i % cols
+                val row = i / cols
+                val f = (lit - i).coerceIn(0f, 1f)
+                val color = when {
+                    i == head -> accent
+                    celebrating -> {
+                        // Diagonal red wave across the lit matrix.
+                        val phase = ((c * 8f - (col + row) * .18f) % 2f + 2f) % 2f
+                        androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
+                    }
+                    else -> androidx.compose.ui.graphics.lerp(track, ink, f)
+                }
+                val r = if (f > 0f || i == head) radius else radius * .78f
+                drawCircle(color, r, Offset(pitch * (col + .5f), pitch * (row + .5f)))
+            }
+        }
+    }
+}
+
+/** Big percentage whose digits fill up from the bottom like a level gauge. */
+@Composable
+private fun ProgressDigit(done: Int, total: Int, status: String, ndot: FontFamily) {
+    val target = if (total == 0) 1f else done.toFloat() / total
+    // Read only in the draw phase, like the other styles: no recomposition per frame.
+    val fill = remember { Animatable(target) }
+    LaunchedEffect(target) { fill.animateTo(target, tween(620, easing = FastOutSlowInEasing)) }
+    val complete = total > 0 && done >= total
+    val useDot = LocalDotHeadings.current
+    val style = TextStyle(
+        fontFamily = if (useDot) ndot else LocalClassicHeadings.current,
+        fontWeight = if (useDot) FontWeight.Normal else FontWeight.Light,
+        fontSize = 104.sp, lineHeight = 104.sp, fontFeatureSettings = "tnum",
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    val percent = "${(target * 100).roundToInt()}"
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+        Box {
+            Text(percent, color = npNeutral(0xFF2A2A2A), style = style, maxLines = 1)
+            Text(percent, color = White, style = style, maxLines = 1, modifier = Modifier.drawWithContent {
+                clipRect(top = size.height * (1f - fill.value.coerceIn(0f, 1f))) { this@drawWithContent.drawContent() }
+            })
+        }
+        Text("%", color = Muted, style = style.copy(fontSize = NpType.Title, lineHeight = NpType.Title),
+            modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 8.dp)) {
+            Text(if (complete) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475),
+                color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp)
+            Spacer(Modifier.height(2.dp))
+            DisplayCount(done, total, ndot, NpType.Title)
+        }
+    }
+    Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
+}
+
 /** Empty state: small dim dot-matrix mark plus text. */
 @Composable
 private fun EmptyState(text: String, modifier: Modifier = Modifier) {
@@ -5931,7 +6021,7 @@ private fun FrostedActionBar(backdrop: GraphicsLayer?, backdropOrigin: () -> Off
     }
 }
 
-/** One floating button: primary = solid white pill (like the active nav tab), otherwise frosted glass. */
+/** One floating button: primary = solid white pill with symbol (like the active nav tab), otherwise plain frosted text pill like the nav bar. */
 @Composable
 private fun RowScope.FrostedBarAction(label: String, symbol: String, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val (backdrop, backdropOrigin) = LocalFrostedBackdrop.current
@@ -5955,13 +6045,12 @@ private fun RowScope.FrostedBarAction(label: String, symbol: String, primary: Bo
                     }
                 }
                 Box(Modifier.matchParentSize().background(tint.copy(alpha = if (backdrop == null) .85f else .62f)))
-                // Soft top sheen so the glass reads as glass even over an empty, dark page.
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    listOf(highlight.copy(alpha = if (dark) .12f else .06f), Color.Transparent))))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SessionControlGlyph(symbol, ink)
-                Spacer(Modifier.width(8.dp))
+                if (primary) {
+                    SessionControlGlyph(symbol, ink)
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(label, color = ink, fontSize = NpType.Body, fontWeight = FontWeight.Medium, maxLines = 1)
             }
         }
@@ -7682,6 +7771,28 @@ private fun MiniRing(filled: Color, track: Color) {
 }
 
 @Composable
+private fun MiniMatrix(filled: Color, track: Color) {
+    Canvas(Modifier.width(44.dp).height(22.dp)) {
+        val pitch = size.width / 6f
+        repeat(18) { i ->
+            drawCircle(if (i < 8) filled else track, pitch * .3f, Offset(pitch * (i % 6 + .5f), pitch * (i / 6 + .5f)))
+        }
+    }
+}
+
+@Composable
+private fun MiniDigit(filled: Color, track: Color) {
+    val style = TextStyle(fontSize = 26.sp, lineHeight = 26.sp, fontWeight = FontWeight.Light,
+        platformStyle = PlatformTextStyle(includeFontPadding = false))
+    Box {
+        Text("67", color = track, style = style)
+        Text("67", color = filled, style = style, modifier = Modifier.drawWithContent {
+            clipRect(top = size.height * .4f) { this@drawWithContent.drawContent() }
+        })
+    }
+}
+
+@Composable
 private fun MiniHistoryDots(filled: Color, track: Color) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         repeat(2) { r ->
@@ -7826,10 +7937,10 @@ private fun SetupScreen(
     rules: List<Rule>,
     useDotHeadings: Boolean,
     onHeadingStyleChange: (Boolean) -> Unit,
-    orbit: Boolean,
+    progressStyle: String,
     animateCount: Boolean,
     onAnimateCountChange: (Boolean) -> Unit,
-    onProgressStyleChange: (Boolean) -> Unit,
+    onProgressStyleChange: (String) -> Unit,
     historyDots: Boolean,
     onHistoryStyleChange: (Boolean) -> Unit,
     winterSnowMode: WinterSnowMode,
@@ -8041,9 +8152,21 @@ private fun SetupScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(npString(R.string.np_e35fa12ca640), fontSize = NpType.Caption, color = Muted, lineHeight = 16.sp)
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProgressStyleTile(npString(R.string.np_e51bd6be1fe7), !orbit, Modifier.weight(1f), { onProgressStyleChange(false) }) { fg, track -> MiniBars(fg, track) }
-                        ProgressStyleTile(npString(R.string.np_78ba515b2614), orbit, Modifier.weight(1f), { onProgressStyleChange(true) }) { fg, track -> MiniRing(fg, track) }
+                    val styleTiles: List<Triple<String, String, @Composable (Color, Color) -> Unit>> = listOf(
+                        Triple("bars", npString(R.string.np_e51bd6be1fe7)) { fg, track -> MiniBars(fg, track) },
+                        Triple("orbit", npString(R.string.np_78ba515b2614)) { fg, track -> MiniRing(fg, track) },
+                        Triple("matrix", npString(R.string.np_58947ebc8ff4)) { fg, track -> MiniMatrix(fg, track) },
+                        Triple("digit", npString(R.string.np_727f052ba615)) { fg, track -> MiniDigit(fg, track) })
+                    // Unknown stored values fall back to bars, so exactly one tile is always selected.
+                    val selectedStyle = progressStyle.takeIf { s -> styleTiles.any { it.first == s } } ?: "bars"
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        styleTiles.chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { (key, label, preview) ->
+                                    ProgressStyleTile(label, selectedStyle == key, Modifier.weight(1f), { onProgressStyleChange(key) }, preview)
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -8538,11 +8661,10 @@ private fun NpDialogButton(onClick: () -> Unit, kind: NpButtonKind, label: Strin
         NpButtonKind.Destructive -> HapticStyle.DELETE
         NpButtonKind.Quiet -> HapticStyle.TICK
     }, onClick)
-    // Quiet = glass pill like the floating bars: translucent fill, light hairline, soft top sheen.
+    // Quiet = flat frosted pill exactly like the nav bar: one tint, one hairline, no gradient.
     val dark = Bg.luminance() < .5f
     val glassEdge = (if (dark) Color.White else Color(0xFF333335)).copy(alpha = .23f)
-    val glassFill = Brush.verticalGradient(if (dark) listOf(Color.White.copy(alpha = .14f), Color.White.copy(alpha = .05f))
-        else listOf(Color.Black.copy(alpha = .03f), Color.Black.copy(alpha = .08f)))
+    val glassFill = SolidColor((if (dark) Color(0xFF242429) else Color(0xFFF2F2F1)).copy(alpha = .85f))
     val bg = when (kind) { NpButtonKind.Primary -> SolidColor(White); NpButtonKind.Destructive -> SolidColor(Red); NpButtonKind.Quiet -> glassFill }
     val fg = when (kind) { NpButtonKind.Primary -> Bg; NpButtonKind.Destructive -> Color.White; NpButtonKind.Quiet -> White }
     val pill = RoundedCornerShape(percent = 50)
