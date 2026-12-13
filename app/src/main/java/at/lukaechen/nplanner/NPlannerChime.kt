@@ -14,7 +14,8 @@ import kotlin.math.sin
 
 /**
  * Short, quiet, synthesized reward sounds (no sound files): every finished task plays a small mechanical tick a whole
- * tone higher than the last; finishing the day plays a click triplet and a low hum. Silent unless the ringer is on normal.
+ * tone higher than the last; finishing the day plays a click triplet and a low hum. Plays on the media stream and stays
+ * silent when media volume is 0 or muted, or the ringer is not on normal.
  */
 object NPlannerChime {
     private const val RATE = 44_100
@@ -26,6 +27,8 @@ object NPlannerChime {
     fun play(context: Context, step: Int, dayComplete: Boolean) {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        // Checked on every play, so turning media volume down mid-session silences the next tick right away.
+        if (audio.isStreamMute(AudioManager.STREAM_MUSIC) || audio.getStreamVolume(AudioManager.STREAM_MUSIC) <= 0) return
         val key = if (dayComplete) -step.coerceIn(1, 7) else step.coerceIn(1, 7)
         worker.execute { runCatching { playPcm(cache.getOrPut(key) { render(step, dayComplete) }) } }
     }
@@ -71,7 +74,7 @@ object NPlannerChime {
     private fun playPcm(pcm: ShortArray) {
         val track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_MEDIA) // follows the media volume slider
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
