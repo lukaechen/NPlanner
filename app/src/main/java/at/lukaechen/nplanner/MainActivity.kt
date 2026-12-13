@@ -1321,6 +1321,14 @@ class MainActivity : ComponentActivity() {
             return live
         }
 
+        fun weeklyPauseKey(rule: Rule) = "wk_skip:${date}:${rule.id}"
+
+        fun isWeeklyPaused(rule: Rule): Boolean = prefs.getBoolean(weeklyPauseKey(rule), false)
+
+        fun currentTodayProgress() = calculateTodayProgress(
+            dailyRules, weeklyRules, { doneCount(it) }, { doneTodayForWeekly(it) }, ::isWeeklyPaused
+        )
+
         fun fireFeedback(becameDone: Boolean, becameUndone: Boolean, dayFinished: Boolean = false) {
             val style = when {
                 dayFinished -> HapticStyle.DAY_COMPLETE
@@ -1331,14 +1339,6 @@ class MainActivity : ComponentActivity() {
             triggerHaptic(context, haptic, style, feedbackView)
             if (rewardSounds && becameDone) NPlannerChime.play(context, currentTodayProgress().done, dayFinished)
         }
-
-        fun weeklyPauseKey(rule: Rule) = "wk_skip:${date}:${rule.id}"
-
-        fun isWeeklyPaused(rule: Rule): Boolean = prefs.getBoolean(weeklyPauseKey(rule), false)
-
-        fun currentTodayProgress() = calculateTodayProgress(
-            dailyRules, weeklyRules, { doneCount(it) }, { doneTodayForWeekly(it) }, ::isWeeklyPaused
-        )
 
         fun toggleWeeklyPause(rule: Rule) {
             if (rule.kind != RuleKind.WEEKLY || rule.archived || doneTodayForWeekly(rule)) return
