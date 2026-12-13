@@ -9,7 +9,6 @@
     <string name="np_05bcabc4a9ba" formatted="false">"Workout-Name (Vorschlag anpassbar)"</string>
     <string name="np_05def8f48ffa" formatted="false">"EMOM"</string>
     <string name="np_060813ffb8c9" formatted="false">"NEUE AUFGABE"</string>
-    <string name="np_06bbdee649e4" formatted="false">"Diese AMRAP-Einheit wird aus Verlauf und Rekorden entfernt. Vorlagen bleiben erhalten."</string>
     <string name="np_06df2fea07b8" formatted="false">"+ NEU"</string>
     <string name="np_07af7cb30fca" formatted="false">"Abbrechen"</string>
     <string name="np_081c6a21268a" formatted="false">"Workout löschen"</string>
@@ -33,7 +32,6 @@
     <string name="np_10a272b69525" formatted="false">"VERWENDEN"</string>
     <string name="np_10d6959edc6c" formatted="false">"Vorlage geladen: %1$s Übungen."</string>
     <string name="np_10f171af156d" formatted="false">"%1$s Runden + %2$s Übungen"</string>
-    <string name="np_10ff450c0171" formatted="false">"Bleibt bei Nichterledigung überfällig. Nach Erledigung wird sie am nächsten Tag automatisch archiviert."</string>
     <string name="np_111250542e0b" formatted="false">"Extern öffnen ↗"</string>
     <string name="np_115d7316a0ad" formatted="false">"Backup wiederherstellen"</string>
     <string name="np_115e71776c64" formatted="false">"VORBEREITUNG"</string>
@@ -86,7 +84,6 @@
     <string name="np_27afe8e47ea3" formatted="false">"FORTSCHRITT HEUTE"</string>
     <string name="np_28031dac7d54" formatted="false">"Rhomboiden"</string>
     <string name="np_28439032958e" formatted="false">"ZEIT ABGELAUFEN · GESPEICHERT"</string>
-    <string name="np_289c8b1461e3" formatted="false">"Flexibel über die Woche hochzählen (1× bis 14×). Am Montag startet die Woche wieder bei 0."</string>
     <string name="np_2998fd7d2d10" formatted="false">"Satz"</string>
     <string name="np_29db02be308f" formatted="false">"ÜBERSCHRIFTEN"</string>
     <string name="np_2a64c542f06d" formatted="false">"Keine Vorlagen vorhanden. Speichere ein Workout als Vorlage."</string>
@@ -214,7 +211,6 @@
     <string name="np_60adbb887847" formatted="false">"AMRAP / Runden"</string>
     <string name="np_60d312b24709" formatted="false">"Sätze"</string>
     <string name="np_60fe1ae1f6a6" formatted="false">"VORZEITIG BEENDET · GESPEICHERT"</string>
-    <string name="np_61457fec99c1" formatted="false">"Zählt nicht in den Perfect-Score – der Tag gilt auch ohne diese Aufgabe als perfekt."</string>
     <string name="np_6202f94efd35" formatted="false">"An KI-App senden"</string>
     <string name="np_629e7ea016d4" formatted="false">"DATUM"</string>
     <string name="np_631cf68cea67" formatted="false">"SATZ LÄUFT"</string>
@@ -306,7 +302,6 @@
     <string name="np_83c1ced922b9" formatted="false">"Satz fertig"</string>
     <string name="np_84415f0defd3" formatted="false">"01  KRAFTTRAINING"</string>
     <string name="np_846460c3195a" formatted="false">"Anlegen"</string>
-    <string name="np_850b0e521c71" formatted="false">"Diese ältere Tagesaufzeichnung und alle zugehörigen Sätze dieses Workouts an diesem Tag werden gelöscht. Rekorde werden neu berechnet. Vorlagen bleiben erhalten."</string>
     <string name="np_8590499d2618" formatted="false">"Verwenden"</string>
     <string name="np_85a30e7cb28e" formatted="false">"+ Video wählen"</string>
     <string name="np_85ad5644425c" formatted="false">"Samstag"</string>
@@ -404,7 +399,6 @@
     <string name="np_b2ce6b5d7cb1" formatted="false">"Dienstag"</string>
     <string name="np_b32d21a9632d" formatted="false">"Pause aufheben"</string>
     <string name="np_b3acd2792395" formatted="false">"UHRZEIT"</string>
-    <string name="np_b3dc4bdd3e5b" formatted="false">"Muss erledigt sein, damit der Tag als perfekt (rot) gewertet wird."</string>
     <string name="np_b41d066fff41" formatted="false">"Noch keine Sicherung"</string>
     <string name="np_b42782f723f8" formatted="false">"AUSWAHL"</string>
     <string name="np_b46ebac66820" formatted="false">"TRAINING ENTFERNEN?"</string>
@@ -443,7 +437,6 @@
     <string name="np_c1335d3e7a03" formatted="false">"Minute"</string>
     <string name="np_c14c5be3b07e" formatted="false">"%1$s perfekt · %2$s aktiv"</string>
     <string name="np_c1c8487f611d" formatted="false">"CINDY-VORLAGE (20 MIN.)"</string>
-    <string name="np_c235598fe990" formatted="false">"Diese Trainingseinheit und ihre Sätze werden gelöscht. Rekorde werden neu berechnet. Workouts und Vorlagen bleiben erhalten."</string>
     <string name="np_c2c726a4f959" formatted="false">"2 Std."</string>
     <string name="np_c2cce2114451" formatted="false">"Bauch &amp; Core"</string>
     <string name="np_c34a4b21258a" formatted="false">"Tippen öffnet · Halten bearbeitet · Ziehen sortiert"</string>
@@ -573,4 +566,11 @@
     <string name="np_dfc8541c9304" formatted="false">"Mehr"</string>
     <string name="np_58947ebc8ff4" formatted="false">"Matrix"</string>
     <string name="np_727f052ba615" formatted="false">"Ziffer"</string>
+    <string name="np_d76c31237576" formatted="false">"Diese AMRAP-Einheit wird aus Verlauf und Rekorden entfernt. Das Workout bleibt erhalten."</string>
+    <string name="np_0b0aa86dc285" formatted="false">"Dieser Tag und alle Sätze dieses Workouts an diesem Tag werden gelöscht. Rekorde werden neu berechnet. Das Workout bleibt erhalten."</string>
+    <string name="np_855368a99503" formatted="false">"Diese Trainingseinheit und ihre Sätze werden gelöscht. Rekorde werden neu berechnet. Das Workout bleibt erhalten."</string>
+    <string name="np_71f872465895" formatted="false">"Alle %1$s · %2$s/%3$s"</string>
+    <string name="np_abcb9e72e069" formatted="false">"Optional · %1$s"</string>
+    <string name="np_112b7703e5da" formatted="false">"Die Aufgabe wird entfernt. Bereits erfasste Tage im Verlauf bleiben erhalten."</string>
+    <string name="np_312271269f9c" formatted="false">"AUFGABE ENTFERNEN?"</string>
 </resources>

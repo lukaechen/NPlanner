@@ -1715,7 +1715,6 @@ class MainActivity : ComponentActivity() {
                                 triggerHaptic(context, haptic, HapticStyle.TICK)
                                 editingRule = rule
                             },
-                            onDelete = ::deleteRule,
                             onAdd = {
                                 triggerHaptic(context, haptic, HapticStyle.TICK)
                                 addDialog = true
@@ -1772,6 +1771,11 @@ class MainActivity : ComponentActivity() {
                     addDialog = false
                     editingRule = null
                 },
+                onDelete = editingRule?.let { r -> {
+                    deleteRule(r.id)
+                    addDialog = false
+                    editingRule = null
+                } },
                 onSave = { rule ->
                     freezeHistoryBeforeRuleChange()
                     rules = if (editingRule == null) {
@@ -2093,7 +2097,7 @@ private fun TodayScreen(
                         val c = count(rule)
                         val total = totalOf(rule)
                         val subtitle = when (rule.kind) {
-                            RuleKind.INTERVAL -> "Alle ${everyLabel(rule.everyMin)} · ${c}/${total}"
+                            RuleKind.INTERVAL -> npString(R.string.np_71f872465895, everyLabel(rule.everyMin), c, total)
                             RuleKind.ONE_TIME -> scheduleLabel(rule)
                             else -> dayLabel(rule.days)
                         }
@@ -2127,9 +2131,9 @@ private fun TodayScreen(
                         val c = count(rule)
                         val total = totalOf(rule)
                         val subtitle = when (rule.kind) {
-                            RuleKind.INTERVAL -> "Optional · Alle ${everyLabel(rule.everyMin)} · ${c}/${total}"
-                            RuleKind.ONE_TIME -> "Optional · ${scheduleLabel(rule)}"
-                            else -> "Optional · ${dayLabel(rule.days)}"
+                            RuleKind.INTERVAL -> npString(R.string.np_abcb9e72e069, npString(R.string.np_71f872465895, everyLabel(rule.everyMin), c, total))
+                            RuleKind.ONE_TIME -> npString(R.string.np_abcb9e72e069, scheduleLabel(rule))
+                            else -> npString(R.string.np_abcb9e72e069, dayLabel(rule.days))
                         }
                         val chip = when (rule.kind) {
                             RuleKind.FIXED -> fmt(rule.timeMin)
@@ -4180,10 +4184,10 @@ private fun TrainingScreen(
             properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_b46ebac66820)) },
             text = { Text(if (isAmrap)
-                npString(R.string.np_06bbdee649e4)
+                npString(R.string.np_d76c31237576)
                 else if (result.optBoolean("legacy"))
-                npString(R.string.np_850b0e521c71)
-                else npString(R.string.np_c235598fe990), color = Muted) },
+                npString(R.string.np_0b0aa86dc285)
+                else npString(R.string.np_855368a99503), color = Muted) },
             confirmButton = { NpDialogButton(onClick = {
                 val runId = result.optString("runId")
                 if (isAmrap) {
@@ -7949,7 +7953,6 @@ private fun SetupScreen(
     onTestModeChange: (Boolean) -> Unit,
     onMove: (Int, Int) -> Unit,
     onEdit: (Rule) -> Unit,
-    onDelete: (String) -> Unit,
     onAdd: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -8074,34 +8077,16 @@ private fun SetupScreen(
                             )
                         }
                 ) {
+                    // Tap opens the editor (delete lives there, with a confirmation); long press drags.
                     Row(
-                        Modifier.padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        Modifier.fillMaxWidth().clickable(role = Role.Button) { onEdit(rule) }
+                            .heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(rule.name, color = White, fontSize = NpType.BodyLarge)
                             Spacer(Modifier.height(2.dp))
                             Text(scheduleLabel(rule), color = Muted, fontSize = NpType.Caption)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button) { onEdit(rule) }
-                                .semantics { contentDescription = npString(R.string.np_104f3bfdc340) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            WorkoutActionIcon(WorkoutAction.EDIT, White)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button) { onDelete(rule.id) }
-                                .semantics { contentDescription = npString(R.string.np_ffa5a8a7e21d) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            WorkoutActionIcon(WorkoutAction.DELETE, Red)
                         }
                     }
                 }
@@ -8426,6 +8411,7 @@ private fun NewTaskDialog(
     ndot: FontFamily,
     initialRule: Rule? = null,
     onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     onSave: (Rule) -> Unit
 ) {
     val context = LocalContext.current
@@ -8436,15 +8422,15 @@ private fun NewTaskDialog(
     var every by remember(initialRule?.id) { mutableIntStateOf(initialRule?.everyMin ?: 120) }
     var startMin by remember(initialRule?.id) { mutableIntStateOf(initialRule?.fromMin ?: 8 * 60) }
     var endMin by remember(initialRule?.id) { mutableIntStateOf(initialRule?.toMin ?: 20 * 60) }
-    var weeklyTarget by remember(initialRule?.id) { mutableIntStateOf(initialRule?.weeklyTarget ?: 3) }
+    var weeklyText by remember(initialRule?.id) { mutableStateOf((initialRule?.weeklyTarget ?: 3).toString()) }
     var oneTimeDate by remember(initialRule?.id) { mutableStateOf(initialRule?.oneTimeDate?.takeIf { it.isNotBlank() } ?: LocalDate.now().toString()) }
     var days by remember(initialRule?.id) { mutableStateOf(initialRule?.days ?: (1..7).toSet()) }
     var optional by remember(initialRule?.id) { mutableStateOf(initialRule?.optional ?: false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     var timePick by remember { mutableStateOf<Triple<String, Int, (Int) -> Unit>?>(null) }
     var datePick by remember { mutableStateOf(false) }
     fun pick(title: String, initial: Int, set: (Int) -> Unit) { timePick = Triple(title, initial, set) }
-    fun pickDate() { datePick = true }
     timePick?.let { (title, initial, set) ->
         NpTimePickerDialog(title, initial, ndot, onDismiss = { timePick = null }) { set(it); timePick = null }
     }
@@ -8456,176 +8442,153 @@ private fun NewTaskDialog(
         }
     }
 
+    val weeklyTarget = (weeklyText.toIntOrNull() ?: 0).coerceIn(1, 14)
     val valid = name.isNotBlank() &&
         (kind != RuleKind.INTERVAL || endMin >= startMin) &&
         (kind != RuleKind.ONE_TIME || runCatching { LocalDate.parse(oneTimeDate) }.isSuccess) &&
+        (kind != RuleKind.WEEKLY || weeklyText.toIntOrNull() in 1..14) &&
         (kind == RuleKind.WEEKLY || kind == RuleKind.ONE_TIME || days.isNotEmpty())
     val slotCount = Rule("", "", days, kind = RuleKind.INTERVAL, everyMin = every, fromMin = startMin, toMin = endMin).slots().size
+    fun tick() = triggerHaptic(context, haptic, HapticStyle.TICK)
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), color = Panel, shape = NpRadius.Large) {
-            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(22.dp)) {
-                NpDialogTitle(if (initialRule == null) npString(R.string.np_060813ffb8c9) else npString(R.string.np_98b1ae520a0a))
-                Spacer(Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(60) },
-                    label = { Text(npString(R.string.np_a0b60ec855e9)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+    // Full screen like the exercise editor: heading-font name, only the fields of the chosen kind, frosted bar.
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = Bg) {
+            val backdrop = rememberGraphicsLayer()
+            val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated
+            var backdropPosition by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+                Column(Modifier.fillMaxSize().then(if (blurFooter) Modifier
+                    .onGloballyPositioned { backdropPosition = it.positionInRoot() }
+                    .drawWithContent {
+                        backdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(backdrop)
+                    } else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NpEyebrow(if (initialRule == null) npString(R.string.np_060813ffb8c9) else npString(R.string.np_98b1ae520a0a), Modifier.weight(1f))
+                        if (onDelete != null) IconButton(onClick = npHapticClick { confirmDelete = true }, modifier = Modifier.size(48.dp)
+                            .semantics { contentDescription = npString(R.string.np_ffa5a8a7e21d) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
+                        SessionControlButton("close", npString(R.string.np_4ab2a0890502), onDismiss)
+                    }
+                    val nameStyle = TextStyle(color = White, fontFamily = workoutNumberFont(), fontSize = NpType.Headline, lineHeight = NpType.Headline * 1.15f)
+                    Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        if (name.isEmpty()) Text(npString(R.string.np_a0b60ec855e9), style = nameStyle.copy(color = Muted.copy(alpha = .55f)))
+                        androidx.compose.foundation.text.BasicTextField(name, { name = it.take(60) }, maxLines = 2,
+                            textStyle = nameStyle, cursorBrush = androidx.compose.ui.graphics.SolidColor(White),
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                    Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Muted.copy(alpha = .35f)))
 
-                SectionLabel(npString(R.string.np_abfe09c3932d))
-                val taskKindOptions = listOf(
-                    RuleKind.FIXED to "Uhrzeit",
-                    RuleKind.INTERVAL to npString(R.string.np_6c03c59685ba),
-                    RuleKind.ALLDAY to npString(R.string.np_e5721c734beb),
-                    RuleKind.ONE_TIME to npString(R.string.np_7ba1f7ddbcf7),
-                    RuleKind.WEEKLY to npString(R.string.np_d56d73957fc5)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    taskKindOptions.chunked(3).forEach { rowItems ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            rowItems.forEach { (k, label) ->
-                                ChoiceChip(label, kind == k, Modifier.weight(1f)) {
-                                    kind = k
-                                    triggerHaptic(context, haptic, HapticStyle.TICK)
+                    SectionLabel(npString(R.string.np_abfe09c3932d))
+                    val taskKindOptions = listOf(
+                        RuleKind.FIXED to npString(R.string.np_b0b30059851a),
+                        RuleKind.INTERVAL to npString(R.string.np_6c03c59685ba),
+                        RuleKind.ALLDAY to npString(R.string.np_e5721c734beb),
+                        RuleKind.ONE_TIME to npString(R.string.np_7ba1f7ddbcf7),
+                        RuleKind.WEEKLY to npString(R.string.np_d56d73957fc5)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        taskKindOptions.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                rowItems.forEach { (k, label) ->
+                                    ChoiceChip(label, kind == k, Modifier.weight(1f)) { kind = k; tick() }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    when (kind) {
+                        RuleKind.FIXED -> {
+                            SectionLabel(npString(R.string.np_b3acd2792395))
+                            TimeBox(npString(R.string.np_b0b30059851a), timeMin, ndot, Modifier.fillMaxWidth()) { pick(npString(R.string.np_b0b30059851a), timeMin) { timeMin = it } }
+                        }
+                        RuleKind.INTERVAL -> {
+                            SectionLabel(npString(R.string.np_b8f128a679b7))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(30 to npString(R.string.np_c7618bdb3fde), 60 to npString(R.string.np_d3a004e65a59), 120 to npString(R.string.np_c2c726a4f959), 240 to npString(R.string.np_0d949b4e9677)).forEach { (m, l) ->
+                                    ChoiceChip(l, every == m, Modifier.weight(1f)) { every = m; tick() }
                                 }
                             }
-                            repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-                when (kind) {
-                    RuleKind.FIXED -> {
-                        SectionLabel(npString(R.string.np_b3acd2792395))
-                        TimeBox(npString(R.string.np_b0b30059851a), timeMin, ndot, Modifier.fillMaxWidth()) { pick(npString(R.string.np_b0b30059851a), timeMin) { timeMin = it } }
-                    }
-                    RuleKind.INTERVAL -> {
-                        SectionLabel(npString(R.string.np_b8f128a679b7))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(30 to npString(R.string.np_c7618bdb3fde), 60 to npString(R.string.np_d3a004e65a59), 120 to npString(R.string.np_c2c726a4f959), 240 to npString(R.string.np_0d949b4e9677)).forEach { (m, l) ->
-                                ChoiceChip(l, every == m, Modifier.weight(1f)) {
-                                    every = m
-                                    triggerHaptic(context, haptic, HapticStyle.TICK)
-                                }
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TimeBox(npString(R.string.np_a4b078f9eb7b), startMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_a4b078f9eb7b), startMin) { startMin = it } }
+                                TimeBox(npString(R.string.np_0afaa0e566a1), endMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_0afaa0e566a1), endMin) { endMin = it } }
                             }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TimeBox(npString(R.string.np_a4b078f9eb7b), startMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_a4b078f9eb7b), startMin) { startMin = it } }
-                            TimeBox(npString(R.string.np_0afaa0e566a1), endMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_0afaa0e566a1), endMin) { endMin = it } }
-                        }
-                        Text(
-                            if (endMin >= startMin) npString(R.string.np_9587a83db38f , slotCount) else npString(R.string.np_8e4bdae0da46),
-                            color = Muted,
-                            fontSize = NpType.Body,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
-                    }
-                    RuleKind.ALLDAY -> {}
-                    RuleKind.ONE_TIME -> {
-                        SectionLabel(npString(R.string.np_629e7ea016d4))
-                        val due = runCatching { LocalDate.parse(oneTimeDate) }.getOrDefault(LocalDate.now())
-                        Surface(Modifier.fillMaxWidth().clickable(onClick = npHapticClick { pickDate() }), color = Panel2, shape = NpRadius.Medium) {
-                            Column(Modifier.padding(horizontal = 19.dp, vertical = 14.dp)) {
-                                Text(npString(R.string.np_0aee3fb2b5a9), color = Muted, fontSize = NpType.Caption)
-                                DisplayTitle(due.format(DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", npLocale())), ndot, Modifier.padding(top = 4.dp), NpType.Headline)
-                            }
-                        }
-                        Text(npString(R.string.np_10ff450c0171), color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 8.dp))
-                    }
-                    RuleKind.WEEKLY -> {
-                        SectionLabel(npString(R.string.np_5c4529318bde))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            ChoiceChip("−", weeklyTarget > 1, Modifier.width(54.dp)) {
-                                weeklyTarget = (weeklyTarget - 1).coerceAtLeast(1)
-                                triggerHaptic(context, haptic, HapticStyle.TICK)
-                            }
-                            DisplayTitle("${weeklyTarget}×", ndot, fontSize = NpType.Headline)
-                            ChoiceChip("+", weeklyTarget < 14, Modifier.width(54.dp)) {
-                                weeklyTarget = (weeklyTarget + 1).coerceAtMost(14)
-                                triggerHaptic(context, haptic, HapticStyle.TICK)
-                            }
-                        }
-                        Text(
-                            npString(R.string.np_289c8b1461e3),
-                            color = Muted,
-                            fontSize = NpType.Body,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
-                    }
-                }
-
-                if (kind != RuleKind.WEEKLY && kind != RuleKind.ONE_TIME) {
-                    SectionLabel(npString(R.string.np_950c2621787f))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf(npString(R.string.np_91e885d8e5af), npString(R.string.np_fe564f789dc6), npString(R.string.np_6b7439b40105), npString(R.string.np_22bdf47be3fd), npString(R.string.np_aa77f314fab0), npString(R.string.np_50cf95cee822), npString(R.string.np_26c0ca793e8f)).forEachIndexed { i, d ->
-                            val on = (i + 1) in days
-                            Box(
-                                Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(if (on) White else Panel2)
-                                    .clickable {
-                                        days = if (on) days - (i + 1) else days + (i + 1)
-                                        triggerHaptic(context, haptic, HapticStyle.TICK)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) { Text(d, color = if (on) Bg else White, fontSize = NpType.Body) }
-                        }
-                    }
-                }
-
-                SectionLabel(npString(R.string.np_3d943e57f928))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceChip(npString(R.string.np_44e89254df74), !optional, Modifier.weight(1f)) {
-                        optional = false
-                        triggerHaptic(context, haptic, HapticStyle.TICK)
-                    }
-                    ChoiceChip(npString(R.string.np_9ff8f89a6660), optional, Modifier.weight(1f)) {
-                        optional = true
-                        triggerHaptic(context, haptic, HapticStyle.TICK)
-                    }
-                }
-                Text(
-                    if (optional) npString(R.string.np_61457fec99c1)
-                    else npString(R.string.np_b3dc4bdd3e5b),
-                    color = Muted,
-                    fontSize = NpType.Caption,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-
-                Spacer(Modifier.height(18.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
-                    NpDialogButton(enabled = valid,
-                        onClick = {
-                            onSave(
-                                Rule(
-                                    id = initialRule?.id ?: UUID.randomUUID().toString(),
-                                    name = name.trim(),
-                                    days = if (kind == RuleKind.WEEKLY) (1..7).toSet() else if (kind == RuleKind.ONE_TIME) emptySet() else days,
-                                    kind = kind,
-                                    timeMin = timeMin,
-                                    everyMin = every,
-                                    fromMin = startMin,
-                                    toMin = endMin,
-                                    weeklyTarget = if (kind == RuleKind.WEEKLY) weeklyTarget else 1,
-                                    oneTimeDate = if (kind == RuleKind.ONE_TIME) oneTimeDate else "",
-                                    archived = initialRule?.archived ?: false,
-                                    optional = optional,
-                                    createdDate = initialRule?.createdDate.orEmpty()
-                                )
+                            Text(
+                                if (endMin >= startMin) npString(R.string.np_9587a83db38f, slotCount) else npString(R.string.np_8e4bdae0da46),
+                                color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 8.dp)
                             )
-                        }, kind = NpButtonKind.Primary, label = npString(R.string.np_846460c3195a))
+                        }
+                        RuleKind.ALLDAY -> {}
+                        RuleKind.ONE_TIME -> {
+                            SectionLabel(npString(R.string.np_629e7ea016d4))
+                            val due = runCatching { LocalDate.parse(oneTimeDate) }.getOrDefault(LocalDate.now())
+                            Surface(Modifier.fillMaxWidth().clickable(onClick = npHapticClick { datePick = true }), color = Panel, shape = NpRadius.Medium) {
+                                Column(Modifier.padding(horizontal = 19.dp, vertical = 14.dp)) {
+                                    Text(npString(R.string.np_0aee3fb2b5a9), color = Muted, fontSize = NpType.Caption)
+                                    DisplayTitle(due.format(DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", npLocale())), ndot, Modifier.padding(top = 4.dp), NpType.Headline)
+                                }
+                            }
+                        }
+                        RuleKind.WEEKLY -> {
+                            SectionLabel(npString(R.string.np_5c4529318bde))
+                            NpNumberStepper(npString(R.string.np_5c4529318bde), weeklyText, { weeklyText = it }, 1f, 1f, 14f)
+                        }
+                    }
+
+                    if (kind != RuleKind.WEEKLY && kind != RuleKind.ONE_TIME) {
+                        SectionLabel(npString(R.string.np_950c2621787f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            listOf(npString(R.string.np_91e885d8e5af), npString(R.string.np_fe564f789dc6), npString(R.string.np_6b7439b40105), npString(R.string.np_22bdf47be3fd), npString(R.string.np_aa77f314fab0), npString(R.string.np_50cf95cee822), npString(R.string.np_26c0ca793e8f)).forEachIndexed { i, d ->
+                                val on = (i + 1) in days
+                                Box(
+                                    Modifier.size(38.dp).clip(CircleShape).background(if (on) White else Panel)
+                                        .clickable { days = if (on) days - (i + 1) else days + (i + 1); tick() },
+                                    contentAlignment = Alignment.Center
+                                ) { Text(d, color = if (on) Bg else White, fontSize = NpType.Body) }
+                            }
+                        }
+                    }
+
+                    SectionLabel(npString(R.string.np_3d943e57f928))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip(npString(R.string.np_44e89254df74), !optional, Modifier.weight(1f)) { optional = false; tick() }
+                        ChoiceChip(npString(R.string.np_9ff8f89a6660), optional, Modifier.weight(1f)) { optional = true; tick() }
+                    }
+                    Spacer(Modifier.height(120.dp))
+                }
+                FrostedActionBar(if (blurFooter) backdrop else null, { backdropPosition },
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
+                    FrostedBarAction(npString(R.string.np_07af7cb30fca), "close", false, true, onDismiss)
+                    FrostedBarAction(if (initialRule == null) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d), "check", true, valid) {
+                        onSave(
+                            Rule(
+                                id = initialRule?.id ?: UUID.randomUUID().toString(),
+                                name = name.trim(),
+                                days = if (kind == RuleKind.WEEKLY) (1..7).toSet() else if (kind == RuleKind.ONE_TIME) emptySet() else days,
+                                kind = kind,
+                                timeMin = timeMin,
+                                everyMin = every,
+                                fromMin = startMin,
+                                toMin = endMin,
+                                weeklyTarget = if (kind == RuleKind.WEEKLY) weeklyTarget else 1,
+                                oneTimeDate = if (kind == RuleKind.ONE_TIME) oneTimeDate else "",
+                                archived = initialRule?.archived ?: false,
+                                optional = optional,
+                                createdDate = initialRule?.createdDate.orEmpty()
+                            )
+                        )
+                    }
                 }
             }
         }
     }
+    if (confirmDelete && onDelete != null) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = Panel, shape = NpRadius.Large,
+        properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        title = { NpDialogTitle(npString(R.string.np_312271269f9c)) },
+        text = { Text(npString(R.string.np_112b7703e5da), color = Muted) },
+        confirmButton = { NpDialogButton(onClick = { confirmDelete = false; onDelete() }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ffa5a8a7e21d)) },
+        dismissButton = { NpDialogButton(onClick = { confirmDelete = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
 }
 
 @Composable
