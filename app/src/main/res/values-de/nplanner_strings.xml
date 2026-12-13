@@ -558,7 +558,6 @@
     <string name="np_b9c15de97d5d" formatted="false">"Medium entfernen"</string>
     <string name="np_dc7da3b779f6" formatted="false">"Sternbild"</string>
     <string name="np_f3198bb4f7c9" formatted="false">"Töne beim Abhaken"</string>
-    <string name="np_69371f79942f" formatted="false">"Großer Wagen"</string>
     <string name="np_9138ab02b027" formatted="false">"Kassiopeia"</string>
     <string name="np_942c74190fa9" formatted="false">"Orion"</string>
     <string name="np_aa42154f035e" formatted="false">"Leier"</string>
@@ -568,4 +567,86 @@
     <string name="np_481023b600b2" formatted="false">"Pflanze"</string>
     <string name="np_478cf89c375d" formatted="false">"Nächstes Sternbild"</string>
     <string name="np_c6457881523f" formatted="false">"Sternbild mischen"</string>
+    <string name="np_1a123310dd34" formatted="false">"Andromeda"</string>
+    <string name="np_13a9f1a46c76" formatted="false">"Luftpumpe"</string>
+    <string name="np_9bd102a5cb9c" formatted="false">"Paradiesvogel"</string>
+    <string name="np_814f2c483d35" formatted="false">"Wassermann"</string>
+    <string name="np_48cee5d1d320" formatted="false">"Adler"</string>
+    <string name="np_6d77294dfed4" formatted="false">"Altar"</string>
+    <string name="np_b3ae0a718dee" formatted="false">"Widder"</string>
+    <string name="np_b7a0c5a0f2ca" formatted="false">"Fuhrmann"</string>
+    <string name="np_f410aa207984" formatted="false">"Bärenhüter"</string>
+    <string name="np_611ebc3e4013" formatted="false">"Grabstichel"</string>
+    <string name="np_70dd942bcb5b" formatted="false">"Giraffe"</string>
+    <string name="np_2422f888684a" formatted="false">"Krebs"</string>
+    <string name="np_fb3f2da41f6d" formatted="false">"Jagdhunde"</string>
+    <string name="np_6132b192fc60" formatted="false">"Großer Hund"</string>
+    <string name="np_1d1889e80a9d" formatted="false">"Kleiner Hund"</string>
+    <string name="np_66d04bb8d904" formatted="false">"Steinbock"</string>
+    <string name="np_e2271f878ed0" formatted="false">"Kiel des Schiffs"</string>
+    <string name="np_fc12c0cf2191" formatted="false">"Zentaur"</string>
+    <string name="np_5c4cfcd37e09" formatted="false">"Kepheus"</string>
+    <string name="np_fc644958f18c" formatted="false">"Walfisch"</string>
+    <string name="np_be0ff84076e8" formatted="false">"Chamäleon"</string>
+    <string name="np_ef47aea3ab15" formatted="false">"Zirkel"</string>
+    <string name="np_4b4498a15d5a" formatted="false">"Taube"</string>
+    <string name="np_28ee953503ea" formatted="false">"Haar der Berenike"</string>
+    <string name="np_acb9920fa14f" formatted="false">"Südliche Krone"</string>
+    <string name="np_e05327a02fce" formatted="false">"Nördliche Krone"</string>
+    <string name="np_4a87fe0b32d0" formatted="false">"Rabe"</string>
+    <string name="np_11a6fd493331" formatted="false">"Becher"</string>
+    <string name="np_f6a9b41905c4" formatted="false">"Kreuz des Südens"</string>
+    <string name="np_8ebdc56e9695" formatted="false">"Delphin"</string>
+    <string name="np_98c61aa9f9d2" formatted="false">"Goldfisch"</string>
+    <string name="np_e982c781c8f4" formatted="false">"Drache"</string>
+    <string name="np_52ab7ed8642e" formatted="false">"Füllen"</string>
+    <string name="np_f377e8efb262" formatted="false">"Eridanus"</string>
+    <string name="np_0389b971edd5" formatted="false">"Chemischer Ofen"</string>
+    <string name="np_40f030053a88" formatted="false">"Zwillinge"</string>
+    <string name="np_419b8e200bd2" formatted="false">"Kranich"</string>
+    <string name="np_0c2ae4b32410" formatted="false">"Herkules"</string>
+    <string name="np_05560de13718" formatted="false">"Pendeluhr"</string>
+    <string name="np_8b3d00eeb6f0" formatted="false">"Wasserschlange"</string>
+    <string name="np_9d53fe953991" formatted="false">"Kleine Männliche Wasserschlange"</string>
+    <string name="np_d2da8ed302f0" formatted="false">"Inder"</string>
+    <string name="np_ad2b6962c1aa" formatted="false">"Eidechse"</string>
+    <string name="np_a611216a82b4" formatted="false">"Kleiner Löwe"</string>
+    <string name="np_5e825538803e" formatted="false">"Hase"</string>
+    <string name="np_d233ab587a95" formatted="false">"Waage"</string>
+    <string name="np_5b7c6cb41497" formatted="false">"Wolf"</string>
+    <string name="np_4dc660958793" formatted="false">"Luchs"</string>
+    <string name="np_daaf2c028d86" formatted="false">"Tafelberg"</string>
+    <string name="np_2fea3a361966" formatted="false">"Mikroskop"</string>
+    <string name="np_da8d0a9cc485" formatted="false">"Einhorn"</string>
+    <string name="np_4e14ac16444f" formatted="false">"Fliege"</string>
+    <string name="np_b81bf9936f78" formatted="false">"Winkelmaß"</string>
+    <string name="np_f0aa6e3f04ba" formatted="false">"Oktant"</string>
+    <string name="np_3408cacd3f6f" formatted="false">"Schlangenträger"</string>
+    <string name="np_70a8a64fe0a3" formatted="false">"Pfau"</string>
+    <string name="np_490e3d203abf" formatted="false">"Pegasus"</string>
+    <string name="np_78eee753cfee" formatted="false">"Perseus"</string>
+    <string name="np_3e978fbf8aad" formatted="false">"Phoenix"</string>
+    <string name="np_a58670f0b086" formatted="false">"Maler"</string>
+    <string name="np_dc530c473088" formatted="false">"Fische"</string>
+    <string name="np_c2dc1ab11e98" formatted="false">"Südlicher Fisch"</string>
+    <string name="np_90889866f64b" formatted="false">"Achterdeck"</string>
+    <string name="np_e8de6e5b9867" formatted="false">"Schiffskompass"</string>
+    <string name="np_b70f008b1519" formatted="false">"Netz"</string>
+    <string name="np_6da8ccec1ec5" formatted="false">"Pfeil"</string>
+    <string name="np_25d75ea43ad5" formatted="false">"Schütze"</string>
+    <string name="np_cfad817e27ec" formatted="false">"Bildhauer"</string>
+    <string name="np_8de582b5fe89" formatted="false">"Schild"</string>
+    <string name="np_b023143794e3" formatted="false">"Schlange"</string>
+    <string name="np_908be497bbfe" formatted="false">"Sextant"</string>
+    <string name="np_c6f229c6bcc6" formatted="false">"Stier"</string>
+    <string name="np_9c3b2b048f72" formatted="false">"Teleskop"</string>
+    <string name="np_9f0dc157a505" formatted="false">"Dreieck"</string>
+    <string name="np_307ec9800e11" formatted="false">"Südliches Dreieck"</string>
+    <string name="np_62c3bfadc1c1" formatted="false">"Tukan"</string>
+    <string name="np_666afa156180" formatted="false">"Großer Bär"</string>
+    <string name="np_6090022206dc" formatted="false">"Kleiner Bär"</string>
+    <string name="np_98d340af233a" formatted="false">"Segel"</string>
+    <string name="np_6eedab3d675f" formatted="false">"Jungfrau"</string>
+    <string name="np_db2617ffa115" formatted="false">"Fliegender Fisch"</string>
+    <string name="np_f2b66eed9c11" formatted="false">"Fuchs"</string>
 </resources>
