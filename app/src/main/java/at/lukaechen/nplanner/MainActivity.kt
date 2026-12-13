@@ -159,7 +159,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.99.5"
+private const val NPLANNER_VERSION = "0.99.6"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -2210,8 +2210,6 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
     val celebration = remember { Animatable(1f) }
     LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2750, easing = LinearEasing)) } }
     val glow = rememberStepGlow(done)
-    // Ndot: every segment is a row of matrix dots; NType: solid pills.
-    val dotStyle = LocalDotHeadings.current
     val ink = White
     val accent = Red
     val track = npNeutral(0xFF2A2A2A)
@@ -2244,17 +2242,6 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
                     val phase = ((c * 8f - i * .46f) % 2f + 2f) % 2f
                     androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
                 } else ink
-                if (dotStyle) {
-                    // Dots fill one after another inside the segment; the newest fades in, so it stays smooth.
-                    val k = (segW / 5.dp.toPx()).toInt().coerceAtLeast(1)
-                    repeat(k) { j ->
-                        val center = Offset(left + (j + .5f) * segW / k, size.height / 2f)
-                        val a = (f * k - j).coerceIn(0f, 1f)
-                        drawCircle(track, 1.6.dp.toPx(), center)
-                        if (a > 0f) drawCircle(color.copy(alpha = a), (2.2f * (.7f + .3f * a)).dp.toPx(), center)
-                    }
-                    return@repeat
-                }
                 drawRoundRect(track, Offset(left, top), Size(segW, h), corner)
                 if (f > 0f) {
                     // Continuous fill inside the segment: no stepping, smooth at any frame rate.
