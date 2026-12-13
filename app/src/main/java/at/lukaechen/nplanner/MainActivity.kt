@@ -158,7 +158,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.99.0"
+private const val NPLANNER_VERSION = "0.99.1"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1070,6 +1070,7 @@ class MainActivity : ComponentActivity() {
         var dotHeadings by remember { mutableStateOf(prefs.getBoolean("use_ndot_headings", false)) }
         var progressStyle by remember { mutableStateOf(prefs.getString("progress_style", "bars") ?: "bars") }
         var animateTodayCount by remember { mutableStateOf(prefs.getBoolean("animate_today_count", true)) }
+        var rewardSounds by remember { mutableStateOf(prefs.getBoolean("reward_sounds", true)) }
         var historyDots by remember { mutableStateOf(prefs.getString("history_style", "dots") == "dots") }
         var testMode by remember { mutableStateOf(prefs.getBoolean("test_mode_multi_weekly", false)) }
         var winterSnowMode by remember {
@@ -1328,6 +1329,7 @@ class MainActivity : ComponentActivity() {
                 else -> return
             }
             triggerHaptic(context, haptic, style, feedbackView)
+            if (rewardSounds && becameDone) NPlannerChime.play(context, currentTodayProgress().done, dayFinished)
         }
 
         fun weeklyPauseKey(rule: Rule) = "wk_skip:${date}:${rule.id}"
@@ -1666,6 +1668,13 @@ class MainActivity : ComponentActivity() {
                             },
                             progressStyle = progressStyle,
                             animateCount = animateTodayCount,
+                            rewardSounds = rewardSounds,
+                            onRewardSoundsChange = { enabled ->
+                                rewardSounds = enabled
+                                prefs.edit().putBoolean("reward_sounds", enabled).apply()
+                                triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
+                                if (enabled) NPlannerChime.play(context, 1, false)
+                            },
                             onAnimateCountChange = { enabled ->
                                 animateTodayCount = enabled
                                 prefs.edit().putBoolean("animate_today_count", enabled).apply()
@@ -2180,6 +2189,7 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
     val completed = total > 0 && done >= total
     val celebration = remember { Animatable(1f) }
     LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2750, easing = LinearEasing)) } }
+    val glow = rememberStepGlow(done)
     val ink = White
     val accent = Red
     val track = npNeutral(0xFF2A2A2A)
@@ -2198,8 +2208,15 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
             val corner = CornerRadius(minOf(h, segW) / 2f)
             val lit = if (total == 0) n.toFloat() else fill.value
             val c = celebration.value
+            val g = glow.value
             repeat(n) { i ->
                 val left = i * (segW + gap)
+                if (g < 1f && i == done - 1) {
+                    // Soft halo around the segment that was just filled.
+                    val grow = 2.dp.toPx() + 6.dp.toPx() * g
+                    drawRoundRect(ink.copy(alpha = (1f - g) * .28f), Offset(left - grow, top - grow),
+                        Size(segW + grow * 2, h + grow * 2), CornerRadius(minOf(h, segW) / 2f + grow))
+                }
                 drawRoundRect(track, Offset(left, top), Size(segW, h), corner)
                 val f = (lit - i).coerceIn(0f, 1f)
                 if (f > 0f) {
@@ -2231,6 +2248,19 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
         }
     }
 }
+/** 0 to 1 after each newly finished goal (1 = idle); drives a short glow on the new piece of progress. */
+@Composable
+private fun rememberStepGlow(done: Int): Animatable<Float, AnimationVector1D> {
+    val glow = remember { Animatable(1f) }
+    var previous by remember { mutableIntStateOf(done) }
+    LaunchedEffect(done) {
+        val grew = done > previous
+        previous = done
+        if (grew) { glow.snapTo(0f); glow.animateTo(1f, tween(760, easing = FastOutSlowInEasing)) }
+    }
+    return glow
+}
+
 /** Shared state for the two goal-based styles: animated fill (in goals) and a one-shot completion animation. */
 @Composable
 private fun rememberGoalProgress(done: Int, total: Int): Pair<Animatable<Float, AnimationVector1D>, Animatable<Float, AnimationVector1D>> {
@@ -2269,6 +2299,7 @@ private fun constellationPoint(i: Int, n: Int): Offset {
 @Composable
 private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
     val (fill, celebration) = rememberGoalProgress(done, total)
+    val glow = rememberStepGlow(done)
     val complete = total > 0 && done >= total
     val ink = White
     val accent = Red
@@ -2292,6 +2323,9 @@ private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, anima
                 if (f > 0f) drawLine(ink, pts[i], pts[i] + (pts[i + 1] - pts[i]) * f, line, StrokeCap.Round)
             }
             val head = if (complete || total == 0) -1 else lit.toInt().coerceAtMost(n - 1)
+            val g = glow.value
+            val newest = ((done * scale).toInt() - 1).coerceIn(0, n - 1)
+            if (g < 1f && done > 0) drawCircle(ink.copy(alpha = (1f - g) * .3f), (6f + 10f * g).dp.toPx(), pts[newest])
             pts.forEachIndexed { i, p ->
                 val on = (lit - i).coerceIn(0f, 1f)
                 if (i == head) {
@@ -2328,6 +2362,7 @@ private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, anima
 @Composable
 private fun ProgressStairs(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
     val (fill, celebration) = rememberGoalProgress(done, total)
+    val glow = rememberStepGlow(done)
     val complete = total > 0 && done >= total
     val ink = White
     val accent = Red
@@ -2344,6 +2379,13 @@ private fun ProgressStairs(done: Int, total: Int, ndot: FontFamily, animateCount
             val stepH = (size.height - pad * 2) / n
             fun tread(i: Int) = size.height - pad - (i + 1) * stepH   // y of step i's top
             val stroke = 2.dp.toPx()
+            val g = glow.value
+            val newest = ((done * scale).toInt() - 1).coerceIn(0, n - 1)
+            if (g < 1f && done > 0) {
+                val grow = 6.dp.toPx() * g
+                drawRect(ink.copy(alpha = (1f - g) * .14f), Offset(pad + newest * stepW - grow, tread(newest) - grow),
+                    Size(stepW + grow * 2, size.height - pad - tread(newest) + grow))
+            }
             // Outline of the staircase: riser up, tread across. Done steps bright and thicker.
             for (i in 0 until n) {
                 val x0 = pad + i * stepW
@@ -2526,7 +2568,25 @@ private fun CheckCircle(checked: Boolean, optional: Boolean = false) {
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "check_circle_anim"
     )
+    // Reward burst when a task gets ticked off (not on first show): a ring and six dots fly out.
+    val burst = remember { Animatable(1f) }
+    var wasChecked by remember { mutableStateOf(checked) }
+    LaunchedEffect(checked) {
+        if (checked && !wasChecked) { burst.snapTo(0f); burst.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
+        wasChecked = checked
+    }
     Canvas(Modifier.size(32.dp)) {
+        val b = burst.value
+        if (b < 1f) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val r0 = size.minDimension / 2f
+            drawCircle(White.copy(alpha = (1f - b) * .7f), r0 + 12.dp.toPx() * b, c, style = Stroke(1.5.dp.toPx() * (1f - b) + .5f))
+            repeat(6) { k ->
+                val a = k * (Math.PI.toFloat() / 3f) - Math.PI.toFloat() / 2f
+                drawCircle((if (k == 0) Red else White).copy(alpha = 1f - b), 1.6.dp.toPx(),
+                    c + Offset(cos(a), sin(a)) * (r0 + 4.dp.toPx() + 14.dp.toPx() * b))
+            }
+        }
         val strokePx = 1.7.dp.toPx()
         val radius = (size.minDimension - strokePx) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
@@ -7965,6 +8025,8 @@ private fun SetupScreen(
     progressStyle: String,
     animateCount: Boolean,
     onAnimateCountChange: (Boolean) -> Unit,
+    rewardSounds: Boolean,
+    onRewardSoundsChange: (Boolean) -> Unit,
     onProgressStyleChange: (String) -> Unit,
     historyDots: Boolean,
     onHistoryStyleChange: (Boolean) -> Unit,
@@ -8182,6 +8244,12 @@ private fun SetupScreen(
                             modifier = Modifier.weight(1f).padding(end = 8.dp))
                         Switch(checked = animateCount, onCheckedChange = onAnimateCountChange,
                             modifier = Modifier.semantics { contentDescription = animationLabel })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val soundLabel = npString(R.string.np_f3198bb4f7c9)
+                        Text(soundLabel, color = White, fontSize = NpType.Body, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                        Switch(checked = rewardSounds, onCheckedChange = onRewardSoundsChange,
+                            modifier = Modifier.semantics { contentDescription = soundLabel })
                     }
                 }
             }
