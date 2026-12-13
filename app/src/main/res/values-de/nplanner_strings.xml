@@ -565,8 +565,6 @@
     <string name="np_93fff2671396" formatted="false">"Löwe"</string>
     <string name="np_25b0f2d37e76" formatted="false">"Skorpion"</string>
     <string name="np_481023b600b2" formatted="false">"Pflanze"</string>
-    <string name="np_478cf89c375d" formatted="false">"Nächstes Sternbild"</string>
-    <string name="np_c6457881523f" formatted="false">"Sternbild mischen"</string>
     <string name="np_1a123310dd34" formatted="false">"Andromeda"</string>
     <string name="np_13a9f1a46c76" formatted="false">"Luftpumpe"</string>
     <string name="np_9bd102a5cb9c" formatted="false">"Paradiesvogel"</string>
@@ -649,4 +647,13 @@
     <string name="np_6eedab3d675f" formatted="false">"Jungfrau"</string>
     <string name="np_db2617ffa115" formatted="false">"Fliegender Fisch"</string>
     <string name="np_f2b66eed9c11" formatted="false">"Fuchs"</string>
+    <string name="np_e96e293bf28c" formatted="false">"Margerite"</string>
+    <string name="np_2cf8c80b4328" formatted="false">"Rundblüte"</string>
+    <string name="np_e7d861bf0bde" formatted="false">"Tulpe"</string>
+    <string name="np_fd171138f16e" formatted="false">"Sternblüte"</string>
+    <string name="np_0bfa84004752" formatted="false">"Sonnenblume"</string>
+    <string name="np_70543f6dfd83" formatted="false">"Lavendel"</string>
+    <string name="np_4937169313bd" formatted="false">"Fortschrittsanzeige ändern"</string>
+    <string name="np_124e06d5cf98" formatted="false">"Motiv mischen"</string>
+    <string name="np_36831f963b7b" formatted="false">"Nächstes Motiv"</string>
 </resources>

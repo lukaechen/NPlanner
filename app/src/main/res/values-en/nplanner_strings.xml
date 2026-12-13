@@ -565,8 +565,6 @@
     <string name="np_93fff2671396" formatted="false">"Leo"</string>
     <string name="np_25b0f2d37e76" formatted="false">"Scorpius"</string>
     <string name="np_481023b600b2" formatted="false">"Plant"</string>
-    <string name="np_478cf89c375d" formatted="false">"Next constellation"</string>
-    <string name="np_c6457881523f" formatted="false">"Shuffle constellation"</string>
     <string name="np_1a123310dd34" formatted="false">"Andromeda"</string>
     <string name="np_13a9f1a46c76" formatted="false">"Air Pump"</string>
     <string name="np_9bd102a5cb9c" formatted="false">"Bird of Paradise"</string>
@@ -649,4 +647,13 @@
     <string name="np_6eedab3d675f" formatted="false">"Virgin"</string>
     <string name="np_db2617ffa115" formatted="false">"Flying Fish"</string>
     <string name="np_f2b66eed9c11" formatted="false">"Little Fox"</string>
+    <string name="np_e96e293bf28c" formatted="false">"Daisy"</string>
+    <string name="np_2cf8c80b4328" formatted="false">"Round bloom"</string>
+    <string name="np_e7d861bf0bde" formatted="false">"Tulip"</string>
+    <string name="np_fd171138f16e" formatted="false">"Star flower"</string>
+    <string name="np_0bfa84004752" formatted="false">"Sunflower"</string>
+    <string name="np_70543f6dfd83" formatted="false">"Lavender"</string>
+    <string name="np_4937169313bd" formatted="false">"Change progress display"</string>
+    <string name="np_124e06d5cf98" formatted="false">"Shuffle motif"</string>
+    <string name="np_36831f963b7b" formatted="false">"Next motif"</string>
 </resources>
