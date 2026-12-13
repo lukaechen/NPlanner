@@ -9,7 +9,6 @@
     <string name="np_05bcabc4a9ba" formatted="false">"Workout name (editable suggestion)"</string>
     <string name="np_05def8f48ffa" formatted="false">"EMOM"</string>
     <string name="np_060813ffb8c9" formatted="false">"NEW TASK"</string>
-    <string name="np_06bbdee649e4" formatted="false">"This AMRAP session will be removed from history and records. Templates are kept."</string>
     <string name="np_06df2fea07b8" formatted="false">"+ NEW"</string>
     <string name="np_07af7cb30fca" formatted="false">"Cancel"</string>
     <string name="np_081c6a21268a" formatted="false">"Delete workout"</string>
@@ -24,7 +23,6 @@
     <string name="np_0ca5853904f5" formatted="false">"Friday"</string>
     <string name="np_0d3ca969fdf9" formatted="false">"Winter snow"</string>
     <string name="np_0d949b4e9677" formatted="false">"4 h"</string>
-    <string name="np_0e20248ad581" formatted="false">"Import JSON  ↗"</string>
     <string name="np_0e961ac28402" formatted="false">"%1$s min"</string>
     <string name="np_0f7f84ddb96e" formatted="false">"MUSCLES"</string>
     <string name="np_0fd0d5762ce7" formatted="false">"Gluteus maximus"</string>
@@ -33,7 +31,6 @@
     <string name="np_10a272b69525" formatted="false">"USE"</string>
     <string name="np_10d6959edc6c" formatted="false">"Template loaded: %1$s exercises."</string>
     <string name="np_10f171af156d" formatted="false">"%1$s rounds + %2$s exercises"</string>
-    <string name="np_10ff450c0171" formatted="false">"Stays overdue until completed. After completion it is archived automatically the next day."</string>
     <string name="np_111250542e0b" formatted="false">"Open externally ↗"</string>
     <string name="np_115d7316a0ad" formatted="false">"Restore backup"</string>
     <string name="np_115e71776c64" formatted="false">"PREPARATION"</string>
@@ -56,18 +53,15 @@
     <string name="np_191afa7267a0" formatted="false">"CHOOSE WORKOUT TEMPLATE"</string>
     <string name="np_19ccdd6d0cd1" formatted="false">"Adjust remaining time %1$s"</string>
     <string name="np_1ab33097cd8e" formatted="false">"Today"</string>
-    <string name="np_1bcc7ac86e58" formatted="false">"BACK UP NOW"</string>
     <string name="np_1becf5c9569f" formatted="false">"Choose a template, review the details and open your workout."</string>
     <string name="np_1c4b1bd8a17f" formatted="false">"DONE FOR TODAY."</string>
     <string name="np_1c8383eed46b" formatted="false">"No workouts created yet"</string>
-    <string name="np_1e12875abff8" formatted="false">"EXERCISE DONE ✓"</string>
     <string name="np_1ecdf65a05c3" formatted="false">"%1$s (Weekly goal · Optional)"</string>
     <string name="np_1f05d3973569" formatted="false">"Skip set rest"</string>
     <string name="np_1f4bd209b7ae" formatted="false">"All muscle groups"</string>
     <string name="np_1f89f7c7384a" formatted="false">"Glutes"</string>
     <string name="np_204a119419ae" formatted="false">"Workout • %1$s %2$s"</string>
     <string name="np_209bcbdc731e" formatted="false">"Minimize"</string>
-    <string name="np_20ec7e3ddab7" formatted="false">"A–Z"</string>
     <string name="np_21199640e8ea" formatted="false">"Flexible weekly goal · %1$s× per week%2$s"</string>
     <string name="np_223bca3610fc" formatted="false">"Backup saved successfully"</string>
     <string name="np_223dfb13b951" formatted="false">"Gluteus minimus"</string>
@@ -86,7 +80,6 @@
     <string name="np_27afe8e47ea3" formatted="false">"TODAY\'S PROGRESS"</string>
     <string name="np_28031dac7d54" formatted="false">"Rhomboids"</string>
     <string name="np_28439032958e" formatted="false">"TIME UP · SAVED"</string>
-    <string name="np_289c8b1461e3" formatted="false">"Complete flexibly throughout the week (1× to 14×). The count resets to 0 on Monday."</string>
     <string name="np_2998fd7d2d10" formatted="false">"set"</string>
     <string name="np_29db02be308f" formatted="false">"HEADINGS"</string>
     <string name="np_2a64c542f06d" formatted="false">"No templates available. Save a workout as a template."</string>
@@ -119,13 +112,11 @@
     <string name="np_3655e933dceb" formatted="false">"Seconds"</string>
     <string name="np_365b02b7539f" formatted="false">"PLAN YOUR WORKOUT"</string>
     <string name="np_370a3b22c813" formatted="false">"%1$s kg"</string>
-    <string name="np_370d44de0e4f" formatted="false">"BY TYPE"</string>
     <string name="np_376be6cb06fd" formatted="false">"CREATE · %1$s"</string>
     <string name="np_3839958189dd" formatted="false">"Hold a task, drag it to the desired position and release."</string>
     <string name="np_385486d5bc36" formatted="false">"Counter animation"</string>
     <string name="np_3951719550b4" formatted="false">"Rest "</string>
     <string name="np_3a26a54dc5cb" formatted="false">"Back"</string>
-    <string name="np_3c1c7a067895" formatted="false">"Group by exercise type"</string>
     <string name="np_3c22ccd4029f" formatted="false">"AMRAP"</string>
     <string name="np_3d05c816c2ed" formatted="false">"Middle chest"</string>
     <string name="np_3d0a383079cf" formatted="false">"Z–A"</string>
@@ -150,7 +141,6 @@
     <string name="np_439bad12630a" formatted="false">"Bodyweight"</string>
     <string name="np_440c156b2409" formatted="false">"Log"</string>
     <string name="np_44424b18700e" formatted="false">"Close"</string>
-    <string name="np_445434ebfa2e" formatted="false">"All exercise types"</string>
     <string name="np_446996825c07" formatted="false">"Every %1$s · %2$s–%3$s · %4$s"</string>
     <string name="np_449486622154" formatted="false">"Side deltoids"</string>
     <string name="np_44e89254df74" formatted="false">"Required goal"</string>
@@ -164,10 +154,8 @@
     <string name="np_486674669052" formatted="false">"Backup failed: %1$s"</string>
     <string name="np_497af2bfa633" formatted="false">"Minutes"</string>
     <string name="np_49892ed3adbb" formatted="false">"Customize template"</string>
-    <string name="np_4a79bcf07989" formatted="false">"EXERCISE TYPE"</string>
     <string name="np_4ab2a0890502" formatted="false">"Close view"</string>
     <string name="np_4b84c437442d" formatted="false">"20-minute AMRAP: 5 pull-ups, 10 push-ups and 15 squats per round."</string>
-    <string name="np_4b985bbac103" formatted="false">"RESTORE"</string>
     <string name="np_4bd2f3421aa0" formatted="false">"▧  IMAGE LINK"</string>
     <string name="np_4c5118cd65ed" formatted="false">"Choose · manage · delete"</string>
     <string name="np_4c8fecf40cb0" formatted="false">"%1$s (Optional)"</string>
@@ -187,7 +175,6 @@
     <string name="np_541a5354f7dd" formatted="false">"In progress"</string>
     <string name="np_542e47525458" formatted="false">"DELETE?"</string>
     <string name="np_55d7ec1d936c" formatted="false">"Once a day when online"</string>
-    <string name="np_5600339b66ff" formatted="false">"%1$s EXERCISES · "</string>
     <string name="np_56f3e16d6fb7" formatted="false">"Back to values"</string>
     <string name="np_578a9ee253e4" formatted="false">"Hamstrings"</string>
     <string name="np_57cd0aa977a8" formatted="false">"%1$s exercises · %2$s"</string>
@@ -214,7 +201,6 @@
     <string name="np_60adbb887847" formatted="false">"AMRAP / Rounds"</string>
     <string name="np_60d312b24709" formatted="false">"sets"</string>
     <string name="np_60fe1ae1f6a6" formatted="false">"ENDED EARLY · SAVED"</string>
-    <string name="np_61457fec99c1" formatted="false">"Does not count towards the perfect score – the day can be perfect without this task."</string>
     <string name="np_6202f94efd35" formatted="false">"Send to AI app"</string>
     <string name="np_629e7ea016d4" formatted="false">"DATE"</string>
     <string name="np_631cf68cea67" formatted="false">"SET IN PROGRESS"</string>
@@ -254,7 +240,6 @@
     <string name="np_6ecaaff87dea" formatted="false">"Exercise image"</string>
     <string name="np_6f4a90fae838" formatted="false">"Edit set %1$s"</string>
     <string name="np_6f7a59eef1d7" formatted="false">"Tap to add exercises"</string>
-    <string name="np_705eb17042bc" formatted="false">"CANCEL"</string>
     <string name="np_709a23220f2c" formatted="false">"Name"</string>
     <string name="np_709bae28f41d" formatted="false">"On: weekly goals can be increased or decreased repeatedly on the same day."</string>
     <string name="np_70b73bbc118d" formatted="false">"Save"</string>
@@ -283,9 +268,7 @@
     <string name="np_78db94f73df9" formatted="false">"TRAINING"</string>
     <string name="np_7a61498caf47" formatted="false">"Build your own"</string>
     <string name="np_7a82603f955e" formatted="false">"%1$s · AMRAP · %2$s min · %3$s rounds"</string>
-    <string name="np_7a9f1f7e8ce8" formatted="false">"Create AI prompt  ↗"</string>
     <string name="np_7abd52ad1ccd" formatted="false">"Not trained yet"</string>
-    <string name="np_7af3a3ab6306" formatted="false">"RESTORE BACKUP"</string>
     <string name="np_7b614cb2eba5" formatted="false">"Front deltoids"</string>
     <string name="np_7ba1f7ddbcf7" formatted="false">"One-time"</string>
     <string name="np_7c3df2c5fe25" formatted="false">"Thursday"</string>
@@ -306,14 +289,12 @@
     <string name="np_83c1ced922b9" formatted="false">"Finish set"</string>
     <string name="np_84415f0defd3" formatted="false">"01  STRENGTH TRAINING"</string>
     <string name="np_846460c3195a" formatted="false">"Create"</string>
-    <string name="np_850b0e521c71" formatted="false">"This older daily log and all sets for this workout on that day will be deleted. Records are recalculated. Templates are kept."</string>
     <string name="np_8590499d2618" formatted="false">"Use template"</string>
     <string name="np_85a30e7cb28e" formatted="false">"+ Select video"</string>
     <string name="np_85ad5644425c" formatted="false">"Saturday"</string>
     <string name="np_85b7821c3553" formatted="false">"%1$s sets  ›"</string>
     <string name="np_86d19c0a8ded" formatted="false">"Secondary: %1$s"</string>
     <string name="np_8752f1c63e6e" formatted="false">"reps"</string>
-    <string name="np_8917bbe624ec" formatted="false">"ALL TYPES"</string>
     <string name="np_893106ea23f8" formatted="false">"WORKOUT TYPE"</string>
     <string name="np_8a817d9980c3" formatted="false">"Skip set rest"</string>
     <string name="np_8ab99e35cd2b" formatted="false">"Time / Interval"</string>
@@ -324,7 +305,6 @@
     <string name="np_8cea63e0110b" formatted="false">"Auto: December 1 through the end of February. On: all year."</string>
     <string name="np_8d255d3f1bd7" formatted="false">"CREATE WITH AI"</string>
     <string name="np_8e4bdae0da46" formatted="false">"“To” must be later than “From”."</string>
-    <string name="np_8e6c596cbe42" formatted="false">"Name descending (Z–A)"</string>
     <string name="np_8f075c7e5cba" formatted="false">"OPEN"</string>
     <string name="np_8f60a5524b26" formatted="false">"Cycling"</string>
     <string name="np_8f9f75816344" formatted="false">"Distance (km)"</string>
@@ -365,7 +345,6 @@
     <string name="np_a26b53ae58e2" formatted="false">"External media link (HTTPS)"</string>
     <string name="np_a31fbb1a8dfd" formatted="false">"%1$s repetitions"</string>
     <string name="np_a3a09fdcd6e0" formatted="false">"Tap to open, long press to edit."</string>
-    <string name="np_a4565af537e2" formatted="false">"Reset"</string>
     <string name="np_a4b078f9eb7b" formatted="false">"From"</string>
     <string name="np_a4d267c75665" formatted="false">"AI IMPORT"</string>
     <string name="np_a52db6aecbe1" formatted="false">"Set rest"</string>
@@ -404,7 +383,6 @@
     <string name="np_b2ce6b5d7cb1" formatted="false">"Tuesday"</string>
     <string name="np_b32d21a9632d" formatted="false">"Undo skip"</string>
     <string name="np_b3acd2792395" formatted="false">"TIME"</string>
-    <string name="np_b3dc4bdd3e5b" formatted="false">"Must be completed for the day to count as perfect (red)."</string>
     <string name="np_b41d066fff41" formatted="false">"No backup yet"</string>
     <string name="np_b42782f723f8" formatted="false">"SELECTION"</string>
     <string name="np_b46ebac66820" formatted="false">"DELETE WORKOUT?"</string>
@@ -443,7 +421,6 @@
     <string name="np_c1335d3e7a03" formatted="false">"Minute"</string>
     <string name="np_c14c5be3b07e" formatted="false">"%1$s perfect · %2$s active"</string>
     <string name="np_c1c8487f611d" formatted="false">"CINDY TEMPLATE (20 MIN)"</string>
-    <string name="np_c235598fe990" formatted="false">"This session and its sets will be deleted. Records are recalculated. Workouts and templates are kept."</string>
     <string name="np_c2c726a4f959" formatted="false">"2 h"</string>
     <string name="np_c2cce2114451" formatted="false">"Abs &amp; Core"</string>
     <string name="np_c34a4b21258a" formatted="false">"Tap opens · hold edits · drag sorts"</string>
@@ -461,7 +438,6 @@
     <string name="np_c80854a748cc" formatted="false">"Delete past AMRAP"</string>
     <string name="np_c843c5c939d0" formatted="false">"FINISH WORKOUT"</string>
     <string name="np_c8b0363f9a47" formatted="false">"Backup · Google Drive"</string>
-    <string name="np_c90e7a5dcc5a" formatted="false">"CONNECT GOOGLE ACCOUNT"</string>
     <string name="np_c918198212cb" formatted="false">"Catalog copied as JSON"</string>
     <string name="np_c9b65d142c19" formatted="false">"DELETE TEMPLATE?"</string>
     <string name="np_ca4712174561" formatted="false">"Duration in seconds"</string>
@@ -476,7 +452,6 @@
     <string name="np_d0e1ef5286dc" formatted="false">"Your day is complete."</string>
     <string name="np_d1493a657eaf" formatted="false">"%1$s · Timed · Target %2$s reps in %3$s sec"</string>
     <string name="np_d15ae22217cd" formatted="false">"No exercises yet. Add some from the catalog."</string>
-    <string name="np_d2ae184f0aa5" formatted="false">"RESUME"</string>
     <string name="np_d2b34dbcb52e" formatted="false">"Soleus"</string>
     <string name="np_d2c05164a3b3" formatted="false">"▶  VIDEO LINK"</string>
     <string name="np_d30ed0e05d1b" formatted="false">"WORKOUTS &amp; PROGRESS."</string>
@@ -504,7 +479,6 @@
     <string name="np_dadafe9ea717" formatted="false">"TOTAL SETS"</string>
     <string name="np_db4262bdee36" formatted="false">"N-Dot"</string>
     <string name="np_dba8c7f0f351" formatted="false">"PERFECT"</string>
-    <string name="np_dc1478111cc6" formatted="false">"Resume workout"</string>
     <string name="np_dd40d45b4367" formatted="false">"Exercise"</string>
     <string name="np_dd9d4ca852da" formatted="false">"%1$s reps · %2$ss"</string>
     <string name="np_de210adba382" formatted="false">"Swimming"</string>
@@ -514,17 +488,14 @@
     <string name="np_e02c09df69bc" formatted="false">"Edit set"</string>
     <string name="np_e0ad4c95450e" formatted="false">"Delete past workout"</string>
     <string name="np_e1e41fb2b17a" formatted="false">"PHOTO OR VIDEO"</string>
-    <string name="np_e33efa2b3499" formatted="false">"Pause workout"</string>
     <string name="np_e3417b4e7753" formatted="false">"EDIT EXERCISE"</string>
     <string name="np_e35fa12ca640" formatted="false">"Display on the Today screen."</string>
     <string name="np_e36d2e63597b" formatted="false">"%1$s h"</string>
     <string name="np_e4e95c845760" formatted="false">"Test mode active · %1$s× per week%2$s"</string>
     <string name="np_e51bd6be1fe7" formatted="false">"Bar"</string>
-    <string name="np_e51d7b355c0b" formatted="false">"DISCONNECT ACCOUNT"</string>
     <string name="np_e5683279e563" formatted="false">"New"</string>
     <string name="np_e5721c734beb" formatted="false">"All day"</string>
     <string name="np_e643fc8f64d5" formatted="false">"Exercise information"</string>
-    <string name="np_e7e229c1b0d1" formatted="false">"START"</string>
     <string name="np_e88f262429f9" formatted="false">"%1$s kg × %2$s reps"</string>
     <string name="np_e8abe6e4641a" formatted="false">"Save a workout as a template to start it here with one tap."</string>
     <string name="np_e93ae2b7c3ad" formatted="false">"Automatic backup"</string>
@@ -537,7 +508,6 @@
     <string name="np_ec4616f89869" formatted="false">"Dark"</string>
     <string name="np_ed10fe113de1" formatted="false">"Light"</string>
     <string name="np_ed3994287ff4" formatted="false">"Regular text uses the system font."</string>
-    <string name="np_edc5934c34a6" formatted="false">"FILTER"</string>
     <string name="np_edca60b8e2fc" formatted="false">"Live workout"</string>
     <string name="np_ee22333397e5" formatted="false">"Format: %1$s · Send the prompt to Gemini, ChatGPT or Claude, then paste the JSON response here."</string>
     <string name="np_ee3a19e84698" formatted="false">"Regular workouts appear here. AMRAP results are in AMRAP history."</string>
@@ -571,4 +541,22 @@
     <string name="np_ffb4fb4a1c5c" formatted="false">"Show individual sets ⌄"</string>
     <string name="np_4080624342b2" formatted="false">"Back"</string>
     <string name="np_dfc8541c9304" formatted="false">"More"</string>
+    <string name="np_58947ebc8ff4" formatted="false">"Matrix"</string>
+    <string name="np_727f052ba615" formatted="false">"Digit"</string>
+    <string name="np_d76c31237576" formatted="false">"This AMRAP session will be removed from history and records. The workout is kept."</string>
+    <string name="np_0b0aa86dc285" formatted="false">"This day and all sets of this workout on that day will be deleted. Records are recalculated. The workout is kept."</string>
+    <string name="np_855368a99503" formatted="false">"This session and its sets will be deleted. Records are recalculated. The workout is kept."</string>
+    <string name="np_71f872465895" formatted="false">"Every %1$s · %2$s/%3$s"</string>
+    <string name="np_abcb9e72e069" formatted="false">"Optional · %1$s"</string>
+    <string name="np_112b7703e5da" formatted="false">"The task will be removed. Days already recorded in history are kept."</string>
+    <string name="np_312271269f9c" formatted="false">"REMOVE TASK?"</string>
+    <string name="np_e7e7c61f31fd" formatted="false">"Connect account"</string>
+    <string name="np_513198fb51e2" formatted="false">"Disconnect"</string>
+    <string name="np_1d044bbe1695" formatted="false">"Back up now"</string>
+    <string name="np_98f492b5e015" formatted="false">"Restore"</string>
+    <string name="np_4c7a986ffe2b" formatted="false">"All"</string>
+    <string name="np_c0be5ce00db0" formatted="false">"By type"</string>
+    <string name="np_eb7dcde7e3ba" formatted="false">"%1$s exercises"</string>
+    <string name="np_2beb73505ac3" formatted="false">"Start"</string>
+    <string name="np_adf9ae55db53" formatted="false">"Done"</string>
 </resources>

@@ -157,7 +157,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.96.0"
+private const val NPLANNER_VERSION = "0.98.0"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1067,7 +1067,7 @@ class MainActivity : ComponentActivity() {
         var addDialog by remember { mutableStateOf(false) }
         var editingRule by remember { mutableStateOf<Rule?>(null) }
         var dotHeadings by remember { mutableStateOf(prefs.getBoolean("use_ndot_headings", false)) }
-        var orbit by remember { mutableStateOf(prefs.getString("progress_style", "bars") == "orbit") }
+        var progressStyle by remember { mutableStateOf(prefs.getString("progress_style", "bars") ?: "bars") }
         var animateTodayCount by remember { mutableStateOf(prefs.getBoolean("animate_today_count", true)) }
         var historyDots by remember { mutableStateOf(prefs.getString("history_style", "dots") == "dots") }
         var testMode by remember { mutableStateOf(prefs.getBoolean("test_mode_multi_weekly", false)) }
@@ -1501,7 +1501,7 @@ class MainActivity : ComponentActivity() {
                             onStepWeeklyRule = ::stepWeeklyRule,
                             onToggle = ::toggle,
                             nowMin = nowMin,
-                            orbit = orbit,
+                            progressStyle = progressStyle,
                             animateCount = animateTodayCount,
                             tick = tick
                         )
@@ -1663,17 +1663,17 @@ class MainActivity : ComponentActivity() {
                                 prefs.edit().putBoolean("use_ndot_headings", enabled).apply()
                                 if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
-                            orbit = orbit,
+                            progressStyle = progressStyle,
                             animateCount = animateTodayCount,
                             onAnimateCountChange = { enabled ->
                                 animateTodayCount = enabled
                                 prefs.edit().putBoolean("animate_today_count", enabled).apply()
                                 triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
-                            onProgressStyleChange = { useOrbit ->
-                                val changed = orbit != useOrbit
-                                orbit = useOrbit
-                                prefs.edit().putString("progress_style", if (useOrbit) "orbit" else "bars").apply()
+                            onProgressStyleChange = { style ->
+                                val changed = progressStyle != style
+                                progressStyle = style
+                                prefs.edit().putString("progress_style", style).apply()
                                 if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
                             historyDots = historyDots,
@@ -1715,7 +1715,6 @@ class MainActivity : ComponentActivity() {
                                 triggerHaptic(context, haptic, HapticStyle.TICK)
                                 editingRule = rule
                             },
-                            onDelete = ::deleteRule,
                             onAdd = {
                                 triggerHaptic(context, haptic, HapticStyle.TICK)
                                 addDialog = true
@@ -1772,6 +1771,11 @@ class MainActivity : ComponentActivity() {
                     addDialog = false
                     editingRule = null
                 },
+                onDelete = editingRule?.let { r -> {
+                    deleteRule(r.id)
+                    addDialog = false
+                    editingRule = null
+                } },
                 onSave = { rule ->
                     freezeHistoryBeforeRuleChange()
                     rules = if (editingRule == null) {
@@ -2018,7 +2022,7 @@ private fun TodayScreen(
     onStepWeeklyRule: (Rule, Int) -> Unit,
     onToggle: (Rule) -> Unit,
     nowMin: Int,
-    orbit: Boolean,
+    progressStyle: String,
     animateCount: Boolean,
     tick: Int
 ) {
@@ -2059,11 +2063,17 @@ private fun TodayScreen(
         scrollable = false,
         headerGap = 6.dp
     ) {
-        if (orbit) {
-            ProgressOrbit(doneToday, totalToday, status, ndot, animateCount)
-        } else {
+        when (progressStyle) {
+            "orbit" -> ProgressOrbit(doneToday, totalToday, status, ndot, animateCount)
+            "matrix" -> {
+                ProgressMatrix(doneToday, totalToday, ndot, animateCount)
+                Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
+            }
+            "digit" -> ProgressDigit(doneToday, totalToday, status, ndot)
+            else -> {
             ProgressBars(doneToday, totalToday, ndot, animateCount)
             Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
+            }
         }
         Spacer(Modifier.height(8.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -2087,7 +2097,7 @@ private fun TodayScreen(
                         val c = count(rule)
                         val total = totalOf(rule)
                         val subtitle = when (rule.kind) {
-                            RuleKind.INTERVAL -> "Alle ${everyLabel(rule.everyMin)} · ${c}/${total}"
+                            RuleKind.INTERVAL -> npString(R.string.np_71f872465895, everyLabel(rule.everyMin), c, total)
                             RuleKind.ONE_TIME -> scheduleLabel(rule)
                             else -> dayLabel(rule.days)
                         }
@@ -2121,9 +2131,9 @@ private fun TodayScreen(
                         val c = count(rule)
                         val total = totalOf(rule)
                         val subtitle = when (rule.kind) {
-                            RuleKind.INTERVAL -> "Optional · Alle ${everyLabel(rule.everyMin)} · ${c}/${total}"
-                            RuleKind.ONE_TIME -> "Optional · ${scheduleLabel(rule)}"
-                            else -> "Optional · ${dayLabel(rule.days)}"
+                            RuleKind.INTERVAL -> npString(R.string.np_abcb9e72e069, npString(R.string.np_71f872465895, everyLabel(rule.everyMin), c, total))
+                            RuleKind.ONE_TIME -> npString(R.string.np_abcb9e72e069, scheduleLabel(rule))
+                            else -> npString(R.string.np_abcb9e72e069, dayLabel(rule.days))
                         }
                         val chip = when (rule.kind) {
                             RuleKind.FIXED -> fmt(rule.timeMin)
@@ -2220,6 +2230,90 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
         }
     }
 }
+/** Dot-matrix display: 100 dots, one per percent, lit in reading order; the dot being filled is red. */
+@Composable
+private fun ProgressMatrix(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
+    val target = if (total == 0) 1f else done.toFloat() / total
+    // One animated value, read only while drawing: the matrix animates without recomposing anything.
+    val fill = remember { Animatable(target) }
+    LaunchedEffect(target) { fill.animateTo(target, tween(620, easing = FastOutSlowInEasing)) }
+    val completed = total > 0 && done >= total
+    val celebration = remember { Animatable(1f) }
+    LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2200, easing = LinearEasing)) } }
+    val ink = White
+    val accent = Red
+    val track = npNeutral(0xFF2A2A2A)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+            DisplayCount(done, total, ndot, NpType.Hero, animate = animateCount)
+            Text(if (completed) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475), color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Canvas(Modifier.fillMaxWidth().aspectRatio(4f)) {
+            val cols = 20
+            val rows = 5
+            val pitch = minOf(size.width / cols, size.height / rows)
+            val radius = pitch * .32f
+            val lit = fill.value.coerceIn(0f, 1f) * 100f
+            val head = if (target >= 1f) -1 else lit.toInt().coerceAtMost(99)
+            val c = celebration.value
+            val celebrating = completed && c < .88f
+            repeat(rows * cols) { i ->
+                val col = i % cols
+                val row = i / cols
+                val f = (lit - i).coerceIn(0f, 1f)
+                val color = when {
+                    i == head -> accent
+                    celebrating -> {
+                        // Diagonal red wave across the lit matrix.
+                        val phase = ((c * 8f - (col + row) * .18f) % 2f + 2f) % 2f
+                        androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
+                    }
+                    else -> androidx.compose.ui.graphics.lerp(track, ink, f)
+                }
+                val r = if (f > 0f || i == head) radius else radius * .78f
+                drawCircle(color, r, Offset(pitch * (col + .5f), pitch * (row + .5f)))
+            }
+        }
+    }
+}
+
+/** Big percentage whose digits fill up from the bottom like a level gauge. */
+@Composable
+private fun ProgressDigit(done: Int, total: Int, status: String, ndot: FontFamily) {
+    val target = if (total == 0) 1f else done.toFloat() / total
+    // Read only in the draw phase, like the other styles: no recomposition per frame.
+    val fill = remember { Animatable(target) }
+    LaunchedEffect(target) { fill.animateTo(target, tween(620, easing = FastOutSlowInEasing)) }
+    val complete = total > 0 && done >= total
+    val useDot = LocalDotHeadings.current
+    val style = TextStyle(
+        fontFamily = if (useDot) ndot else LocalClassicHeadings.current,
+        fontWeight = if (useDot) FontWeight.Normal else FontWeight.Light,
+        fontSize = 104.sp, lineHeight = 104.sp, fontFeatureSettings = "tnum",
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    val percent = "${(target * 100).roundToInt()}"
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+        Box {
+            Text(percent, color = npNeutral(0xFF2A2A2A), style = style, maxLines = 1)
+            Text(percent, color = White, style = style, maxLines = 1, modifier = Modifier.drawWithContent {
+                clipRect(top = size.height * (1f - fill.value.coerceIn(0f, 1f))) { this@drawWithContent.drawContent() }
+            })
+        }
+        Text("%", color = Muted, style = style.copy(fontSize = NpType.Title, lineHeight = NpType.Title),
+            modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 8.dp)) {
+            Text(if (complete) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475),
+                color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp)
+            Spacer(Modifier.height(2.dp))
+            DisplayCount(done, total, ndot, NpType.Title)
+        }
+    }
+    Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
+}
+
 /** Empty state: small dim dot-matrix mark plus text. */
 @Composable
 private fun EmptyState(text: String, modifier: Modifier = Modifier) {
@@ -3421,8 +3515,6 @@ private fun TrainingScreen(
     var kindFilter by remember { mutableStateOf<ExerciseKind?>(null) }
     var exerciseDescending by remember { mutableStateOf(false) }
     var groupExercises by remember { mutableStateOf(true) }
-    var showExerciseFilters by remember { mutableStateOf(false) }
-    var showAiExerciseMenu by remember { mutableStateOf(false) }
     val amrapResults = remember(resultRevision, subPage) {
         resultPrefs.all.entries.filter { it.key.startsWith("amrap_session:") }
             .mapNotNull { runCatching { JSONObject(it.value as String) }.getOrNull() }
@@ -3887,26 +3979,28 @@ private fun TrainingScreen(
 
             // ================= UNTERSEITE 1: ALLE ÜBUNGEN =================
             1 -> {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        exerciseQuery, { exerciseQuery = it },
-                        label = { Text(npString(R.string.np_d8650daa10f4)) }, singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Surface(color = Panel2, shape = NpRadius.Small,
-                        modifier = Modifier.size(52.dp).clickable(role = Role.Button) { showExerciseFilters = true }
-                            .semantics { contentDescription = npString(R.string.np_edc5934c34a6) }) {
-                        Box(contentAlignment = Alignment.Center) {
-                            NpIconGlyph(NpIcon.Filter, White, Modifier.size(22.dp))
-                        }
+                // Search pill plus one chip row for type, order and grouping: no separate filter dialog.
+                Surface(color = Panel, shape = RoundedCornerShape(percent = 50), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                        if (exerciseQuery.isEmpty()) Text(npString(R.string.np_d8650daa10f4), color = Muted, fontSize = NpType.Body)
+                        androidx.compose.foundation.text.BasicTextField(exerciseQuery, { exerciseQuery = it }, singleLine = true,
+                            textStyle = TextStyle(color = White, fontSize = NpType.Body),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(White), modifier = Modifier.fillMaxWidth())
                     }
                 }
-                Text(npString(R.string.np_5600339b66ff , visibleExercises.size) +
-                    (if (groupExercises) npString(R.string.np_370d44de0e4f) else npString(R.string.np_8917bbe624ec)) + " · " +
-                    (if (exerciseDescending) npString(R.string.np_3d0a383079cf) else npString(R.string.np_20ec7e3ddab7)),
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NpFilterChip(npString(R.string.np_4c7a986ffe2b), kindFilter == null) { kindFilter = null }
+                    ExerciseKind.values().forEach { kind ->
+                        NpFilterChip(exerciseKindLabel(kind), kindFilter == kind) { kindFilter = if (kindFilter == kind) null else kind }
+                    }
+                    Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp).background(Muted.copy(alpha = .35f)))
+                    NpFilterChip(npString(R.string.np_3d0a383079cf), exerciseDescending) { exerciseDescending = !exerciseDescending }
+                    NpFilterChip(npString(R.string.np_c0be5ce00db0), groupExercises) { groupExercises = !groupExercises }
+                }
+                Text(npString(R.string.np_eb7dcde7e3ba, visibleExercises.size),
                     color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
+                    modifier = Modifier.padding(top = 10.dp, bottom = 10.dp))
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3939,7 +4033,11 @@ private fun TrainingScreen(
                         modifier = Modifier
                             .weight(1.3f)
                             .height(44.dp)
-                            .clickable { showAiExerciseMenu = true },
+                            .clickable {
+                                onHapticTick()
+                                targetWorkoutForNewEx = null
+                                showAiImportDialog = true
+                            },
                         color = Panel,
                         shape = NpRadius.Small
                     ) {
@@ -4090,10 +4188,10 @@ private fun TrainingScreen(
             properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             title = { NpDialogTitle(npString(R.string.np_b46ebac66820)) },
             text = { Text(if (isAmrap)
-                npString(R.string.np_06bbdee649e4)
+                npString(R.string.np_d76c31237576)
                 else if (result.optBoolean("legacy"))
-                npString(R.string.np_850b0e521c71)
-                else npString(R.string.np_c235598fe990), color = Muted) },
+                npString(R.string.np_0b0aa86dc285)
+                else npString(R.string.np_855368a99503), color = Muted) },
             confirmButton = { NpDialogButton(onClick = {
                 val runId = result.optString("runId")
                 if (isAmrap) {
@@ -4381,67 +4479,6 @@ private fun TrainingScreen(
         )
     }
 
-    if (showExerciseFilters) {
-        AlertDialog(
-            onDismissRequest = { showExerciseFilters = false },
-            containerColor = Panel, shape = NpRadius.Large,
-            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            title = { NpDialogTitle(npString(R.string.np_edc5934c34a6)) },
-            text = {
-                Column {
-                    Text(npString(R.string.np_4a79bcf07989), color = Muted, fontSize = NpType.Caption, fontFamily = FontFamily.Default)
-                    Spacer(Modifier.height(8.dp))
-                    Column(Modifier.heightIn(max = 235.dp).verticalScroll(rememberScrollState())) {
-                        (listOf<ExerciseKind?>(null) + ExerciseKind.values().toList()).forEach { kind ->
-                            Row(Modifier.fillMaxWidth().clickable { kindFilter = kind }.padding(vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (kindFilter == kind) "●" else "○", color = if (kindFilter == kind) Red else Muted)
-                                Spacer(Modifier.width(12.dp))
-                                Text(kind?.let { exerciseKindLabel(it) } ?: npString(R.string.np_445434ebfa2e), color = White)
-                            }
-                        }
-                    }
-                    HorizontalDivider(color = npNeutral(0xFF303030))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(npString(R.string.np_8e6c596cbe42), color = White, modifier = Modifier.weight(1f), fontSize = NpType.Body)
-                        Switch(checked = exerciseDescending, onCheckedChange = { exerciseDescending = it })
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(npString(R.string.np_3c1c7a067895), color = White, modifier = Modifier.weight(1f), fontSize = NpType.Body)
-                        Switch(checked = groupExercises, onCheckedChange = { groupExercises = it })
-                    }
-                }
-            },
-            confirmButton = { NpDialogButton(onClick = { showExerciseFilters = false }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372)) },
-            dismissButton = { NpDialogButton(onClick = {
-                kindFilter = null; exerciseDescending = false; groupExercises = true; showExerciseFilters = false
-            }, kind = NpButtonKind.Quiet, label = npString(R.string.np_a4565af537e2)) }
-        )
-    }
-    if (showAiExerciseMenu) {
-        AlertDialog(
-            onDismissRequest = { showAiExerciseMenu = false },
-            containerColor = Panel, shape = NpRadius.Large,
-            properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            title = { NpDialogTitle(npString(R.string.np_8d255d3f1bd7)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(color = Panel2, shape = NpRadius.Small,
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            showAiExerciseMenu = false
-                            shareAiPromptToExternalApp()
-                        }) { Text(npString(R.string.np_7a9f1f7e8ce8), color = White, modifier = Modifier.padding(16.dp)) }
-                    Surface(color = Panel2, shape = NpRadius.Small,
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            showAiExerciseMenu = false
-                            targetWorkoutForNewEx = null
-                            showAiImportDialog = true
-                        }) { Text(npString(R.string.np_0e20248ad581), color = White, modifier = Modifier.padding(16.dp)) }
-                }
-            },
-            confirmButton = { NpDialogButton(onClick = { showAiExerciseMenu = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_44424b18700e)) }
-        )
-    }
     if (showAiImportDialog) {
         val targetName = targetWorkoutForNewEx?.let { wid -> workouts.find { it.id == wid }?.name }
         AiExerciseImportDialog(
@@ -4673,66 +4710,62 @@ private fun AmrapLiveDialog(
         AmrapSummaryDialog(result!!, ndot) { onFinish() }
         return
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().padding(16.dp), color = Panel, shape = NpRadius.Large) {
-            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(npString(R.string.np_90d2782a0b9e), color = Red, fontSize = NpType.Caption)
-                DisplayTitle(workout.name, ndot, fontSize = NpType.Headline)
-                Spacer(Modifier.height(14.dp))
-                StableWorkoutTimer(left, ndot)
-                Text(if (running) npString(R.string.np_f7a984b986e2) else npString(R.string.np_99946c19db88), color = Muted, fontSize = NpType.Caption)
-                Text(npString(R.string.np_aac71de4cd34 , rounds), color = White, fontSize = NpType.BodyLarge)
-                Spacer(Modifier.height(16.dp))
-                val ex = exercises.getOrNull(index)
-                if (ex != null) {
-                    DisplayTitle(ex.name.uppercase(npLocale()), ndot, fontSize = NpType.Headline)
-                    Text(npString(R.string.np_a31fbb1a8dfd , workout.amrapTargets[ex.id] ?: ex.targetReps.coerceAtLeast(1)), color = White)
-                }
-                Button(onClick = {
-                    if (!running) togglePause()
-                    else if (System.currentTimeMillis() >= endAt) finish(true)
-                    else {
-                        if (index >= exercises.lastIndex) { rounds++; index = 0 } else index++
-                        save(); onHapticTick()
+    fun completeExercise() {
+        if (System.currentTimeMillis() >= endAt) { finish(true); return }
+        if (index >= exercises.lastIndex) { rounds++; index = 0 } else index++
+        save(); onHapticTick()
+    }
+    val started = running || remaining < durationMs
+    // Full screen like the live workout: header row, big timer, current exercise, frosted action bar.
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = Bg) {
+            val backdrop = rememberGraphicsLayer()
+            val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated
+            var backdropPosition by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Column(Modifier.fillMaxSize().then(if (blurFooter) Modifier
+                    .onGloballyPositioned { backdropPosition = it.positionInRoot() }
+                    .drawWithContent {
+                        backdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(backdrop)
+                    } else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NpEyebrow(npString(R.string.np_90d2782a0b9e), Modifier.weight(1f), dotColor = if (running) Red else Muted)
+                        SessionControlButton("close", npString(R.string.np_209bcbdc731e), onDismiss)
                     }
-                }, enabled = exercises.isNotEmpty() && !finished,
-                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Bg)) {
-                    Text(if (running) npString(R.string.np_1e12875abff8) else if (remaining == durationMs) npString(R.string.np_e7e229c1b0d1) else npString(R.string.np_d2ae184f0aa5))
-                }
-                Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
-                    Surface(
-                        modifier = Modifier.size(56.dp).clip(CircleShape).clickable(
-                            enabled = !finished && (running || remaining < durationMs),
-                            onClickLabel = if (running) npString(R.string.np_e33efa2b3499) else npString(R.string.np_dc1478111cc6)
-                        ) { togglePause() },
-                        color = Panel2, shape = CircleShape
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Canvas(Modifier.size(24.dp)) {
-                                if (running) {
-                                    drawRoundRect(White, Offset(size.width*.19f,size.height*.15f),
-                                        Size(size.width*.22f,size.height*.70f),
-                                        androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-                                    drawRoundRect(White, Offset(size.width*.59f,size.height*.15f),
-                                        Size(size.width*.22f,size.height*.70f),
-                                        androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-                                } else {
-                                    val triangle = Path().apply {
-                                        moveTo(size.width*.28f,size.height*.12f)
-                                        lineTo(size.width*.85f,size.height*.5f)
-                                        lineTo(size.width*.28f,size.height*.88f)
-                                        close()
-                                    }
-                                    drawPath(triangle, White)
-                                }
+                    DisplayTitle(workout.name.uppercase(npLocale()), ndot, fontSize = NpType.Display)
+                    Spacer(Modifier.height(24.dp))
+                    StableWorkoutTimer(left, ndot)
+                    Text(if (running) npString(R.string.np_f7a984b986e2) else npString(R.string.np_99946c19db88), color = Muted,
+                        fontSize = NpType.Caption, letterSpacing = 2.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                    Text(npString(R.string.np_aac71de4cd34, rounds), color = White, fontSize = NpType.BodyLarge,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+                    val ex = exercises.getOrNull(index)
+                    if (ex != null) {
+                        Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
+                            Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                                NpEyebrow("${index + 1} / ${exercises.size}")
+                                DisplayTitle(ex.name.uppercase(npLocale()), ndot, Modifier.padding(top = 6.dp), NpType.Headline)
+                                Text(npString(R.string.np_a31fbb1a8dfd, workout.amrapTargets[ex.id] ?: ex.targetReps.coerceAtLeast(1)),
+                                    color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 2.dp))
                             }
                         }
                     }
+                    Spacer(Modifier.height(120.dp))
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_209bcbdc731e))
-                    NpDialogButton(onClick = { finish(running && System.currentTimeMillis() >= endAt) }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ce9e650ed816))
+                FrostedActionBar(if (blurFooter) backdrop else null, { backdropPosition },
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
+                    when {
+                        running -> {
+                            FrostedBarAction("Pause", "pause", false, true) { togglePause() }
+                            FrostedBarAction(npString(R.string.np_adf9ae55db53), "check", true, exercises.isNotEmpty()) { completeExercise() }
+                        }
+                        started -> {
+                            FrostedBarAction(npString(R.string.np_ce9e650ed816), "stop", false, true) { finish(false) }
+                            FrostedBarAction(npString(R.string.np_aeff967b37f0), "play", true, exercises.isNotEmpty()) { togglePause() }
+                        }
+                        else -> FrostedBarAction(npString(R.string.np_2beb73505ac3), "play", true, exercises.isNotEmpty()) { togglePause() }
+                    }
                 }
             }
         }
@@ -5931,7 +5964,7 @@ private fun FrostedActionBar(backdrop: GraphicsLayer?, backdropOrigin: () -> Off
     }
 }
 
-/** One floating button: primary = solid white pill (like the active nav tab), otherwise frosted glass. */
+/** One floating button: primary = solid white pill with symbol (like the active nav tab), otherwise plain frosted text pill like the nav bar. */
 @Composable
 private fun RowScope.FrostedBarAction(label: String, symbol: String, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val (backdrop, backdropOrigin) = LocalFrostedBackdrop.current
@@ -5955,13 +5988,12 @@ private fun RowScope.FrostedBarAction(label: String, symbol: String, primary: Bo
                     }
                 }
                 Box(Modifier.matchParentSize().background(tint.copy(alpha = if (backdrop == null) .85f else .62f)))
-                // Soft top sheen so the glass reads as glass even over an empty, dark page.
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    listOf(highlight.copy(alpha = if (dark) .12f else .06f), Color.Transparent))))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SessionControlGlyph(symbol, ink)
-                Spacer(Modifier.width(8.dp))
+                if (primary) {
+                    SessionControlGlyph(symbol, ink)
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(label, color = ink, fontSize = NpType.Body, fontWeight = FontWeight.Medium, maxLines = 1)
             }
         }
@@ -7682,6 +7714,28 @@ private fun MiniRing(filled: Color, track: Color) {
 }
 
 @Composable
+private fun MiniMatrix(filled: Color, track: Color) {
+    Canvas(Modifier.width(44.dp).height(22.dp)) {
+        val pitch = size.width / 6f
+        repeat(18) { i ->
+            drawCircle(if (i < 8) filled else track, pitch * .3f, Offset(pitch * (i % 6 + .5f), pitch * (i / 6 + .5f)))
+        }
+    }
+}
+
+@Composable
+private fun MiniDigit(filled: Color, track: Color) {
+    val style = TextStyle(fontSize = 26.sp, lineHeight = 26.sp, fontWeight = FontWeight.Light,
+        platformStyle = PlatformTextStyle(includeFontPadding = false))
+    Box {
+        Text("67", color = track, style = style)
+        Text("67", color = filled, style = style, modifier = Modifier.drawWithContent {
+            clipRect(top = size.height * .4f) { this@drawWithContent.drawContent() }
+        })
+    }
+}
+
+@Composable
 private fun MiniHistoryDots(filled: Color, track: Color) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         repeat(2) { r ->
@@ -7826,10 +7880,10 @@ private fun SetupScreen(
     rules: List<Rule>,
     useDotHeadings: Boolean,
     onHeadingStyleChange: (Boolean) -> Unit,
-    orbit: Boolean,
+    progressStyle: String,
     animateCount: Boolean,
     onAnimateCountChange: (Boolean) -> Unit,
-    onProgressStyleChange: (Boolean) -> Unit,
+    onProgressStyleChange: (String) -> Unit,
     historyDots: Boolean,
     onHistoryStyleChange: (Boolean) -> Unit,
     winterSnowMode: WinterSnowMode,
@@ -7838,7 +7892,6 @@ private fun SetupScreen(
     onTestModeChange: (Boolean) -> Unit,
     onMove: (Int, Int) -> Unit,
     onEdit: (Rule) -> Unit,
-    onDelete: (String) -> Unit,
     onAdd: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -7963,34 +8016,16 @@ private fun SetupScreen(
                             )
                         }
                 ) {
+                    // Tap opens the editor (delete lives there, with a confirmation); long press drags.
                     Row(
-                        Modifier.padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        Modifier.fillMaxWidth().clickable(role = Role.Button) { onEdit(rule) }
+                            .heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(rule.name, color = White, fontSize = NpType.BodyLarge)
                             Spacer(Modifier.height(2.dp))
                             Text(scheduleLabel(rule), color = Muted, fontSize = NpType.Caption)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button) { onEdit(rule) }
-                                .semantics { contentDescription = npString(R.string.np_104f3bfdc340) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            WorkoutActionIcon(WorkoutAction.EDIT, White)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button) { onDelete(rule.id) }
-                                .semantics { contentDescription = npString(R.string.np_ffa5a8a7e21d) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            WorkoutActionIcon(WorkoutAction.DELETE, Red)
                         }
                     }
                 }
@@ -8041,9 +8076,21 @@ private fun SetupScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(npString(R.string.np_e35fa12ca640), fontSize = NpType.Caption, color = Muted, lineHeight = 16.sp)
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProgressStyleTile(npString(R.string.np_e51bd6be1fe7), !orbit, Modifier.weight(1f), { onProgressStyleChange(false) }) { fg, track -> MiniBars(fg, track) }
-                        ProgressStyleTile(npString(R.string.np_78ba515b2614), orbit, Modifier.weight(1f), { onProgressStyleChange(true) }) { fg, track -> MiniRing(fg, track) }
+                    val styleTiles: List<Triple<String, String, @Composable (Color, Color) -> Unit>> = listOf(
+                        Triple("bars", npString(R.string.np_e51bd6be1fe7)) { fg, track -> MiniBars(fg, track) },
+                        Triple("orbit", npString(R.string.np_78ba515b2614)) { fg, track -> MiniRing(fg, track) },
+                        Triple("matrix", npString(R.string.np_58947ebc8ff4)) { fg, track -> MiniMatrix(fg, track) },
+                        Triple("digit", npString(R.string.np_727f052ba615)) { fg, track -> MiniDigit(fg, track) })
+                    // Unknown stored values fall back to bars, so exactly one tile is always selected.
+                    val selectedStyle = progressStyle.takeIf { s -> styleTiles.any { it.first == s } } ?: "bars"
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        styleTiles.chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { (key, label, preview) ->
+                                    ProgressStyleTile(label, selectedStyle == key, Modifier.weight(1f), { onProgressStyleChange(key) }, preview)
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -8075,6 +8122,10 @@ private fun SetupScreen(
         NPlannerDriveBackupSettings()
         SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 24.dp, bottomPadding = 10.dp)
         WinterSnowSettings(winterSnowMode, onWinterSnowModeChange)
+        // Test mode is a developer tool: hidden until the version line is tapped 7 times (stays visible while on).
+        var versionTaps by remember { mutableIntStateOf(0) }
+        val unlockTestMode = npActionWithHaptics(HapticStyle.CONFIRM) { versionTaps = 7 }
+        if (testMode || versionTaps >= 7) {
         Spacer(Modifier.height(10.dp))
         Surface(
             color = Panel,
@@ -8109,6 +8160,7 @@ private fun SetupScreen(
                 )
             }
         }
+        }
 
         HorizontalDivider(color = npNeutral(0xFF242424), modifier = Modifier.padding(top = 20.dp))
         Text(
@@ -8117,9 +8169,25 @@ private fun SetupScreen(
             fontFamily = FontFamily.Default,
             fontSize = NpType.Caption,
             letterSpacing = 1.3.sp,
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    if (versionTaps < 7 && ++versionTaps == 7) unlockTestMode()
+                }
+                .padding(top = 16.dp, bottom = 10.dp),
             textAlign = TextAlign.Center
         )
+    }
+}
+
+/** Compact pill for filter rows: white when active, panel grey otherwise. */
+@Composable
+private fun NpFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(Modifier.height(36.dp).clip(RoundedCornerShape(percent = 50)).background(if (selected) White else Panel)
+        .semantics { this.selected = selected }
+        .clickable(role = Role.Button, onClick = npHapticClick(onClick)).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, color = if (selected) Bg else White, fontSize = NpType.Caption,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
     }
 }
 
@@ -8303,6 +8371,7 @@ private fun NewTaskDialog(
     ndot: FontFamily,
     initialRule: Rule? = null,
     onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     onSave: (Rule) -> Unit
 ) {
     val context = LocalContext.current
@@ -8313,15 +8382,15 @@ private fun NewTaskDialog(
     var every by remember(initialRule?.id) { mutableIntStateOf(initialRule?.everyMin ?: 120) }
     var startMin by remember(initialRule?.id) { mutableIntStateOf(initialRule?.fromMin ?: 8 * 60) }
     var endMin by remember(initialRule?.id) { mutableIntStateOf(initialRule?.toMin ?: 20 * 60) }
-    var weeklyTarget by remember(initialRule?.id) { mutableIntStateOf(initialRule?.weeklyTarget ?: 3) }
+    var weeklyText by remember(initialRule?.id) { mutableStateOf((initialRule?.weeklyTarget ?: 3).toString()) }
     var oneTimeDate by remember(initialRule?.id) { mutableStateOf(initialRule?.oneTimeDate?.takeIf { it.isNotBlank() } ?: LocalDate.now().toString()) }
     var days by remember(initialRule?.id) { mutableStateOf(initialRule?.days ?: (1..7).toSet()) }
     var optional by remember(initialRule?.id) { mutableStateOf(initialRule?.optional ?: false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     var timePick by remember { mutableStateOf<Triple<String, Int, (Int) -> Unit>?>(null) }
     var datePick by remember { mutableStateOf(false) }
     fun pick(title: String, initial: Int, set: (Int) -> Unit) { timePick = Triple(title, initial, set) }
-    fun pickDate() { datePick = true }
     timePick?.let { (title, initial, set) ->
         NpTimePickerDialog(title, initial, ndot, onDismiss = { timePick = null }) { set(it); timePick = null }
     }
@@ -8333,176 +8402,153 @@ private fun NewTaskDialog(
         }
     }
 
+    val weeklyTarget = (weeklyText.toIntOrNull() ?: 0).coerceIn(1, 14)
     val valid = name.isNotBlank() &&
         (kind != RuleKind.INTERVAL || endMin >= startMin) &&
         (kind != RuleKind.ONE_TIME || runCatching { LocalDate.parse(oneTimeDate) }.isSuccess) &&
+        (kind != RuleKind.WEEKLY || weeklyText.toIntOrNull() in 1..14) &&
         (kind == RuleKind.WEEKLY || kind == RuleKind.ONE_TIME || days.isNotEmpty())
     val slotCount = Rule("", "", days, kind = RuleKind.INTERVAL, everyMin = every, fromMin = startMin, toMin = endMin).slots().size
+    fun tick() = triggerHaptic(context, haptic, HapticStyle.TICK)
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), color = Panel, shape = NpRadius.Large) {
-            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(22.dp)) {
-                NpDialogTitle(if (initialRule == null) npString(R.string.np_060813ffb8c9) else npString(R.string.np_98b1ae520a0a))
-                Spacer(Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(60) },
-                    label = { Text(npString(R.string.np_a0b60ec855e9)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+    // Full screen like the exercise editor: heading-font name, only the fields of the chosen kind, frosted bar.
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = Bg) {
+            val backdrop = rememberGraphicsLayer()
+            val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated
+            var backdropPosition by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+                Column(Modifier.fillMaxSize().then(if (blurFooter) Modifier
+                    .onGloballyPositioned { backdropPosition = it.positionInRoot() }
+                    .drawWithContent {
+                        backdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(backdrop)
+                    } else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NpEyebrow(if (initialRule == null) npString(R.string.np_060813ffb8c9) else npString(R.string.np_98b1ae520a0a), Modifier.weight(1f))
+                        if (onDelete != null) IconButton(onClick = npHapticClick { confirmDelete = true }, modifier = Modifier.size(48.dp)
+                            .semantics { contentDescription = npString(R.string.np_ffa5a8a7e21d) }) { WorkoutActionIcon(WorkoutAction.DELETE, Red) }
+                        SessionControlButton("close", npString(R.string.np_4ab2a0890502), onDismiss)
+                    }
+                    val nameStyle = TextStyle(color = White, fontFamily = workoutNumberFont(), fontSize = NpType.Headline, lineHeight = NpType.Headline * 1.15f)
+                    Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        if (name.isEmpty()) Text(npString(R.string.np_a0b60ec855e9), style = nameStyle.copy(color = Muted.copy(alpha = .55f)))
+                        androidx.compose.foundation.text.BasicTextField(name, { name = it.take(60) }, maxLines = 2,
+                            textStyle = nameStyle, cursorBrush = androidx.compose.ui.graphics.SolidColor(White),
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                    Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Muted.copy(alpha = .35f)))
 
-                SectionLabel(npString(R.string.np_abfe09c3932d))
-                val taskKindOptions = listOf(
-                    RuleKind.FIXED to "Uhrzeit",
-                    RuleKind.INTERVAL to npString(R.string.np_6c03c59685ba),
-                    RuleKind.ALLDAY to npString(R.string.np_e5721c734beb),
-                    RuleKind.ONE_TIME to npString(R.string.np_7ba1f7ddbcf7),
-                    RuleKind.WEEKLY to npString(R.string.np_d56d73957fc5)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    taskKindOptions.chunked(3).forEach { rowItems ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            rowItems.forEach { (k, label) ->
-                                ChoiceChip(label, kind == k, Modifier.weight(1f)) {
-                                    kind = k
-                                    triggerHaptic(context, haptic, HapticStyle.TICK)
+                    SectionLabel(npString(R.string.np_abfe09c3932d))
+                    val taskKindOptions = listOf(
+                        RuleKind.FIXED to npString(R.string.np_b0b30059851a),
+                        RuleKind.INTERVAL to npString(R.string.np_6c03c59685ba),
+                        RuleKind.ALLDAY to npString(R.string.np_e5721c734beb),
+                        RuleKind.ONE_TIME to npString(R.string.np_7ba1f7ddbcf7),
+                        RuleKind.WEEKLY to npString(R.string.np_d56d73957fc5)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        taskKindOptions.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                rowItems.forEach { (k, label) ->
+                                    ChoiceChip(label, kind == k, Modifier.weight(1f)) { kind = k; tick() }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    when (kind) {
+                        RuleKind.FIXED -> {
+                            SectionLabel(npString(R.string.np_b3acd2792395))
+                            TimeBox(npString(R.string.np_b0b30059851a), timeMin, ndot, Modifier.fillMaxWidth()) { pick(npString(R.string.np_b0b30059851a), timeMin) { timeMin = it } }
+                        }
+                        RuleKind.INTERVAL -> {
+                            SectionLabel(npString(R.string.np_b8f128a679b7))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(30 to npString(R.string.np_c7618bdb3fde), 60 to npString(R.string.np_d3a004e65a59), 120 to npString(R.string.np_c2c726a4f959), 240 to npString(R.string.np_0d949b4e9677)).forEach { (m, l) ->
+                                    ChoiceChip(l, every == m, Modifier.weight(1f)) { every = m; tick() }
                                 }
                             }
-                            repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-                when (kind) {
-                    RuleKind.FIXED -> {
-                        SectionLabel(npString(R.string.np_b3acd2792395))
-                        TimeBox(npString(R.string.np_b0b30059851a), timeMin, ndot, Modifier.fillMaxWidth()) { pick(npString(R.string.np_b0b30059851a), timeMin) { timeMin = it } }
-                    }
-                    RuleKind.INTERVAL -> {
-                        SectionLabel(npString(R.string.np_b8f128a679b7))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(30 to npString(R.string.np_c7618bdb3fde), 60 to npString(R.string.np_d3a004e65a59), 120 to npString(R.string.np_c2c726a4f959), 240 to npString(R.string.np_0d949b4e9677)).forEach { (m, l) ->
-                                ChoiceChip(l, every == m, Modifier.weight(1f)) {
-                                    every = m
-                                    triggerHaptic(context, haptic, HapticStyle.TICK)
-                                }
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TimeBox(npString(R.string.np_a4b078f9eb7b), startMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_a4b078f9eb7b), startMin) { startMin = it } }
+                                TimeBox(npString(R.string.np_0afaa0e566a1), endMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_0afaa0e566a1), endMin) { endMin = it } }
                             }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TimeBox(npString(R.string.np_a4b078f9eb7b), startMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_a4b078f9eb7b), startMin) { startMin = it } }
-                            TimeBox(npString(R.string.np_0afaa0e566a1), endMin, ndot, Modifier.weight(1f)) { pick(npString(R.string.np_0afaa0e566a1), endMin) { endMin = it } }
-                        }
-                        Text(
-                            if (endMin >= startMin) npString(R.string.np_9587a83db38f , slotCount) else npString(R.string.np_8e4bdae0da46),
-                            color = Muted,
-                            fontSize = NpType.Body,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
-                    }
-                    RuleKind.ALLDAY -> {}
-                    RuleKind.ONE_TIME -> {
-                        SectionLabel(npString(R.string.np_629e7ea016d4))
-                        val due = runCatching { LocalDate.parse(oneTimeDate) }.getOrDefault(LocalDate.now())
-                        Surface(Modifier.fillMaxWidth().clickable(onClick = npHapticClick { pickDate() }), color = Panel2, shape = NpRadius.Medium) {
-                            Column(Modifier.padding(horizontal = 19.dp, vertical = 14.dp)) {
-                                Text(npString(R.string.np_0aee3fb2b5a9), color = Muted, fontSize = NpType.Caption)
-                                DisplayTitle(due.format(DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", npLocale())), ndot, Modifier.padding(top = 4.dp), NpType.Headline)
-                            }
-                        }
-                        Text(npString(R.string.np_10ff450c0171), color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 8.dp))
-                    }
-                    RuleKind.WEEKLY -> {
-                        SectionLabel(npString(R.string.np_5c4529318bde))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            ChoiceChip("−", weeklyTarget > 1, Modifier.width(54.dp)) {
-                                weeklyTarget = (weeklyTarget - 1).coerceAtLeast(1)
-                                triggerHaptic(context, haptic, HapticStyle.TICK)
-                            }
-                            DisplayTitle("${weeklyTarget}×", ndot, fontSize = NpType.Headline)
-                            ChoiceChip("+", weeklyTarget < 14, Modifier.width(54.dp)) {
-                                weeklyTarget = (weeklyTarget + 1).coerceAtMost(14)
-                                triggerHaptic(context, haptic, HapticStyle.TICK)
-                            }
-                        }
-                        Text(
-                            npString(R.string.np_289c8b1461e3),
-                            color = Muted,
-                            fontSize = NpType.Body,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
-                    }
-                }
-
-                if (kind != RuleKind.WEEKLY && kind != RuleKind.ONE_TIME) {
-                    SectionLabel(npString(R.string.np_950c2621787f))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf(npString(R.string.np_91e885d8e5af), npString(R.string.np_fe564f789dc6), npString(R.string.np_6b7439b40105), npString(R.string.np_22bdf47be3fd), npString(R.string.np_aa77f314fab0), npString(R.string.np_50cf95cee822), npString(R.string.np_26c0ca793e8f)).forEachIndexed { i, d ->
-                            val on = (i + 1) in days
-                            Box(
-                                Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(if (on) White else Panel2)
-                                    .clickable {
-                                        days = if (on) days - (i + 1) else days + (i + 1)
-                                        triggerHaptic(context, haptic, HapticStyle.TICK)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) { Text(d, color = if (on) Bg else White, fontSize = NpType.Body) }
-                        }
-                    }
-                }
-
-                SectionLabel(npString(R.string.np_3d943e57f928))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceChip(npString(R.string.np_44e89254df74), !optional, Modifier.weight(1f)) {
-                        optional = false
-                        triggerHaptic(context, haptic, HapticStyle.TICK)
-                    }
-                    ChoiceChip(npString(R.string.np_9ff8f89a6660), optional, Modifier.weight(1f)) {
-                        optional = true
-                        triggerHaptic(context, haptic, HapticStyle.TICK)
-                    }
-                }
-                Text(
-                    if (optional) npString(R.string.np_61457fec99c1)
-                    else npString(R.string.np_b3dc4bdd3e5b),
-                    color = Muted,
-                    fontSize = NpType.Caption,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-
-                Spacer(Modifier.height(18.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
-                    NpDialogButton(enabled = valid,
-                        onClick = {
-                            onSave(
-                                Rule(
-                                    id = initialRule?.id ?: UUID.randomUUID().toString(),
-                                    name = name.trim(),
-                                    days = if (kind == RuleKind.WEEKLY) (1..7).toSet() else if (kind == RuleKind.ONE_TIME) emptySet() else days,
-                                    kind = kind,
-                                    timeMin = timeMin,
-                                    everyMin = every,
-                                    fromMin = startMin,
-                                    toMin = endMin,
-                                    weeklyTarget = if (kind == RuleKind.WEEKLY) weeklyTarget else 1,
-                                    oneTimeDate = if (kind == RuleKind.ONE_TIME) oneTimeDate else "",
-                                    archived = initialRule?.archived ?: false,
-                                    optional = optional,
-                                    createdDate = initialRule?.createdDate.orEmpty()
-                                )
+                            Text(
+                                if (endMin >= startMin) npString(R.string.np_9587a83db38f, slotCount) else npString(R.string.np_8e4bdae0da46),
+                                color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 8.dp)
                             )
-                        }, kind = NpButtonKind.Primary, label = npString(R.string.np_846460c3195a))
+                        }
+                        RuleKind.ALLDAY -> {}
+                        RuleKind.ONE_TIME -> {
+                            SectionLabel(npString(R.string.np_629e7ea016d4))
+                            val due = runCatching { LocalDate.parse(oneTimeDate) }.getOrDefault(LocalDate.now())
+                            Surface(Modifier.fillMaxWidth().clickable(onClick = npHapticClick { datePick = true }), color = Panel, shape = NpRadius.Medium) {
+                                Column(Modifier.padding(horizontal = 19.dp, vertical = 14.dp)) {
+                                    Text(npString(R.string.np_0aee3fb2b5a9), color = Muted, fontSize = NpType.Caption)
+                                    DisplayTitle(due.format(DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", npLocale())), ndot, Modifier.padding(top = 4.dp), NpType.Headline)
+                                }
+                            }
+                        }
+                        RuleKind.WEEKLY -> {
+                            SectionLabel(npString(R.string.np_5c4529318bde))
+                            NpNumberStepper(npString(R.string.np_5c4529318bde), weeklyText, { weeklyText = it }, 1f, 1f, 14f)
+                        }
+                    }
+
+                    if (kind != RuleKind.WEEKLY && kind != RuleKind.ONE_TIME) {
+                        SectionLabel(npString(R.string.np_950c2621787f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            listOf(npString(R.string.np_91e885d8e5af), npString(R.string.np_fe564f789dc6), npString(R.string.np_6b7439b40105), npString(R.string.np_22bdf47be3fd), npString(R.string.np_aa77f314fab0), npString(R.string.np_50cf95cee822), npString(R.string.np_26c0ca793e8f)).forEachIndexed { i, d ->
+                                val on = (i + 1) in days
+                                Box(
+                                    Modifier.size(38.dp).clip(CircleShape).background(if (on) White else Panel)
+                                        .clickable { days = if (on) days - (i + 1) else days + (i + 1); tick() },
+                                    contentAlignment = Alignment.Center
+                                ) { Text(d, color = if (on) Bg else White, fontSize = NpType.Body) }
+                            }
+                        }
+                    }
+
+                    SectionLabel(npString(R.string.np_3d943e57f928))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip(npString(R.string.np_44e89254df74), !optional, Modifier.weight(1f)) { optional = false; tick() }
+                        ChoiceChip(npString(R.string.np_9ff8f89a6660), optional, Modifier.weight(1f)) { optional = true; tick() }
+                    }
+                    Spacer(Modifier.height(120.dp))
+                }
+                FrostedActionBar(if (blurFooter) backdrop else null, { backdropPosition },
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
+                    FrostedBarAction(npString(R.string.np_07af7cb30fca), "close", false, true, onDismiss)
+                    FrostedBarAction(if (initialRule == null) npString(R.string.np_846460c3195a) else npString(R.string.np_70b73bbc118d), "check", true, valid) {
+                        onSave(
+                            Rule(
+                                id = initialRule?.id ?: UUID.randomUUID().toString(),
+                                name = name.trim(),
+                                days = if (kind == RuleKind.WEEKLY) (1..7).toSet() else if (kind == RuleKind.ONE_TIME) emptySet() else days,
+                                kind = kind,
+                                timeMin = timeMin,
+                                everyMin = every,
+                                fromMin = startMin,
+                                toMin = endMin,
+                                weeklyTarget = if (kind == RuleKind.WEEKLY) weeklyTarget else 1,
+                                oneTimeDate = if (kind == RuleKind.ONE_TIME) oneTimeDate else "",
+                                archived = initialRule?.archived ?: false,
+                                optional = optional,
+                                createdDate = initialRule?.createdDate.orEmpty()
+                            )
+                        )
+                    }
                 }
             }
         }
     }
+    if (confirmDelete && onDelete != null) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = Panel, shape = NpRadius.Large,
+        properties = DialogProperties(usePlatformDefaultWidth = false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        title = { NpDialogTitle(npString(R.string.np_312271269f9c)) },
+        text = { Text(npString(R.string.np_112b7703e5da), color = Muted) },
+        confirmButton = { NpDialogButton(onClick = { confirmDelete = false; onDelete() }, kind = NpButtonKind.Destructive, label = npString(R.string.np_ffa5a8a7e21d)) },
+        dismissButton = { NpDialogButton(onClick = { confirmDelete = false }, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca)) })
 }
 
 @Composable
@@ -8532,17 +8578,16 @@ internal enum class NpButtonKind { Primary, Destructive, Quiet }
 
 /** One button style for every dialog: white pill = main action, red pill = destructive, quiet text = cancel/close. */
 @Composable
-private fun NpDialogButton(onClick: () -> Unit, kind: NpButtonKind, label: String, enabled: Boolean = true) {
+internal fun NpDialogButton(onClick: () -> Unit, kind: NpButtonKind, label: String, enabled: Boolean = true) {
     val click = npActionWithHaptics(when (kind) {
         NpButtonKind.Primary -> HapticStyle.CONFIRM
         NpButtonKind.Destructive -> HapticStyle.DELETE
         NpButtonKind.Quiet -> HapticStyle.TICK
     }, onClick)
-    // Quiet = glass pill like the floating bars: translucent fill, light hairline, soft top sheen.
+    // Quiet = flat frosted pill exactly like the nav bar: one tint, one hairline, no gradient.
     val dark = Bg.luminance() < .5f
     val glassEdge = (if (dark) Color.White else Color(0xFF333335)).copy(alpha = .23f)
-    val glassFill = Brush.verticalGradient(if (dark) listOf(Color.White.copy(alpha = .14f), Color.White.copy(alpha = .05f))
-        else listOf(Color.Black.copy(alpha = .03f), Color.Black.copy(alpha = .08f)))
+    val glassFill = SolidColor((if (dark) Color(0xFF242429) else Color(0xFFF2F2F1)).copy(alpha = .85f))
     val bg = when (kind) { NpButtonKind.Primary -> SolidColor(White); NpButtonKind.Destructive -> SolidColor(Red); NpButtonKind.Quiet -> glassFill }
     val fg = when (kind) { NpButtonKind.Primary -> Bg; NpButtonKind.Destructive -> Color.White; NpButtonKind.Quiet -> White }
     val pill = RoundedCornerShape(percent = 50)
