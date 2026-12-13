@@ -20,13 +20,16 @@ object NPlannerChime {
     private const val RATE = 44_100
     private const val BASE_HZ = 523.25 // C5
     private val scale = intArrayOf(0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24)
-    private val worker = Executors.newSingleThreadExecutor()
+    // Fast taps must not queue up: every tone gets its own short-lived thread and may overlap the previous one.
+    private val worker = Executors.newCachedThreadPool()
+    private val cache = java.util.concurrent.ConcurrentHashMap<Int, ShortArray>()
 
     /** [step] = tasks done today after this one (1-based); [dayComplete] plays the closing chord instead. */
     fun play(context: Context, step: Int, dayComplete: Boolean) {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        worker.execute { runCatching { playPcm(render(step, dayComplete)) } }
+        val key = if (dayComplete) -step.coerceIn(1, 7) else step.coerceIn(1, 7)
+        worker.execute { runCatching { playPcm(cache.getOrPut(key) { render(step, dayComplete) }) } }
     }
 
     internal fun render(step: Int, dayComplete: Boolean): ShortArray {

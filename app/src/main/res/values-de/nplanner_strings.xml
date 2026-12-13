@@ -557,6 +557,15 @@
     <string name="np_bc17c1f0179a" formatted="false">"Video"</string>
     <string name="np_b9c15de97d5d" formatted="false">"Medium entfernen"</string>
     <string name="np_dc7da3b779f6" formatted="false">"Sternbild"</string>
-    <string name="np_9847ba2b234c" formatted="false">"Treppe"</string>
     <string name="np_f3198bb4f7c9" formatted="false">"Töne beim Abhaken"</string>
+    <string name="np_69371f79942f" formatted="false">"Großer Wagen"</string>
+    <string name="np_9138ab02b027" formatted="false">"Kassiopeia"</string>
+    <string name="np_942c74190fa9" formatted="false">"Orion"</string>
+    <string name="np_aa42154f035e" formatted="false">"Leier"</string>
+    <string name="np_66d7bf27fbe6" formatted="false">"Schwan"</string>
+    <string name="np_93fff2671396" formatted="false">"Löwe"</string>
+    <string name="np_25b0f2d37e76" formatted="false">"Skorpion"</string>
+    <string name="np_481023b600b2" formatted="false">"Pflanze"</string>
+    <string name="np_478cf89c375d" formatted="false">"Nächstes Sternbild"</string>
+    <string name="np_c6457881523f" formatted="false">"Sternbild mischen"</string>
 </resources>

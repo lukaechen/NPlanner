@@ -158,7 +158,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.99.1"
+private const val NPLANNER_VERSION = "0.99.3"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1071,6 +1071,7 @@ class MainActivity : ComponentActivity() {
         var progressStyle by remember { mutableStateOf(prefs.getString("progress_style", "bars") ?: "bars") }
         var animateTodayCount by remember { mutableStateOf(prefs.getBoolean("animate_today_count", true)) }
         var rewardSounds by remember { mutableStateOf(prefs.getBoolean("reward_sounds", true)) }
+        var constellationOffset by remember { mutableIntStateOf(prefs.getInt("constellation_offset", 0)) }
         var historyDots by remember { mutableStateOf(prefs.getString("history_style", "dots") == "dots") }
         var testMode by remember { mutableStateOf(prefs.getBoolean("test_mode_multi_weekly", false)) }
         var winterSnowMode by remember {
@@ -1505,6 +1506,7 @@ class MainActivity : ComponentActivity() {
                             onToggle = ::toggle,
                             nowMin = nowMin,
                             progressStyle = progressStyle,
+                            constellation = constellationFor(date, constellationOffset),
                             animateCount = animateTodayCount,
                             tick = tick
                         )
@@ -1669,6 +1671,14 @@ class MainActivity : ComponentActivity() {
                             progressStyle = progressStyle,
                             animateCount = animateTodayCount,
                             rewardSounds = rewardSounds,
+                            constellation = constellationFor(date, constellationOffset),
+                            onConstellationShift = { shuffle ->
+                                // Next = +1; shuffle = any other constellation than today's.
+                                val delta = if (shuffle) kotlin.random.Random.nextInt(1, npConstellations.size) else 1
+                                constellationOffset += delta
+                                prefs.edit().putInt("constellation_offset", constellationOffset).apply()
+                                triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
+                            },
                             onRewardSoundsChange = { enabled ->
                                 rewardSounds = enabled
                                 prefs.edit().putBoolean("reward_sounds", enabled).apply()
@@ -2033,6 +2043,7 @@ private fun TodayScreen(
     onToggle: (Rule) -> Unit,
     nowMin: Int,
     progressStyle: String,
+    constellation: Int,
     animateCount: Boolean,
     tick: Int
 ) {
@@ -2075,9 +2086,9 @@ private fun TodayScreen(
     ) {
         when (progressStyle) {
             "orbit" -> ProgressOrbit(doneToday, totalToday, status, ndot, animateCount)
-            "stars", "stairs" -> {
-                if (progressStyle == "stars") ProgressConstellation(doneToday, totalToday, ndot, animateCount)
-                else ProgressStairs(doneToday, totalToday, ndot, animateCount)
+            "stars", "plant" -> {
+                if (progressStyle == "stars") ProgressConstellation(doneToday, totalToday, ndot, animateCount, constellation)
+                else ProgressPlant(doneToday, totalToday, ndot, animateCount)
                 Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
             }
             else -> {
@@ -2185,7 +2196,7 @@ private fun TodayScreen(
 private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
     // One animated value, read only while drawing: the bar animates without recomposing anything.
     val fill = remember { Animatable(done.toFloat()) }
-    LaunchedEffect(done) { fill.animateTo(done.toFloat(), tween(520, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(done) { fill.animateTo(done.toFloat(), NpFollowSpring) }
     val completed = total > 0 && done >= total
     val celebration = remember { Animatable(1f) }
     LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2750, easing = LinearEasing)) } }
@@ -2248,6 +2259,9 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
         }
     }
 }
+/** Progress fill follows taps with a spring: a new tap mid-animation keeps the current speed instead of restarting. */
+private val NpFollowSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
 /** 0 to 1 after each newly finished goal (1 = idle); drives a short glow on the new piece of progress. */
 @Composable
 private fun rememberStepGlow(done: Int): Animatable<Float, AnimationVector1D> {
@@ -2256,7 +2270,7 @@ private fun rememberStepGlow(done: Int): Animatable<Float, AnimationVector1D> {
     LaunchedEffect(done) {
         val grew = done > previous
         previous = done
-        if (grew) { glow.snapTo(0f); glow.animateTo(1f, tween(760, easing = FastOutSlowInEasing)) }
+        if (grew) { glow.snapTo(0f); glow.animateTo(1f, tween(480, easing = FastOutSlowInEasing)) }
     }
     return glow
 }
@@ -2265,7 +2279,7 @@ private fun rememberStepGlow(done: Int): Animatable<Float, AnimationVector1D> {
 @Composable
 private fun rememberGoalProgress(done: Int, total: Int): Pair<Animatable<Float, AnimationVector1D>, Animatable<Float, AnimationVector1D>> {
     val fill = remember { Animatable(done.toFloat()) }
-    LaunchedEffect(done) { fill.animateTo(done.toFloat(), tween(620, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(done) { fill.animateTo(done.toFloat(), NpFollowSpring) }
     val complete = total > 0 && done >= total
     val celebration = remember { Animatable(1f) }
     var previouslyComplete by remember { mutableStateOf(complete) }
@@ -2288,59 +2302,113 @@ private fun GoalProgressHeader(done: Int, total: Int, ndot: FontFamily, animateC
     }
 }
 
-/** Fixed star positions (0..1) for [n] goals: a calm zigzag across the width. */
-private fun constellationPoint(i: Int, n: Int): Offset {
-    val x = if (n == 1) .5f else .06f + .88f * i / (n - 1)
-    val y = .5f + .36f * sin(i * 2.4f + .7f) * (if (i % 2 == 0) 1f else .75f)
-    return Offset(x, y)
+/** A stylised constellation: stars in lighting order (x, y in 0..1 of a 2.2:1 box) and the lines between them. */
+private class NpConstellation(val name: Int, val stars: List<Offset>, val lines: List<Pair<Int, Int>>)
+
+private fun o(x: Float, y: Float) = Offset(x, y)
+
+/** Shapes are simplified stick figures of real constellations, one per day in turn. */
+private val npConstellations = listOf(
+    NpConstellation(R.string.np_69371f79942f, // Großer Wagen: handle, then bowl
+        listOf(o(.02f, .30f), o(.18f, .22f), o(.32f, .30f), o(.46f, .40f), o(.50f, .78f), o(.80f, .85f), o(.84f, .45f)),
+        listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 3)),
+    NpConstellation(R.string.np_9138ab02b027, // Kassiopeia: the W
+        listOf(o(.05f, .35f), o(.28f, .80f), o(.50f, .50f), o(.72f, .88f), o(.95f, .25f)),
+        listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4)),
+    NpConstellation(R.string.np_942c74190fa9, // Orion: shoulders, belt, feet
+        listOf(o(.25f, .05f), o(.72f, .12f), o(.40f, .55f), o(.50f, .50f), o(.60f, .45f), o(.30f, .95f), o(.75f, .90f)),
+        listOf(0 to 2, 1 to 4, 2 to 3, 3 to 4, 2 to 5, 4 to 6)),
+    NpConstellation(R.string.np_aa42154f035e, // Leier: Vega and the parallelogram
+        listOf(o(.15f, .12f), o(.42f, .35f), o(.70f, .30f), o(.80f, .85f), o(.52f, .90f)),
+        listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 1)),
+    NpConstellation(R.string.np_66d7bf27fbe6, // Schwan: the northern cross
+        listOf(o(.50f, .02f), o(.50f, .40f), o(.18f, .25f), o(.82f, .55f), o(.50f, .68f), o(.50f, .98f)),
+        listOf(0 to 1, 1 to 2, 1 to 3, 1 to 4, 4 to 5)),
+    NpConstellation(R.string.np_93fff2671396, // Löwe: sickle and body
+        listOf(o(.22f, .88f), o(.22f, .58f), o(.30f, .35f), o(.24f, .12f), o(.10f, .05f), o(.68f, .30f), o(.95f, .55f), o(.65f, .62f)),
+        listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 2 to 5, 5 to 6, 6 to 7, 7 to 0)),
+    NpConstellation(R.string.np_25b0f2d37e76, // Skorpion: claws, Antares, curled tail
+        listOf(o(.05f, .10f), o(.10f, .32f), o(.07f, .52f), o(.28f, .40f), o(.42f, .50f), o(.52f, .68f), o(.58f, .88f),
+            o(.75f, .96f), o(.88f, .86f), o(.92f, .68f), o(.83f, .58f)),
+        listOf(0 to 1, 1 to 2, 1 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10))
+)
+
+/** Index of today's constellation; [offset] comes from the developer options (next / shuffle). */
+private fun constellationFor(date: LocalDate, offset: Int): Int = Math.floorMod(date.toEpochDay() + offset, npConstellations.size.toLong()).toInt()
+
+/** Nothing-style dotted line: small dots every few dp instead of a solid stroke. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.dottedLine(color: Color, from: Offset, to: Offset, radius: Float, gap: Float,
+    progress: Float = 1f) {
+    // Dots sit at fixed spots along the whole line; [progress] reveals them in order and fades the newest one in,
+    // so a growing line never shifts its dots (that shifting looked choppy).
+    val length = (to - from).getDistance()
+    val count = (length / gap).toInt().coerceAtLeast(1)
+    val reach = progress.coerceIn(0f, 1f) * count
+    for (k in 0..count) {
+        val a = (reach - k + 1f).coerceIn(0f, 1f)
+        if (a <= 0f) break
+        drawCircle(color.copy(alpha = color.alpha * a), radius * (.6f + .4f * a), from + (to - from) * (k / count.toFloat()))
+    }
 }
 
-/** Constellation: every goal is a star; finished goals light up and get joined by lines. */
+/** Constellation: the goals light up today's constellation star by star, joined by dotted lines. */
 @Composable
-private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
+private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean, constellation: Int) {
     val (fill, celebration) = rememberGoalProgress(done, total)
     val glow = rememberStepGlow(done)
     val complete = total > 0 && done >= total
+    val shape = npConstellations[constellation.coerceIn(0, npConstellations.lastIndex)]
     val ink = White
     val accent = Red
     val track = npNeutral(0xFF3A3A3A)
     Column(Modifier.fillMaxWidth()) {
         GoalProgressHeader(done, total, ndot, animateCount)
-        Spacer(Modifier.height(12.dp))
-        Canvas(Modifier.fillMaxWidth().height(96.dp)) {
-            // More than 12 goals: 12 stars, lit by share so the picture stays readable.
-            val n = total.coerceIn(1, 12)
-            val scale = if (total > 12) n.toFloat() / total else 1f
-            val lit = if (total == 0) n.toFloat() else fill.value * scale
-            val pts = List(n) { constellationPoint(it, n).let { p -> Offset(p.x * size.width, p.y * size.height) } }
-            val c = celebration.value
-            val celebrating = complete && c < 1f
-            val line = 1.4.dp.toPx()
-            for (i in 0 until n - 1) {
-                drawLine(track, pts[i], pts[i + 1], line * .6f, StrokeCap.Round)
-                // Segment i..i+1 draws in while the next star is being reached.
-                val f = (lit - 1f - i).coerceIn(0f, 1f)
-                if (f > 0f) drawLine(ink, pts[i], pts[i] + (pts[i + 1] - pts[i]) * f, line, StrokeCap.Round)
+        Text(npString(shape.name).uppercase(npLocale()), color = Muted, fontFamily = FontFamily.Default,
+            fontSize = NpType.Caption, letterSpacing = 2.sp, modifier = Modifier.padding(top = 10.dp))
+        Canvas(Modifier.fillMaxWidth().height(112.dp).padding(top = 6.dp)) {
+            // Faint dot grid behind the stars, like a dot-matrix display.
+            val grid = 12.dp.toPx()
+            var gy = grid / 2f
+            while (gy < size.height) { var gx = grid / 2f; while (gx < size.width) { drawCircle(track.copy(alpha = .35f), .6.dp.toPx(), Offset(gx, gy)); gx += grid }; gy += grid }
+            val pad = 8.dp.toPx()
+            val bh = size.height - pad * 2
+            val bw = minOf(size.width - pad * 2, bh * 2.2f)
+            val left = (size.width - bw) / 2f
+            val pts = shape.stars.map { Offset(left + it.x * bw, pad + it.y * bh) }
+            val m = pts.size
+            // Goals map onto the stars by share, so any number of goals fills the whole figure.
+            val lit = if (total == 0) m.toFloat() else fill.value / total.coerceAtLeast(1) * m
+            fun on(i: Int) = (lit - i).coerceIn(0f, 1f)
+            val dot = .9.dp.toPx()
+            val gap = 5.dp.toPx()
+            shape.lines.forEach { (a, b) ->
+                val lo = minOf(a, b); val hi = maxOf(a, b)
+                dottedLine(track, pts[lo], pts[hi], dot * .8f, gap)
+                val f = if (on(lo) >= 1f) on(hi) else 0f
+                if (f > 0f) dottedLine(ink, pts[lo], pts[hi], dot, gap, f)
             }
-            val head = if (complete || total == 0) -1 else lit.toInt().coerceAtMost(n - 1)
+            val head = if (complete || total == 0) -1 else lit.toInt().coerceAtMost(m - 1)
             val g = glow.value
-            val newest = ((done * scale).toInt() - 1).coerceIn(0, n - 1)
+            val newest = (lit.toInt() - 1).coerceIn(0, m - 1)
             if (g < 1f && done > 0) drawCircle(ink.copy(alpha = (1f - g) * .3f), (6f + 10f * g).dp.toPx(), pts[newest])
             pts.forEachIndexed { i, p ->
-                val on = (lit - i).coerceIn(0f, 1f)
+                val v = on(i)
+                // Everything fades instead of switching: hollow ring -> white star, and the next star from red to white.
+                val r = (2.5f + 1.5f * v).dp.toPx()
+                if (v < 1f) drawCircle(track.copy(alpha = 1f - v), 2.5.dp.toPx(), p, style = Stroke(1.dp.toPx()))
                 if (i == head) {
-                    drawCircle(accent, 4.dp.toPx(), p)
-                    drawCircle(accent.copy(alpha = .35f), 8.dp.toPx(), p, style = Stroke(1.dp.toPx()))
-                } else {
-                    drawCircle(androidx.compose.ui.graphics.lerp(track, ink, on), (2.5f + 2.5f * on).dp.toPx(), p)
+                    drawCircle(androidx.compose.ui.graphics.lerp(accent, ink, v), maxOf(r, 3.5.dp.toPx()), p)
+                    drawCircle(accent.copy(alpha = .4f * (1f - v)), 7.dp.toPx(), p, style = Stroke(1.dp.toPx()))
+                } else if (v > 0f) {
+                    drawCircle(ink.copy(alpha = v), r, p)
                 }
             }
-            if (celebrating) {
-                // 1) a red spark runs along the whole line, 2) every star pulses, 3) sparks leave the last star.
-                val run = (c / .45f).coerceIn(0f, 1f) * (n - 1)
-                val seg = run.toInt().coerceAtMost((n - 2).coerceAtLeast(0))
-                val spark = if (n == 1) pts[0] else pts[seg] + (pts[seg + 1] - pts[seg]) * (run - seg)
-                if (c < .5f) drawCircle(accent, 5.dp.toPx(), spark)
+            val c = celebration.value
+            if (complete && c < 1f) {
+                // 1) a red spark runs from star to star, 2) every star pulses, 3) sparks leave the last star.
+                val run = (c / .45f).coerceIn(0f, 1f) * (m - 1)
+                val seg = run.toInt().coerceAtMost(m - 2)
+                if (c < .5f) drawCircle(accent, 4.dp.toPx(), pts[seg] + (pts[seg + 1] - pts[seg]) * (run - seg))
                 val pulse = ((c - .4f) / .35f).coerceIn(0f, 1f)
                 if (pulse > 0f && pulse < 1f) pts.forEachIndexed { i, p ->
                     val q = ((pulse - i * .03f) / .7f).coerceIn(0f, 1f)
@@ -2349,80 +2417,112 @@ private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, anima
                 val burst = ((c - .55f) / .45f).coerceIn(0f, 1f)
                 if (burst > 0f && burst < 1f) repeat(10) { k ->
                     val a = k * (2f * Math.PI.toFloat() / 10f)
-                    val d = (6f + 26f * burst).dp.toPx()
                     drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - burst), 1.6.dp.toPx(),
-                        pts.last() + Offset(cos(a), sin(a)) * d)
+                        pts.last() + Offset(cos(a), sin(a)) * (6f + 26f * burst).dp.toPx())
                 }
             }
         }
     }
 }
 
-/** Stairs: one step per goal; a red marker climbs as goals get done and hops to the top on completion. */
+/** Overshooting ease for the blooming flower. */
+private fun easeOutBack(t: Float): Float { val x = t - 1f; return 1f + 2.70158f * x * x * x + 1.70158f * x * x }
+
+/** Plant: a dotted stem grows with the day, every goal adds a leaf; the last goal makes it bloom. */
 @Composable
-private fun ProgressStairs(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
+private fun ProgressPlant(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
     val (fill, celebration) = rememberGoalProgress(done, total)
     val glow = rememberStepGlow(done)
+    // Slow breeze; like every animation here it is read only while drawing.
+    val breeze = rememberInfiniteTransition(label = "plant_breeze").animateFloat(0f, (2 * Math.PI).toFloat(),
+        infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "plant_sway")
     val complete = total > 0 && done >= total
     val ink = White
     val accent = Red
     val track = npNeutral(0xFF3A3A3A)
     Column(Modifier.fillMaxWidth()) {
         GoalProgressHeader(done, total, ndot, animateCount)
-        Spacer(Modifier.height(12.dp))
-        Canvas(Modifier.fillMaxWidth().height(96.dp)) {
-            val n = total.coerceIn(1, 12)
-            val scale = if (total > 12) n.toFloat() / total else 1f
-            val lit = if (total == 0) n.toFloat() else fill.value * scale
-            val pad = 6.dp.toPx()
-            val stepW = (size.width - pad * 2) / n
-            val stepH = (size.height - pad * 2) / n
-            fun tread(i: Int) = size.height - pad - (i + 1) * stepH   // y of step i's top
-            val stroke = 2.dp.toPx()
+        Spacer(Modifier.height(8.dp))
+        Canvas(Modifier.fillMaxWidth().height(132.dp)) {
+            val n = total.coerceIn(1, 10)
+            val lit = if (total == 0) n.toFloat() else fill.value / total.coerceAtLeast(1) * n
+            val cx = size.width / 2f
+            val ground = size.height - 10.dp.toPx()
+            val maxH = size.height - 40.dp.toPx()
+            val step = 4.dp.toPx()
+            val sway = sin(breeze.value)
+            // Small dotted mound instead of a full-width line.
+            for (k in -7..7) {
+                val x = cx + k * 5.dp.toPx()
+                val y = ground + (k * k) * .09f * 1.dp.toPx()
+                drawCircle(track, (if (k % 2 == 0) 1.1f else .8f).dp.toPx(), Offset(x, y))
+            }
+            val grown = maxH * (.08f + .92f * (lit / n).coerceIn(0f, 1f))
+            // Stem bends more towards the tip, and moves with the breeze.
+            fun stem(h: Float): Offset {
+                val t = h / maxH
+                return Offset(cx + sin(t * 3.2f) * 5.dp.toPx() + sway * t * t * 4.dp.toPx(), ground - h)
+            }
+            // Fixed dot spots; the tip dot fades in, so the stem grows smoothly instead of in jumps.
+            var h = 0f
+            while (h <= maxH) {
+                val a = ((grown - h) / step + 1f).coerceIn(0f, 1f)
+                if (a > 0f) drawCircle(ink.copy(alpha = a), (1.5f * (1f - h / maxH * .35f)).dp.toPx() * (.6f + .4f * a), stem(h))
+                else drawCircle(track.copy(alpha = .45f), .7.dp.toPx(), stem(h))
+                h += step
+            }
             val g = glow.value
-            val newest = ((done * scale).toInt() - 1).coerceIn(0, n - 1)
-            if (g < 1f && done > 0) {
-                val grow = 6.dp.toPx() * g
-                drawRect(ink.copy(alpha = (1f - g) * .14f), Offset(pad + newest * stepW - grow, tread(newest) - grow),
-                    Size(stepW + grow * 2, size.height - pad - tread(newest) + grow))
-            }
-            // Outline of the staircase: riser up, tread across. Done steps bright and thicker.
+            val newest = (lit.toInt() - 1).coerceAtLeast(0)
             for (i in 0 until n) {
-                val x0 = pad + i * stepW
-                val f = (lit - i).coerceIn(0f, 1f)
-                val color = androidx.compose.ui.graphics.lerp(track, ink, f)
-                val w = stroke * (.6f + .4f * f)
-                drawLine(color, Offset(x0, tread(i) + stepH), Offset(x0, tread(i)), w, StrokeCap.Round)
-                drawLine(color, Offset(x0, tread(i)), Offset(x0 + stepW, tread(i)), w, StrokeCap.Round)
-            }
-            val c = celebration.value
-            val celebrating = complete && c < 1f
-            val r = 4.5.dp.toPx()
-            fun markerOn(pos: Float): Offset {
-                // pos in steps: hop in an arc from step k to k+1.
-                val k = pos.toInt().coerceIn(0, n - 1)
-                val t = pos - k
-                val from = Offset(pad + (k + .5f) * stepW, tread(k) - r - stroke)
-                val to = if (k + 1 < n) Offset(pad + (k + 1.5f) * stepW, tread(k + 1) - r - stroke) else from
-                return from + (to - from) * t - Offset(0f, sin(t * Math.PI.toFloat()) * stepH * .8f)
-            }
-            if (celebrating) {
-                val climb = (c / .5f).coerceIn(0f, 1f) * (n - 1)
-                drawCircle(accent, r, markerOn(climb))
-                val burst = ((c - .45f) / .55f).coerceIn(0f, 1f)
-                val top = Offset(pad + (n - .5f) * stepW, tread(n - 1) - r - stroke)
-                if (burst > 0f && burst < 1f) repeat(9) { k ->
-                    val a = Math.PI.toFloat() * (1f + k / 8f)   // fan upwards
-                    val d = (6f + 28f * burst).dp.toPx()
-                    drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - burst), 1.6.dp.toPx(), top + Offset(cos(a), sin(a)) * d)
+                val attach = maxH * (.08f + .92f * (i + .5f) / n)
+                val side = if (i % 2 == 0) -1f else 1f
+                val v = (lit - i).coerceIn(0f, 1f)
+                val base = stem(attach)
+                if (v <= 0f) { drawCircle(track, 1.dp.toPx(), base + Offset(side * 3.dp.toPx(), 0f)); continue }
+                // New leaf pops slightly bigger and settles; leaves sway a little with the breeze.
+                val pop = if (i == newest && g < 1f) 1f + .3f * sin(g * Math.PI.toFloat()) else 1f
+                val len = 18.dp.toPx() * v * pop * (1f - i / (n * 3f))
+                val tilt = .45f + sway * .08f * side
+                val dir = Offset(side * cos(tilt), -sin(tilt))
+                val normal = Offset(-dir.y, dir.x)
+                // Leaf outline as dots: midrib plus two curved edges meeting at the tip.
+                for (k in 0..5) {
+                    val t = k / 5f
+                    val mid = base + dir * (len * t)
+                    val width = sin(t * Math.PI.toFloat()) * len * .28f
+                    drawCircle(ink.copy(alpha = .55f), .8.dp.toPx(), mid)
+                    if (k in 1..4) {
+                        drawCircle(ink, 1.2.dp.toPx(), mid + normal * width)
+                        drawCircle(ink, 1.2.dp.toPx(), mid - normal * width)
+                    }
                 }
-            } else if (!complete && total > 0) {
-                // Marker stands on the last finished step (or the floor before the first).
-                val pos = (lit - 1f).coerceAtLeast(0f)
-                val p = if (lit < 1f) Offset(pad - r * .2f + (lit * .5f) * stepW, size.height - pad - r - stroke) else markerOn(pos)
-                drawCircle(accent, r, p)
-            } else if (complete) {
-                drawCircle(ink, r, Offset(pad + (n - .5f) * stepW, tread(n - 1) - r - stroke))
+                drawCircle(ink, 1.3.dp.toPx(), base + dir * len)
+            }
+            val top = stem(grown)
+            val c = celebration.value
+            if (!complete) {
+                // Red bud at the tip, breathing gently: the next goal.
+                if (total > 0) drawCircle(accent, (2.6f + .5f * sin(breeze.value * 2f)).dp.toPx(), top)
+            } else {
+                val bloom = if (c < 1f) easeOutBack((c / .45f).coerceIn(0f, 1f)) else 1f
+                // Two dotted petal rings, inner one slightly later, so the flower opens in layers.
+                val inner = if (c < 1f) easeOutBack(((c - .1f) / .45f).coerceIn(0f, 1f)) else 1f
+                repeat(8) { k ->
+                    val a = k * (Math.PI.toFloat() / 4f) + sway * .05f
+                    drawCircle(ink, 2.2.dp.toPx() * bloom.coerceAtLeast(0f), top + Offset(cos(a), sin(a)) * 10.dp.toPx() * bloom)
+                    val b = a + Math.PI.toFloat() / 8f
+                    drawCircle(ink.copy(alpha = .7f), 1.4.dp.toPx() * inner.coerceAtLeast(0f), top + Offset(cos(b), sin(b)) * 5.5.dp.toPx() * inner)
+                }
+                drawCircle(accent, 2.8.dp.toPx(), top)
+                if (c < 1f) {
+                    // Pollen drifting up from the flower.
+                    val rise = ((c - .3f) / .7f).coerceIn(0f, 1f)
+                    if (rise > 0f && rise < 1f) repeat(10) { k ->
+                        val dx = (k - 4.5f) * 5.dp.toPx() + sin(rise * 6f + k) * 4.dp.toPx()
+                        drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - rise), 1.3.dp.toPx(),
+                            top + Offset(dx * rise, -(8f + 36f * rise + (k % 3) * 6f).dp.toPx() * rise))
+                    }
+                }
             }
         }
     }
@@ -2452,7 +2552,7 @@ private fun ProgressOrbit(done: Int, total: Int, status: String, ndot: FontFamil
     val target = if (total == 0) 1f else done.toFloat() / total
     // One animated value, read only in the draw phase: the ring animates without recomposing the screen.
     val progress = remember { Animatable(target) }
-    LaunchedEffect(target) { progress.animateTo(target, tween(520, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(target) { progress.animateTo(target, NpFollowSpring) }
     val celebration = remember { Animatable(1f) }
     var previouslyComplete by remember { mutableStateOf(complete) }
     LaunchedEffect(complete) {
@@ -2572,7 +2672,7 @@ private fun CheckCircle(checked: Boolean, optional: Boolean = false) {
     val burst = remember { Animatable(1f) }
     var wasChecked by remember { mutableStateOf(checked) }
     LaunchedEffect(checked) {
-        if (checked && !wasChecked) { burst.snapTo(0f); burst.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
+        if (checked && !wasChecked) { burst.snapTo(0f); burst.animateTo(1f, tween(380, easing = FastOutSlowInEasing)) }
         wasChecked = checked
     }
     Canvas(Modifier.size(32.dp)) {
@@ -7858,21 +7958,21 @@ private fun MiniRing(filled: Color, track: Color) {
 @Composable
 private fun MiniConstellation(filled: Color, track: Color) {
     Canvas(Modifier.width(48.dp).height(24.dp)) {
-        val pts = List(5) { constellationPoint(it, 5).let { p -> Offset(p.x * size.width, p.y * size.height) } }
-        for (i in 0 until 4) drawLine(if (i < 2) filled else track, pts[i], pts[i + 1], 1.2.dp.toPx(), StrokeCap.Round)
-        pts.forEachIndexed { i, p -> drawCircle(if (i < 3) filled else track, (if (i < 3) 2.6f else 1.8f).dp.toPx(), p) }
+        val shape = npConstellations[0]
+        val pts = shape.stars.map { Offset(it.x * size.width, it.y * size.height) }
+        shape.lines.forEach { (a, b) -> dottedLine(if (maxOf(a, b) < 4) filled else track, pts[a], pts[b], .6.dp.toPx(), 3.dp.toPx()) }
+        pts.forEachIndexed { i, p -> drawCircle(if (i < 4) filled else track, (if (i < 4) 2.2f else 1.6f).dp.toPx(), p) }
     }
 }
 
 @Composable
-private fun MiniStairs(filled: Color, track: Color) {
-    Canvas(Modifier.width(44.dp).height(24.dp)) {
-        val n = 4; val w = size.width / n; val h = size.height / n
-        for (i in 0 until n) {
-            val c = if (i < 2) filled else track
-            val y = size.height - (i + 1) * h
-            drawLine(c, Offset(i * w, y + h), Offset(i * w, y), 1.6.dp.toPx(), StrokeCap.Round)
-            drawLine(c, Offset(i * w, y), Offset((i + 1) * w, y), 1.6.dp.toPx(), StrokeCap.Round)
+private fun MiniPlant(filled: Color, track: Color) {
+    Canvas(Modifier.width(30.dp).height(28.dp)) {
+        val cx = size.width / 2f
+        var h = 2.dp.toPx()
+        while (h < size.height - 2.dp.toPx()) { drawCircle(if (h < size.height * .7f) filled else track, 1.dp.toPx(), Offset(cx, size.height - h)); h += 3.dp.toPx() }
+        listOf(-1f to .35f, 1f to .55f).forEach { (side, y) ->
+            for (k in 1..3) drawCircle(filled, 1.1.dp.toPx(), Offset(cx + side * k * 3.5.dp.toPx(), size.height * (1f - y) - k * 1.5.dp.toPx()))
         }
     }
 }
@@ -8016,6 +8116,7 @@ private fun WinterSnowOverlay(glyphStyle: Boolean, modifier: Modifier = Modifier
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SetupScreen(
     ndot: FontFamily,
@@ -8027,6 +8128,8 @@ private fun SetupScreen(
     onAnimateCountChange: (Boolean) -> Unit,
     rewardSounds: Boolean,
     onRewardSoundsChange: (Boolean) -> Unit,
+    constellation: Int,
+    onConstellationShift: (Boolean) -> Unit,
     onProgressStyleChange: (String) -> Unit,
     historyDots: Boolean,
     onHistoryStyleChange: (Boolean) -> Unit,
@@ -8224,7 +8327,7 @@ private fun SetupScreen(
                         Triple("bars", npString(R.string.np_e51bd6be1fe7)) { fg, track -> MiniBars(fg, track) },
                         Triple("orbit", npString(R.string.np_78ba515b2614)) { fg, track -> MiniRing(fg, track) },
                         Triple("stars", npString(R.string.np_dc7da3b779f6)) { fg, track -> MiniConstellation(fg, track) },
-                        Triple("stairs", npString(R.string.np_9847ba2b234c)) { fg, track -> MiniStairs(fg, track) })
+                        Triple("plant", npString(R.string.np_481023b600b2)) { fg, track -> MiniPlant(fg, track) })
                     // Unknown stored values fall back to bars, so exactly one tile is always selected.
                     val selectedStyle = progressStyle.takeIf { s -> styleTiles.any { it.first == s } } ?: "bars"
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -8272,6 +8375,17 @@ private fun SetupScreen(
         NPlannerDriveBackupSettings()
         SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 24.dp, bottomPadding = 10.dp)
         WinterSnowSettings(winterSnowMode, onWinterSnowModeChange)
+        // Developer option, always visible in this section: switch the constellation of the "Sternbild" progress style.
+        Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text(npString(R.string.np_dc7da3b779f6), color = White, fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
+                Text(npString(npConstellations[constellation].name), color = Muted, fontSize = NpType.Caption)
+                FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NpDialogButton(onClick = { onConstellationShift(true) }, kind = NpButtonKind.Quiet, label = npString(R.string.np_c6457881523f))
+                    NpDialogButton(onClick = { onConstellationShift(false) }, kind = NpButtonKind.Quiet, label = npString(R.string.np_478cf89c375d))
+                }
+            }
+        }
         // Test mode is a developer tool: hidden until the version line is tapped 7 times (stays visible while on).
         var versionTaps by remember { mutableIntStateOf(0) }
         val unlockTestMode = npActionWithHaptics(HapticStyle.CONFIRM) { versionTaps = 7 }
