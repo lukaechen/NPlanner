@@ -558,7 +558,6 @@
     <string name="np_b9c15de97d5d" formatted="false">"Remove media"</string>
     <string name="np_dc7da3b779f6" formatted="false">"Constellation"</string>
     <string name="np_f3198bb4f7c9" formatted="false">"Sounds when ticking off"</string>
-    <string name="np_69371f79942f" formatted="false">"Big Dipper"</string>
     <string name="np_9138ab02b027" formatted="false">"Cassiopeia"</string>
     <string name="np_942c74190fa9" formatted="false">"Orion"</string>
     <string name="np_aa42154f035e" formatted="false">"Lyra"</string>
@@ -566,6 +565,95 @@
     <string name="np_93fff2671396" formatted="false">"Leo"</string>
     <string name="np_25b0f2d37e76" formatted="false">"Scorpius"</string>
     <string name="np_481023b600b2" formatted="false">"Plant"</string>
-    <string name="np_478cf89c375d" formatted="false">"Next constellation"</string>
-    <string name="np_c6457881523f" formatted="false">"Shuffle constellation"</string>
+    <string name="np_1a123310dd34" formatted="false">"Andromeda"</string>
+    <string name="np_13a9f1a46c76" formatted="false">"Air Pump"</string>
+    <string name="np_9bd102a5cb9c" formatted="false">"Bird of Paradise"</string>
+    <string name="np_814f2c483d35" formatted="false">"Aquarius"</string>
+    <string name="np_48cee5d1d320" formatted="false">"Eagle"</string>
+    <string name="np_6d77294dfed4" formatted="false">"Altar"</string>
+    <string name="np_b3ae0a718dee" formatted="false">"Ram"</string>
+    <string name="np_b7a0c5a0f2ca" formatted="false">"Charioteer"</string>
+    <string name="np_f410aa207984" formatted="false">"Herdsman"</string>
+    <string name="np_611ebc3e4013" formatted="false">"Graving tool"</string>
+    <string name="np_70dd942bcb5b" formatted="false">"Giraffe"</string>
+    <string name="np_2422f888684a" formatted="false">"Crab"</string>
+    <string name="np_fb3f2da41f6d" formatted="false">"Hunting Dogs"</string>
+    <string name="np_6132b192fc60" formatted="false">"Great Dog"</string>
+    <string name="np_1d1889e80a9d" formatted="false">"Little Dog"</string>
+    <string name="np_66d04bb8d904" formatted="false">"Capricorn"</string>
+    <string name="np_e2271f878ed0" formatted="false">"Keel"</string>
+    <string name="np_fc12c0cf2191" formatted="false">"Centaur"</string>
+    <string name="np_5c4cfcd37e09" formatted="false">"Cepheus"</string>
+    <string name="np_fc644958f18c" formatted="false">"Whale"</string>
+    <string name="np_be0ff84076e8" formatted="false">"Chamaeleon"</string>
+    <string name="np_ef47aea3ab15" formatted="false">"Compass"</string>
+    <string name="np_4b4498a15d5a" formatted="false">"Dove"</string>
+    <string name="np_28ee953503ea" formatted="false">"Berenice\'s Hair"</string>
+    <string name="np_acb9920fa14f" formatted="false">"Southern Crown"</string>
+    <string name="np_e05327a02fce" formatted="false">"Northern Crown"</string>
+    <string name="np_4a87fe0b32d0" formatted="false">"Crow"</string>
+    <string name="np_11a6fd493331" formatted="false">"Cup"</string>
+    <string name="np_f6a9b41905c4" formatted="false">"Cross"</string>
+    <string name="np_8ebdc56e9695" formatted="false">"Dolphin"</string>
+    <string name="np_98c61aa9f9d2" formatted="false">"Goldfish"</string>
+    <string name="np_e982c781c8f4" formatted="false">"Dragon"</string>
+    <string name="np_52ab7ed8642e" formatted="false">"Colt"</string>
+    <string name="np_f377e8efb262" formatted="false">"Eridanus"</string>
+    <string name="np_0389b971edd5" formatted="false">"Furnace"</string>
+    <string name="np_40f030053a88" formatted="false">"Twins"</string>
+    <string name="np_419b8e200bd2" formatted="false">"Crane"</string>
+    <string name="np_0c2ae4b32410" formatted="false">"Hercules"</string>
+    <string name="np_05560de13718" formatted="false">"Clock"</string>
+    <string name="np_8b3d00eeb6f0" formatted="false">"Sea Serpent"</string>
+    <string name="np_9d53fe953991" formatted="false">"Hydrus"</string>
+    <string name="np_d2da8ed302f0" formatted="false">"Indian"</string>
+    <string name="np_ad2b6962c1aa" formatted="false">"Lizard"</string>
+    <string name="np_a611216a82b4" formatted="false">"Little Lion"</string>
+    <string name="np_5e825538803e" formatted="false">"Hare"</string>
+    <string name="np_d233ab587a95" formatted="false">"Balance"</string>
+    <string name="np_5b7c6cb41497" formatted="false">"Wolf"</string>
+    <string name="np_4dc660958793" formatted="false">"Lynx"</string>
+    <string name="np_daaf2c028d86" formatted="false">"Mensa"</string>
+    <string name="np_2fea3a361966" formatted="false">"Microscope"</string>
+    <string name="np_da8d0a9cc485" formatted="false">"Unicorn"</string>
+    <string name="np_4e14ac16444f" formatted="false">"Fly"</string>
+    <string name="np_b81bf9936f78" formatted="false">"Level"</string>
+    <string name="np_f0aa6e3f04ba" formatted="false">"Octant"</string>
+    <string name="np_3408cacd3f6f" formatted="false">"Ophiuchus"</string>
+    <string name="np_70a8a64fe0a3" formatted="false">"Peacock"</string>
+    <string name="np_490e3d203abf" formatted="false">"Pegasus"</string>
+    <string name="np_78eee753cfee" formatted="false">"Perseus"</string>
+    <string name="np_3e978fbf8aad" formatted="false">"Phoenix"</string>
+    <string name="np_a58670f0b086" formatted="false">"Painter"</string>
+    <string name="np_dc530c473088" formatted="false">"Fishes"</string>
+    <string name="np_c2dc1ab11e98" formatted="false">"Southern Fish"</string>
+    <string name="np_90889866f64b" formatted="false">"Poop Deck"</string>
+    <string name="np_e8de6e5b9867" formatted="false">"Compass"</string>
+    <string name="np_b70f008b1519" formatted="false">"Net"</string>
+    <string name="np_6da8ccec1ec5" formatted="false">"Arrow"</string>
+    <string name="np_25d75ea43ad5" formatted="false">"Archer"</string>
+    <string name="np_cfad817e27ec" formatted="false">"Sculptor"</string>
+    <string name="np_8de582b5fe89" formatted="false">"Shield"</string>
+    <string name="np_b023143794e3" formatted="false">"Serpent"</string>
+    <string name="np_908be497bbfe" formatted="false">"Sextant"</string>
+    <string name="np_c6f229c6bcc6" formatted="false">"Bull"</string>
+    <string name="np_9c3b2b048f72" formatted="false">"Telescope"</string>
+    <string name="np_9f0dc157a505" formatted="false">"Triangle"</string>
+    <string name="np_307ec9800e11" formatted="false">"Southern Triangle"</string>
+    <string name="np_62c3bfadc1c1" formatted="false">"Toucan"</string>
+    <string name="np_666afa156180" formatted="false">"Big Dipper"</string>
+    <string name="np_6090022206dc" formatted="false">"Little Dipper"</string>
+    <string name="np_98d340af233a" formatted="false">"Sails"</string>
+    <string name="np_6eedab3d675f" formatted="false">"Virgin"</string>
+    <string name="np_db2617ffa115" formatted="false">"Flying Fish"</string>
+    <string name="np_f2b66eed9c11" formatted="false">"Little Fox"</string>
+    <string name="np_e96e293bf28c" formatted="false">"Daisy"</string>
+    <string name="np_2cf8c80b4328" formatted="false">"Round bloom"</string>
+    <string name="np_e7d861bf0bde" formatted="false">"Tulip"</string>
+    <string name="np_fd171138f16e" formatted="false">"Star flower"</string>
+    <string name="np_0bfa84004752" formatted="false">"Sunflower"</string>
+    <string name="np_70543f6dfd83" formatted="false">"Lavender"</string>
+    <string name="np_4937169313bd" formatted="false">"Change progress display"</string>
+    <string name="np_124e06d5cf98" formatted="false">"Shuffle motif"</string>
+    <string name="np_36831f963b7b" formatted="false">"Next motif"</string>
 </resources>

@@ -150,6 +150,7 @@ import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 private val Bg get() = NPlannerAppearance.palette.background
 private val Panel get() = NPlannerAppearance.palette.panel
@@ -158,7 +159,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.99.3"
+private const val NPLANNER_VERSION = "0.99.6"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1507,6 +1508,7 @@ class MainActivity : ComponentActivity() {
                             nowMin = nowMin,
                             progressStyle = progressStyle,
                             constellation = constellationFor(date, constellationOffset),
+                            flower = flowerFor(date, constellationOffset),
                             animateCount = animateTodayCount,
                             tick = tick
                         )
@@ -1672,9 +1674,11 @@ class MainActivity : ComponentActivity() {
                             animateCount = animateTodayCount,
                             rewardSounds = rewardSounds,
                             constellation = constellationFor(date, constellationOffset),
+                            flower = flowerFor(date, constellationOffset),
                             onConstellationShift = { shuffle ->
-                                // Next = +1; shuffle = any other constellation than today's.
-                                val delta = if (shuffle) kotlin.random.Random.nextInt(1, npConstellations.size) else 1
+                                // Next = +1; shuffle = a jump that changes both today's constellation and today's flower.
+                                var delta = 1
+                                if (shuffle) do { delta = kotlin.random.Random.nextInt(1, npConstellations.size) } while (delta % npFlowers.size == 0)
                                 constellationOffset += delta
                                 prefs.edit().putInt("constellation_offset", constellationOffset).apply()
                                 triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
@@ -2044,6 +2048,7 @@ private fun TodayScreen(
     nowMin: Int,
     progressStyle: String,
     constellation: Int,
+    flower: Int,
     animateCount: Boolean,
     tick: Int
 ) {
@@ -2088,7 +2093,7 @@ private fun TodayScreen(
             "orbit" -> ProgressOrbit(doneToday, totalToday, status, ndot, animateCount)
             "stars", "plant" -> {
                 if (progressStyle == "stars") ProgressConstellation(doneToday, totalToday, ndot, animateCount, constellation)
-                else ProgressPlant(doneToday, totalToday, ndot, animateCount)
+                else ProgressPlant(doneToday, totalToday, ndot, animateCount, flower)
                 Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
             }
             else -> {
@@ -2127,13 +2132,15 @@ private fun TodayScreen(
                             RuleKind.INTERVAL -> rule.slots().getOrNull(c)?.let { fmt(it) }
                             else -> null
                         }
-                        TaskRow(
-                            rule = rule,
-                            checked = c >= total,
-                            subtitle = subtitle,
-                            chip = chip,
-                            chipHighlight = next?.first === rule
-                        ) { onToggle(rule) }
+                        key(rule.id) {
+                            TaskRow(
+                                rule = rule,
+                                checked = c >= total,
+                                subtitle = subtitle,
+                                chip = chip,
+                                chipHighlight = next?.first === rule
+                            ) { onToggle(rule) }
+                        }
                         if (index < mandatoryDaily.lastIndex) {
                             HorizontalDivider(color = npNeutral(0xFF282828), modifier = Modifier.padding(start = 64.dp))
                         }
@@ -2161,13 +2168,15 @@ private fun TodayScreen(
                             RuleKind.INTERVAL -> rule.slots().getOrNull(c)?.let { fmt(it) }
                             else -> null
                         }
-                        TaskRow(
-                            rule = rule,
-                            checked = c >= total,
-                            subtitle = subtitle,
-                            chip = chip,
-                            chipHighlight = false
-                        ) { onToggle(rule) }
+                        key(rule.id) {
+                            TaskRow(
+                                rule = rule,
+                                checked = c >= total,
+                                subtitle = subtitle,
+                                chip = chip,
+                                chipHighlight = false
+                            ) { onToggle(rule) }
+                        }
                         if (index < optionalDaily.lastIndex) {
                             HorizontalDivider(color = npNeutral(0xFF282828), modifier = Modifier.padding(start = 64.dp))
                         }
@@ -2228,13 +2237,13 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
                     drawRoundRect(ink.copy(alpha = (1f - g) * .28f), Offset(left - grow, top - grow),
                         Size(segW + grow * 2, h + grow * 2), CornerRadius(minOf(h, segW) / 2f + grow))
                 }
-                drawRoundRect(track, Offset(left, top), Size(segW, h), corner)
                 val f = (lit - i).coerceIn(0f, 1f)
+                val color = if (completed && c < .88f) {
+                    val phase = ((c * 8f - i * .46f) % 2f + 2f) % 2f
+                    androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
+                } else ink
+                drawRoundRect(track, Offset(left, top), Size(segW, h), corner)
                 if (f > 0f) {
-                    val color = if (completed && c < .88f) {
-                        val phase = ((c * 8f - i * .46f) % 2f + 2f) % 2f
-                        androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
-                    } else ink
                     // Continuous fill inside the segment: no stepping, smooth at any frame rate.
                     clipRect(left, top, left + segW * f, top + h) {
                         drawRoundRect(color, Offset(left, top), Size(segW, h), corner)
@@ -2302,37 +2311,6 @@ private fun GoalProgressHeader(done: Int, total: Int, ndot: FontFamily, animateC
     }
 }
 
-/** A stylised constellation: stars in lighting order (x, y in 0..1 of a 2.2:1 box) and the lines between them. */
-private class NpConstellation(val name: Int, val stars: List<Offset>, val lines: List<Pair<Int, Int>>)
-
-private fun o(x: Float, y: Float) = Offset(x, y)
-
-/** Shapes are simplified stick figures of real constellations, one per day in turn. */
-private val npConstellations = listOf(
-    NpConstellation(R.string.np_69371f79942f, // Großer Wagen: handle, then bowl
-        listOf(o(.02f, .30f), o(.18f, .22f), o(.32f, .30f), o(.46f, .40f), o(.50f, .78f), o(.80f, .85f), o(.84f, .45f)),
-        listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 3)),
-    NpConstellation(R.string.np_9138ab02b027, // Kassiopeia: the W
-        listOf(o(.05f, .35f), o(.28f, .80f), o(.50f, .50f), o(.72f, .88f), o(.95f, .25f)),
-        listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4)),
-    NpConstellation(R.string.np_942c74190fa9, // Orion: shoulders, belt, feet
-        listOf(o(.25f, .05f), o(.72f, .12f), o(.40f, .55f), o(.50f, .50f), o(.60f, .45f), o(.30f, .95f), o(.75f, .90f)),
-        listOf(0 to 2, 1 to 4, 2 to 3, 3 to 4, 2 to 5, 4 to 6)),
-    NpConstellation(R.string.np_aa42154f035e, // Leier: Vega and the parallelogram
-        listOf(o(.15f, .12f), o(.42f, .35f), o(.70f, .30f), o(.80f, .85f), o(.52f, .90f)),
-        listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 1)),
-    NpConstellation(R.string.np_66d7bf27fbe6, // Schwan: the northern cross
-        listOf(o(.50f, .02f), o(.50f, .40f), o(.18f, .25f), o(.82f, .55f), o(.50f, .68f), o(.50f, .98f)),
-        listOf(0 to 1, 1 to 2, 1 to 3, 1 to 4, 4 to 5)),
-    NpConstellation(R.string.np_93fff2671396, // Löwe: sickle and body
-        listOf(o(.22f, .88f), o(.22f, .58f), o(.30f, .35f), o(.24f, .12f), o(.10f, .05f), o(.68f, .30f), o(.95f, .55f), o(.65f, .62f)),
-        listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 2 to 5, 5 to 6, 6 to 7, 7 to 0)),
-    NpConstellation(R.string.np_25b0f2d37e76, // Skorpion: claws, Antares, curled tail
-        listOf(o(.05f, .10f), o(.10f, .32f), o(.07f, .52f), o(.28f, .40f), o(.42f, .50f), o(.52f, .68f), o(.58f, .88f),
-            o(.75f, .96f), o(.88f, .86f), o(.92f, .68f), o(.83f, .58f)),
-        listOf(0 to 1, 1 to 2, 1 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10))
-)
-
 /** Index of today's constellation; [offset] comes from the developer options (next / shuffle). */
 private fun constellationFor(date: LocalDate, offset: Int): Int = Math.floorMod(date.toEpochDay() + offset, npConstellations.size.toLong()).toInt()
 
@@ -2358,6 +2336,8 @@ private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, anima
     val glow = rememberStepGlow(done)
     val complete = total > 0 && done >= total
     val shape = npConstellations[constellation.coerceIn(0, npConstellations.lastIndex)]
+    // Ndot: dotted lines on a dot grid; NType: thin solid lines, no grid.
+    val dotStyle = LocalDotHeadings.current
     val ink = White
     val accent = Red
     val track = npNeutral(0xFF3A3A3A)
@@ -2368,7 +2348,7 @@ private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, anima
         Canvas(Modifier.fillMaxWidth().height(112.dp).padding(top = 6.dp)) {
             // Faint dot grid behind the stars, like a dot-matrix display.
             val grid = 12.dp.toPx()
-            var gy = grid / 2f
+            var gy = if (dotStyle) grid / 2f else size.height
             while (gy < size.height) { var gx = grid / 2f; while (gx < size.width) { drawCircle(track.copy(alpha = .35f), .6.dp.toPx(), Offset(gx, gy)); gx += grid }; gy += grid }
             val pad = 8.dp.toPx()
             val bh = size.height - pad * 2
@@ -2380,12 +2360,18 @@ private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, anima
             val lit = if (total == 0) m.toFloat() else fill.value / total.coerceAtLeast(1) * m
             fun on(i: Int) = (lit - i).coerceIn(0f, 1f)
             val dot = .9.dp.toPx()
-            val gap = 5.dp.toPx()
+            // Wide dot spacing: big figures (Eridanus has 30 stars) would otherwise turn into a cloud of dots.
+            val gap = 7.dp.toPx()
             shape.lines.forEach { (a, b) ->
                 val lo = minOf(a, b); val hi = maxOf(a, b)
-                dottedLine(track, pts[lo], pts[hi], dot * .8f, gap)
                 val f = if (on(lo) >= 1f) on(hi) else 0f
-                if (f > 0f) dottedLine(ink, pts[lo], pts[hi], dot, gap, f)
+                if (dotStyle) {
+                    dottedLine(track, pts[lo], pts[hi], dot * .8f, gap)
+                    if (f > 0f) dottedLine(ink, pts[lo], pts[hi], dot, gap, f)
+                } else {
+                    drawLine(track, pts[lo], pts[hi], .8.dp.toPx(), StrokeCap.Round)
+                    if (f > 0f) drawLine(ink, pts[lo], pts[lo] + (pts[hi] - pts[lo]) * f, 1.2.dp.toPx(), StrokeCap.Round)
+                }
             }
             val head = if (complete || total == 0) -1 else lit.toInt().coerceAtMost(m - 1)
             val g = glow.value
@@ -2393,11 +2379,16 @@ private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, anima
             if (g < 1f && done > 0) drawCircle(ink.copy(alpha = (1f - g) * .3f), (6f + 10f * g).dp.toPx(), pts[newest])
             pts.forEachIndexed { i, p ->
                 val v = on(i)
-                // Everything fades instead of switching: hollow ring -> white star, and the next star from red to white.
-                val r = (2.5f + 1.5f * v).dp.toPx()
-                if (v < 1f) drawCircle(track.copy(alpha = 1f - v), 2.5.dp.toPx(), p, style = Stroke(1.dp.toPx()))
+                // Star size follows its real brightness, so the main stars carry the figure and faint ones stay small.
+                val b = shape.brightness[i]
+                val r = ((1.2f + 2.6f * b) * (.75f + .25f * v)).dp.toPx()
+                // Everything fades instead of switching: unlit star (dot or ring) -> white star, next star red -> white.
+                if (v < 1f) {
+                    if (dotStyle) drawCircle(track.copy(alpha = 1f - v), (1f + 1.6f * b).dp.toPx(), p)
+                    else drawCircle(track.copy(alpha = 1f - v), (1.6f + 1.6f * b).dp.toPx(), p, style = Stroke(.9.dp.toPx()))
+                }
                 if (i == head) {
-                    drawCircle(androidx.compose.ui.graphics.lerp(accent, ink, v), maxOf(r, 3.5.dp.toPx()), p)
+                    drawCircle(androidx.compose.ui.graphics.lerp(accent, ink, v), maxOf(r, 3.dp.toPx()), p)
                     drawCircle(accent.copy(alpha = .4f * (1f - v)), 7.dp.toPx(), p, style = Stroke(1.dp.toPx()))
                 } else if (v > 0f) {
                     drawCircle(ink.copy(alpha = v), r, p)
@@ -2428,11 +2419,115 @@ private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, anima
 /** Overshooting ease for the blooming flower. */
 private fun easeOutBack(t: Float): Float { val x = t - 1f; return 1f + 2.70158f * x * x * x + 1.70158f * x * x }
 
-/** Plant: a dotted stem grows with the day, every goal adds a leaf; the last goal makes it bloom. */
+/** One flower design of the plant style: [kind] picks the head, [leaf] the leaf width, [curve] the stem's bend in dp. */
+internal class NpFlower(val name: Int, val kind: Int, val leaf: Float, val curve: Float)
+
+/** The plant style blooms in a different flower every day (same day offset as the constellation). */
+internal val npFlowers = listOf(
+    NpFlower(R.string.np_e96e293bf28c, 0, .26f, 5f),
+    NpFlower(R.string.np_2cf8c80b4328, 1, .30f, 5f),
+    NpFlower(R.string.np_e7d861bf0bde, 2, .18f, 3f),
+    NpFlower(R.string.np_fd171138f16e, 3, .28f, 6f),
+    NpFlower(R.string.np_0bfa84004752, 4, .38f, 4f),
+    NpFlower(R.string.np_70543f6dfd83, 5, .13f, 2f))
+
+private fun flowerFor(date: LocalDate, offset: Int): Int = Math.floorMod(date.toEpochDay() + offset, npFlowers.size.toLong()).toInt()
+
+/** Flower head at [head]; Ndot draws it from dots, NType with filled shapes. [bloom]/[inner] run 0..1 while opening. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFlowerHead(kind: Int, head: Offset, bloom: Float, inner: Float, sway: Float,
+    dotStyle: Boolean, ink: Color, accent: Color) {
+    val u = 1.dp.toPx()
+    val turn = sway * .05f
+    fun polar(a: Float, r: Float) = head + Offset(cos(a), sin(a)) * r
+    val pi = Math.PI.toFloat()
+    when (kind) {
+        0 -> { // Daisy: twelve thin rays.
+            repeat(12) { k ->
+                val a = k * pi / 6f + turn
+                if (dotStyle) listOf(5f to 1f, 8.5f to 1.2f, 12f to 1.3f).forEach { (r, d) -> drawCircle(ink, d * u * bloom, polar(a, r * u * bloom)) }
+                else drawLine(ink, polar(a, 4f * u * bloom), polar(a, 11.5f * u * bloom), 2.4f * u * bloom, StrokeCap.Round)
+            }
+            drawCircle(accent, 2.8f * u * inner, head)
+        }
+        2 -> { // Tulip: closed cup with three tips.
+            val cup = listOf(-7f to -2f, -3.5f to -7f, 0f to -2f, 3.5f to -7f, 7f to -2f).map { (x, y) -> head + Offset(x, y) * u * bloom }
+            if (dotStyle) {
+                for (k in 0..8) drawCircle(ink, 1.3f * u * bloom, polar(k * pi / 8f, 7f * u * bloom))
+                cup.forEach { drawCircle(ink, 1.3f * u * bloom, it) }
+                cup.zipWithNext().forEach { (a, b) -> drawCircle(ink.copy(alpha = .7f), .9f * u * bloom, (a + b) / 2f) }
+            } else {
+                val path = Path().apply {
+                    moveTo(cup[0].x, cup[0].y)
+                    cup.drop(1).forEach { lineTo(it.x, it.y) }
+                    quadraticTo(head.x + 8f * u * bloom, head.y + 8f * u * bloom, head.x, head.y + 8f * u * bloom)
+                    quadraticTo(head.x - 8f * u * bloom, head.y + 8f * u * bloom, cup[0].x, cup[0].y)
+                    close()
+                }
+                drawPath(path, ink)
+            }
+            drawCircle(accent, 1.8f * u * inner, cup[2])
+        }
+        3 -> { // Star flower: five pointed petals.
+            val tips = List(10) { k -> polar(-pi / 2f + k * pi / 5f + turn, (if (k % 2 == 0) 12f else 4.5f) * u * bloom) }
+            if (dotStyle) tips.indices.forEach { k ->
+                val a = tips[k]; val b = tips[(k + 1) % 10]
+                drawCircle(ink, (if (k % 2 == 0) 1.5f else 1f) * u * bloom, a)
+                for (t in 1..2) drawCircle(ink.copy(alpha = .8f), .9f * u * bloom, a + (b - a) * (t / 3f))
+            } else {
+                drawPath(Path().apply { moveTo(tips[0].x, tips[0].y); tips.drop(1).forEach { lineTo(it.x, it.y) }; close() }, ink)
+                drawCircle(Bg, 2.8f * u * inner, head)
+            }
+            drawCircle(accent, 2f * u * inner, head)
+        }
+        4 -> { // Sunflower: seed disc in a spiral, short petals around it.
+            repeat(16) { k ->
+                val a = k * pi / 8f + turn
+                if (dotStyle) drawCircle(ink, 1.5f * u * bloom, polar(a, 10.5f * u * bloom))
+                else drawLine(ink, polar(a, 8f * u * bloom), polar(a, 12.5f * u * bloom), 2.6f * u * bloom, StrokeCap.Round)
+            }
+            if (!dotStyle) drawCircle(Bg, 7f * u * inner, head)
+            repeat(21) { k ->
+                // Golden-angle spiral, like real sunflower seeds.
+                val r = sqrt((k + .5f) / 21f) * 6f * u * inner
+                drawCircle(if (k == 0) accent else ink, (if (k == 0) 1.6f else .8f) * u * inner, polar(k * 2.39996f, r))
+            }
+        }
+        5 -> { // Lavender: a spike of small florets, starting right at the stem tip (it is tall, so it sits lower).
+            val base = head + Offset(0f, 7f * u * bloom)
+            for (k in 0..5) {
+                val y = -k * 3.4f * u * bloom
+                val w = (2.8f - k * .3f) * u * bloom
+                val r = (if (dotStyle) 1.3f else 1.9f - k * .15f) * u * bloom
+                drawCircle(ink, r, base + Offset(-w, y)); drawCircle(ink, r, base + Offset(w, y))
+                if (dotStyle) drawCircle(ink.copy(alpha = .6f), .8f * u * bloom, base + Offset(0f, y - 1.7f * u * bloom))
+            }
+            if (!dotStyle) drawLine(ink, base, base - Offset(0f, 18f * u * bloom), 1.4f * u, StrokeCap.Round)
+            drawCircle(accent, 2f * u * inner, base - Offset(0f, 20f * u * bloom))
+        }
+        else -> { // Round petals.
+            if (dotStyle) repeat(8) { k ->
+                // Two dotted petal rings, inner one slightly later, so the flower opens in layers.
+                val a = k * (pi / 4f) + turn
+                drawCircle(ink, 2.2f * u * bloom, polar(a, 10f * u * bloom))
+                val b = a + pi / 8f
+                drawCircle(ink.copy(alpha = .7f), 1.4f * u * inner, polar(b, 5.5f * u * inner))
+            } else {
+                repeat(6) { k -> drawCircle(ink, 4.2f * u * bloom, polar(k * (pi / 3f) + turn, 7f * u * bloom)) }
+                drawCircle(Bg, 3.6f * u * inner, head)
+            }
+            drawCircle(accent, 2.8f * u, head)
+        }
+    }
+}
+
+/** Plant: a stem grows with the day, every goal adds a leaf; the last goal makes it bloom above the leaves. */
 @Composable
-private fun ProgressPlant(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
+private fun ProgressPlant(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean, flower: Int) {
+    val design = npFlowers[flower.coerceIn(0, npFlowers.lastIndex)]
     val (fill, celebration) = rememberGoalProgress(done, total)
     val glow = rememberStepGlow(done)
+    // Ndot: everything built from dots; NType: smooth strokes and filled shapes.
+    val dotStyle = LocalDotHeadings.current
     // Slow breeze; like every animation here it is read only while drawing.
     val breeze = rememberInfiniteTransition(label = "plant_breeze").animateFloat(0f, (2 * Math.PI).toFloat(),
         infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "plant_sway")
@@ -2443,38 +2538,44 @@ private fun ProgressPlant(done: Int, total: Int, ndot: FontFamily, animateCount:
     Column(Modifier.fillMaxWidth()) {
         GoalProgressHeader(done, total, ndot, animateCount)
         Spacer(Modifier.height(8.dp))
-        Canvas(Modifier.fillMaxWidth().height(132.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
             val n = total.coerceIn(1, 10)
             val lit = if (total == 0) n.toFloat() else fill.value / total.coerceAtLeast(1) * n
             val cx = size.width / 2f
             val ground = size.height - 10.dp.toPx()
-            val maxH = size.height - 40.dp.toPx()
+            val maxH = size.height - 36.dp.toPx()
             val step = 4.dp.toPx()
             val sway = sin(breeze.value)
-            // Small dotted mound instead of a full-width line.
-            for (k in -7..7) {
-                val x = cx + k * 5.dp.toPx()
-                val y = ground + (k * k) * .09f * 1.dp.toPx()
-                drawCircle(track, (if (k % 2 == 0) 1.1f else .8f).dp.toPx(), Offset(x, y))
-            }
+            // Ground: dotted mound (Ndot) or a thin arc (NType).
+            if (dotStyle) for (k in -7..7) {
+                drawCircle(track, (if (k % 2 == 0) 1.1f else .8f).dp.toPx(), Offset(cx + k * 5.dp.toPx(), ground + (k * k) * .09f * 1.dp.toPx()))
+            } else drawArc(track, 200f, 140f, false, Offset(cx - 40.dp.toPx(), ground - 2.dp.toPx()), Size(80.dp.toPx(), 40.dp.toPx()),
+                style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
             val grown = maxH * (.08f + .92f * (lit / n).coerceIn(0f, 1f))
-            // Stem bends more towards the tip, and moves with the breeze.
             fun stem(h: Float): Offset {
                 val t = h / maxH
-                return Offset(cx + sin(t * 3.2f) * 5.dp.toPx() + sway * t * t * 4.dp.toPx(), ground - h)
+                return Offset(cx + sin(t * 3.2f) * design.curve.dp.toPx() + sway * t * t * 4.dp.toPx(), ground - h)
             }
-            // Fixed dot spots; the tip dot fades in, so the stem grows smoothly instead of in jumps.
-            var h = 0f
-            while (h <= maxH) {
-                val a = ((grown - h) / step + 1f).coerceIn(0f, 1f)
-                if (a > 0f) drawCircle(ink.copy(alpha = a), (1.5f * (1f - h / maxH * .35f)).dp.toPx() * (.6f + .4f * a), stem(h))
-                else drawCircle(track.copy(alpha = .45f), .7.dp.toPx(), stem(h))
-                h += step
+            if (dotStyle) {
+                // Fixed dot spots; the tip dot fades in, so the stem grows smoothly instead of in jumps.
+                var h = 0f
+                while (h <= maxH) {
+                    val a = ((grown - h) / step + 1f).coerceIn(0f, 1f)
+                    if (a > 0f) drawCircle(ink.copy(alpha = a), (1.5f * (1f - h / maxH * .35f)).dp.toPx() * (.6f + .4f * a), stem(h))
+                    else drawCircle(track.copy(alpha = .45f), .7.dp.toPx(), stem(h))
+                    h += step
+                }
+            } else {
+                val rest = Path().apply { moveTo(stem(grown).x, stem(grown).y); var h = grown; while (h < maxH) { h += 3f; lineTo(stem(h).x, stem(h).y) } }
+                drawPath(rest, track.copy(alpha = .5f), style = Stroke(1.dp.toPx(), cap = StrokeCap.Round))
+                val body = Path().apply { moveTo(stem(0f).x, stem(0f).y); var h = 0f; while (h < grown) { h = minOf(h + 3f, grown); lineTo(stem(h).x, stem(h).y) } }
+                drawPath(body, ink, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
             }
             val g = glow.value
             val newest = (lit.toInt() - 1).coerceAtLeast(0)
             for (i in 0 until n) {
-                val attach = maxH * (.08f + .92f * (i + .5f) / n)
+                // Leaves stay in the lower 70 % of the stem, so the flower always opens above them.
+                val attach = maxH * (.08f + .62f * (i + .5f) / n)
                 val side = if (i % 2 == 0) -1f else 1f
                 val v = (lit - i).coerceIn(0f, 1f)
                 val base = stem(attach)
@@ -2482,22 +2583,31 @@ private fun ProgressPlant(done: Int, total: Int, ndot: FontFamily, animateCount:
                 // New leaf pops slightly bigger and settles; leaves sway a little with the breeze.
                 val pop = if (i == newest && g < 1f) 1f + .3f * sin(g * Math.PI.toFloat()) else 1f
                 val len = 18.dp.toPx() * v * pop * (1f - i / (n * 3f))
-                val tilt = .45f + sway * .08f * side
+                val tilt = .40f + sway * .08f * side
                 val dir = Offset(side * cos(tilt), -sin(tilt))
                 val normal = Offset(-dir.y, dir.x)
-                // Leaf outline as dots: midrib plus two curved edges meeting at the tip.
-                for (k in 0..5) {
-                    val t = k / 5f
-                    val mid = base + dir * (len * t)
-                    val width = sin(t * Math.PI.toFloat()) * len * .28f
-                    drawCircle(ink.copy(alpha = .55f), .8.dp.toPx(), mid)
-                    if (k in 1..4) {
-                        drawCircle(ink, 1.2.dp.toPx(), mid + normal * width)
-                        drawCircle(ink, 1.2.dp.toPx(), mid - normal * width)
+                if (dotStyle) {
+                    // Leaf outline as dots: midrib plus two curved edges meeting at the tip.
+                    for (k in 0..5) {
+                        val t = k / 5f
+                        val mid = base + dir * (len * t)
+                        val width = sin(t * Math.PI.toFloat()) * len * design.leaf
+                        drawCircle(ink.copy(alpha = .55f), .8.dp.toPx(), mid)
+                        if (k in 1..4) {
+                            drawCircle(ink, 1.2.dp.toPx(), mid + normal * width)
+                            drawCircle(ink, 1.2.dp.toPx(), mid - normal * width)
+                        }
                     }
+                    drawCircle(ink, 1.3.dp.toPx(), base + dir * len)
+                } else {
+                    val tip = base + dir * len
+                    val c1 = base + dir * (len * .5f) + normal * (len * design.leaf * 1.35f)
+                    val c2 = base + dir * (len * .5f) - normal * (len * design.leaf * 1.35f)
+                    val leaf = Path().apply { moveTo(base.x, base.y); quadraticTo(c1.x, c1.y, tip.x, tip.y); quadraticTo(c2.x, c2.y, base.x, base.y); close() }
+                    drawPath(leaf, ink)
                 }
-                drawCircle(ink, 1.3.dp.toPx(), base + dir * len)
             }
+            // Short bare neck between the last leaf and the bud/flower.
             val top = stem(grown)
             val c = celebration.value
             if (!complete) {
@@ -2505,22 +2615,18 @@ private fun ProgressPlant(done: Int, total: Int, ndot: FontFamily, animateCount:
                 if (total > 0) drawCircle(accent, (2.6f + .5f * sin(breeze.value * 2f)).dp.toPx(), top)
             } else {
                 val bloom = if (c < 1f) easeOutBack((c / .45f).coerceIn(0f, 1f)) else 1f
-                // Two dotted petal rings, inner one slightly later, so the flower opens in layers.
                 val inner = if (c < 1f) easeOutBack(((c - .1f) / .45f).coerceIn(0f, 1f)) else 1f
-                repeat(8) { k ->
-                    val a = k * (Math.PI.toFloat() / 4f) + sway * .05f
-                    drawCircle(ink, 2.2.dp.toPx() * bloom.coerceAtLeast(0f), top + Offset(cos(a), sin(a)) * 10.dp.toPx() * bloom)
-                    val b = a + Math.PI.toFloat() / 8f
-                    drawCircle(ink.copy(alpha = .7f), 1.4.dp.toPx() * inner.coerceAtLeast(0f), top + Offset(cos(b), sin(b)) * 5.5.dp.toPx() * inner)
-                }
-                drawCircle(accent, 2.8.dp.toPx(), top)
+                // Flower sits on top of the stem, above every leaf.
+                val head = top - Offset(0f, 9.dp.toPx() * bloom.coerceIn(0f, 1f))
+                if (!dotStyle) drawLine(ink, top, head, 1.8.dp.toPx(), StrokeCap.Round)
+                drawFlowerHead(design.kind, head, bloom.coerceAtLeast(0f), inner.coerceAtLeast(0f), sway, dotStyle, ink, accent)
                 if (c < 1f) {
                     // Pollen drifting up from the flower.
                     val rise = ((c - .3f) / .7f).coerceIn(0f, 1f)
                     if (rise > 0f && rise < 1f) repeat(10) { k ->
                         val dx = (k - 4.5f) * 5.dp.toPx() + sin(rise * 6f + k) * 4.dp.toPx()
                         drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - rise), 1.3.dp.toPx(),
-                            top + Offset(dx * rise, -(8f + 36f * rise + (k % 3) * 6f).dp.toPx() * rise))
+                            head + Offset(dx * rise, -(8f + 30f * rise + (k % 3) * 6f).dp.toPx() * rise))
                     }
                 }
             }
@@ -2609,7 +2715,13 @@ private fun ProgressOrbit(done: Int, total: Int, status: String, ndot: FontFamil
                     if (i in boundaries && i != head) {
                         drawCircle(if (f > 0f || celebrating) color else track, tickStroke * .6f, center + dir * (outer - longTick - 6.dp.toPx()))
                     }
-                    drawLine(color, center + dir * outer, center + dir * (outer - len), tickStroke, StrokeCap.Round)
+                    if (useDot) {
+                        // Ndot: the bezel becomes a dot matrix; lit ticks get a second dot, the current one a third.
+                        val r = tickStroke * .62f
+                        drawCircle(color, r, center + dir * (outer - r))
+                        if (len > shortTick + 1f) drawCircle(color, r, center + dir * (outer - r - len * .55f))
+                        if (i == head) drawCircle(color, r, center + dir * (outer - r - len))
+                    } else drawLine(color, center + dir * outer, center + dir * (outer - len), tickStroke, StrokeCap.Round)
                 }
                 if (celebrating) {
                     // The glyph stays in place. Only the individual dots light up.
@@ -2672,8 +2784,10 @@ private fun CheckCircle(checked: Boolean, optional: Boolean = false) {
     val burst = remember { Animatable(1f) }
     var wasChecked by remember { mutableStateOf(checked) }
     LaunchedEffect(checked) {
-        if (checked && !wasChecked) { burst.snapTo(0f); burst.animateTo(1f, tween(380, easing = FastOutSlowInEasing)) }
+        val ticked = checked && !wasChecked
         wasChecked = checked
+        // Unticking mid-burst must end the burst, or the ring would freeze around the task.
+        if (ticked) { burst.snapTo(0f); burst.animateTo(1f, tween(380, easing = FastOutSlowInEasing)) } else burst.snapTo(1f)
     }
     Canvas(Modifier.size(32.dp)) {
         val b = burst.value
@@ -7958,10 +8072,10 @@ private fun MiniRing(filled: Color, track: Color) {
 @Composable
 private fun MiniConstellation(filled: Color, track: Color) {
     Canvas(Modifier.width(48.dp).height(24.dp)) {
-        val shape = npConstellations[0]
-        val pts = shape.stars.map { Offset(it.x * size.width, it.y * size.height) }
-        shape.lines.forEach { (a, b) -> dottedLine(if (maxOf(a, b) < 4) filled else track, pts[a], pts[b], .6.dp.toPx(), 3.dp.toPx()) }
-        pts.forEachIndexed { i, p -> drawCircle(if (i < 4) filled else track, (if (i < 4) 2.2f else 1.6f).dp.toPx(), p) }
+        // Cassiopeia's W, drawn small.
+        val pts = listOf(.05f to .30f, .28f to .85f, .50f to .50f, .72f to .90f, .95f to .20f).map { Offset(it.first * size.width, it.second * size.height) }
+        for (i in 0 until 4) dottedLine(if (i < 2) filled else track, pts[i], pts[i + 1], .6.dp.toPx(), 3.dp.toPx())
+        pts.forEachIndexed { i, p -> drawCircle(if (i < 3) filled else track, (if (i < 3) 2.2f else 1.6f).dp.toPx(), p) }
     }
 }
 
@@ -8129,6 +8243,7 @@ private fun SetupScreen(
     rewardSounds: Boolean,
     onRewardSoundsChange: (Boolean) -> Unit,
     constellation: Int,
+    flower: Int,
     onConstellationShift: (Boolean) -> Unit,
     onProgressStyleChange: (String) -> Unit,
     historyDots: Boolean,
@@ -8375,16 +8490,18 @@ private fun SetupScreen(
         NPlannerDriveBackupSettings()
         SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 24.dp, bottomPadding = 10.dp)
         WinterSnowSettings(winterSnowMode, onWinterSnowModeChange)
-        // Developer option, always visible in this section: switch the constellation of the "Sternbild" progress style.
+        // Developer option: switch today's motif; only offered for the styles that have one (Sternbild, Pflanze).
+        if (progressStyle == "stars" || progressStyle == "plant") {
         Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text(npString(R.string.np_dc7da3b779f6), color = White, fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
-                Text(npString(npConstellations[constellation].name), color = Muted, fontSize = NpType.Caption)
+                Text(npString(R.string.np_4937169313bd), color = White, fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
+                Text(npString(if (progressStyle == "stars") npConstellations[constellation].name else npFlowers[flower].name), color = Muted, fontSize = NpType.Caption)
                 FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NpDialogButton(onClick = { onConstellationShift(true) }, kind = NpButtonKind.Quiet, label = npString(R.string.np_c6457881523f))
-                    NpDialogButton(onClick = { onConstellationShift(false) }, kind = NpButtonKind.Quiet, label = npString(R.string.np_478cf89c375d))
+                    NpDialogButton(onClick = { onConstellationShift(true) }, kind = NpButtonKind.Quiet, label = npString(R.string.np_124e06d5cf98))
+                    NpDialogButton(onClick = { onConstellationShift(false) }, kind = NpButtonKind.Quiet, label = npString(R.string.np_36831f963b7b))
                 }
             }
+        }
         }
         // Test mode is a developer tool: hidden until the version line is tapped 7 times (stays visible while on).
         var versionTaps by remember { mutableIntStateOf(0) }

@@ -13,13 +13,11 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Short, quiet, synthesized reward tones (no sound files): every finished task plays one note a step
- * higher on a pentatonic scale; finishing the day plays a rising chord. Silent unless the ringer is on normal.
+ * Short, quiet, synthesized reward sounds (no sound files): every finished task plays a small mechanical tick a whole
+ * tone higher than the last; finishing the day plays a click triplet and a low hum. Silent unless the ringer is on normal.
  */
 object NPlannerChime {
     private const val RATE = 44_100
-    private const val BASE_HZ = 523.25 // C5
-    private val scale = intArrayOf(0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24)
     // Fast taps must not queue up: every tone gets its own short-lived thread and may overlap the previous one.
     private val worker = Executors.newCachedThreadPool()
     private val cache = java.util.concurrent.ConcurrentHashMap<Int, ShortArray>()
@@ -33,27 +31,40 @@ object NPlannerChime {
     }
 
     internal fun render(step: Int, dayComplete: Boolean): ShortArray {
-        val root = scale[(step - 1).coerceIn(0, 6)]
-        // (semitones, start ms): one note, or root-third-fifth-octave rolled upwards.
-        val notes = if (dayComplete) listOf(root to 0, root + 4 to 70, root + 7 to 140, root + 12 to 210) else listOf(root to 0)
-        val noteMs = if (dayComplete) 420 else 150
-        val decay = if (dayComplete) 8.0 else 28.0
-        val total = RATE * (notes.last().second + noteMs) / 1000
+        // Mechanical, minimal tones in the spirit of NothingOS: a tiny noise click plus a short, pitch-dropping tick.
+        // Each task rises one whole tone (techy, not a nursery melody); the day ends with a click triplet and a low hum.
+        val semis = (step.coerceIn(1, 7) - 1) * 2
+        val total = RATE * (if (dayComplete) 820 else 70) / 1000
         val mix = DoubleArray(total)
-        notes.forEach { (semi, startMs) ->
-            val hz = BASE_HZ * 2.0.pow(semi / 12.0)
+        fun tick(startMs: Int, semi: Int, level: Double) {
             val start = RATE * startMs / 1000
-            for (i in 0 until RATE * noteMs / 1000) {
+            val hz = 760.0 * 2.0.pow(semi / 12.0)
+            var phase = 0.0
+            val rnd = java.util.Random(semi.toLong())
+            for (i in 0 until RATE * 60 / 1000) {
                 val idx = start + i
                 if (idx >= total) break
                 val t = i.toDouble() / RATE
-                // 3 ms attack against clicks, exponential decay; a soft octave partial gives a glassy tone.
-                val env = min(1.0, t / 0.003) * exp(-t * decay)
-                mix[idx] += env * (sin(2 * PI * hz * t) + .22 * sin(4 * PI * hz * t))
+                // Pitch falls quickly right after the attack: a "tock" instead of a beep.
+                phase += 2 * PI * hz * (1 + .35 * exp(-t * 260)) / RATE
+                val body = sin(phase) * exp(-t * 95) * min(1.0, t / 0.0008)
+                val click = (rnd.nextDouble() * 2 - 1) * exp(-t * 2600) * .55
+                mix[idx] += level * (body + click)
+            }
+        }
+        if (!dayComplete) tick(0, semis, 1.0)
+        else {
+            tick(0, semis, .8); tick(70, semis + 3, .8); tick(140, semis + 7, .9)
+            // Low hum: root and fifth, slightly detuned for a soft shimmer, slow attack and long fade.
+            val start = RATE * 230 / 1000
+            for (i in 0 until total - start) {
+                val t = i.toDouble() / RATE
+                val env = min(1.0, t / 0.025) * exp(-t * 5.5)
+                mix[start + i] += .55 * env * (sin(2 * PI * 196.0 * t) + .6 * sin(2 * PI * 294.7 * t) + .25 * sin(2 * PI * 392.6 * t))
             }
         }
         val peak = mix.maxOf { kotlin.math.abs(it) }.coerceAtLeast(1e-9)
-        val gain = 0.28 / peak // quiet on purpose
+        val gain = 0.30 / peak // quiet on purpose
         return ShortArray(total) { (mix[it] * gain * Short.MAX_VALUE).toInt().toShort() }
     }
 
