@@ -54,7 +54,6 @@
     <string name="np_191afa7267a0" formatted="false">"CHOOSE WORKOUT TEMPLATE"</string>
     <string name="np_19ccdd6d0cd1" formatted="false">"Adjust remaining time %1$s"</string>
     <string name="np_1ab33097cd8e" formatted="false">"Today"</string>
-    <string name="np_1bcc7ac86e58" formatted="false">"BACK UP NOW"</string>
     <string name="np_1becf5c9569f" formatted="false">"Choose a template, review the details and open your workout."</string>
     <string name="np_1c4b1bd8a17f" formatted="false">"DONE FOR TODAY."</string>
     <string name="np_1c8383eed46b" formatted="false">"No workouts created yet"</string>
@@ -164,7 +163,6 @@
     <string name="np_4a79bcf07989" formatted="false">"EXERCISE TYPE"</string>
     <string name="np_4ab2a0890502" formatted="false">"Close view"</string>
     <string name="np_4b84c437442d" formatted="false">"20-minute AMRAP: 5 pull-ups, 10 push-ups and 15 squats per round."</string>
-    <string name="np_4b985bbac103" formatted="false">"RESTORE"</string>
     <string name="np_4bd2f3421aa0" formatted="false">"▧  IMAGE LINK"</string>
     <string name="np_4c5118cd65ed" formatted="false">"Choose · manage · delete"</string>
     <string name="np_4c8fecf40cb0" formatted="false">"%1$s (Optional)"</string>
@@ -250,7 +248,6 @@
     <string name="np_6ecaaff87dea" formatted="false">"Exercise image"</string>
     <string name="np_6f4a90fae838" formatted="false">"Edit set %1$s"</string>
     <string name="np_6f7a59eef1d7" formatted="false">"Tap to add exercises"</string>
-    <string name="np_705eb17042bc" formatted="false">"CANCEL"</string>
     <string name="np_709a23220f2c" formatted="false">"Name"</string>
     <string name="np_709bae28f41d" formatted="false">"On: weekly goals can be increased or decreased repeatedly on the same day."</string>
     <string name="np_70b73bbc118d" formatted="false">"Save"</string>
@@ -281,7 +278,6 @@
     <string name="np_7a82603f955e" formatted="false">"%1$s · AMRAP · %2$s min · %3$s rounds"</string>
     <string name="np_7a9f1f7e8ce8" formatted="false">"Create AI prompt  ↗"</string>
     <string name="np_7abd52ad1ccd" formatted="false">"Not trained yet"</string>
-    <string name="np_7af3a3ab6306" formatted="false">"RESTORE BACKUP"</string>
     <string name="np_7b614cb2eba5" formatted="false">"Front deltoids"</string>
     <string name="np_7ba1f7ddbcf7" formatted="false">"One-time"</string>
     <string name="np_7c3df2c5fe25" formatted="false">"Thursday"</string>
@@ -454,7 +450,6 @@
     <string name="np_c80854a748cc" formatted="false">"Delete past AMRAP"</string>
     <string name="np_c843c5c939d0" formatted="false">"FINISH WORKOUT"</string>
     <string name="np_c8b0363f9a47" formatted="false">"Backup · Google Drive"</string>
-    <string name="np_c90e7a5dcc5a" formatted="false">"CONNECT GOOGLE ACCOUNT"</string>
     <string name="np_c918198212cb" formatted="false">"Catalog copied as JSON"</string>
     <string name="np_c9b65d142c19" formatted="false">"DELETE TEMPLATE?"</string>
     <string name="np_ca4712174561" formatted="false">"Duration in seconds"</string>
@@ -513,7 +508,6 @@
     <string name="np_e36d2e63597b" formatted="false">"%1$s h"</string>
     <string name="np_e4e95c845760" formatted="false">"Test mode active · %1$s× per week%2$s"</string>
     <string name="np_e51bd6be1fe7" formatted="false">"Bar"</string>
-    <string name="np_e51d7b355c0b" formatted="false">"DISCONNECT ACCOUNT"</string>
     <string name="np_e5683279e563" formatted="false">"New"</string>
     <string name="np_e5721c734beb" formatted="false">"All day"</string>
     <string name="np_e643fc8f64d5" formatted="false">"Exercise information"</string>
@@ -573,4 +567,8 @@
     <string name="np_abcb9e72e069" formatted="false">"Optional · %1$s"</string>
     <string name="np_112b7703e5da" formatted="false">"The task will be removed. Days already recorded in history are kept."</string>
     <string name="np_312271269f9c" formatted="false">"REMOVE TASK?"</string>
+    <string name="np_e7e7c61f31fd" formatted="false">"Connect account"</string>
+    <string name="np_513198fb51e2" formatted="false">"Disconnect"</string>
+    <string name="np_1d044bbe1695" formatted="false">"Back up now"</string>
+    <string name="np_98f492b5e015" formatted="false">"Restore"</string>
 </resources>

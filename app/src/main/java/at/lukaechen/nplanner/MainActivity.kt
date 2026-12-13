@@ -8618,7 +8618,7 @@ internal enum class NpButtonKind { Primary, Destructive, Quiet }
 
 /** One button style for every dialog: white pill = main action, red pill = destructive, quiet text = cancel/close. */
 @Composable
-private fun NpDialogButton(onClick: () -> Unit, kind: NpButtonKind, label: String, enabled: Boolean = true) {
+internal fun NpDialogButton(onClick: () -> Unit, kind: NpButtonKind, label: String, enabled: Boolean = true) {
     val click = npActionWithHaptics(when (kind) {
         NpButtonKind.Primary -> HapticStyle.CONFIRM
         NpButtonKind.Destructive -> HapticStyle.DELETE

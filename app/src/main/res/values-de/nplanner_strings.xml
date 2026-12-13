@@ -54,7 +54,6 @@
     <string name="np_191afa7267a0" formatted="false">"WORKOUT-VORLAGE WÄHLEN"</string>
     <string name="np_19ccdd6d0cd1" formatted="false">"Restzeit %1$s ändern"</string>
     <string name="np_1ab33097cd8e" formatted="false">"Heute"</string>
-    <string name="np_1bcc7ac86e58" formatted="false">"JETZT SICHERN"</string>
     <string name="np_1becf5c9569f" formatted="false">"Vorlage wählen, Details prüfen und Training öffnen."</string>
     <string name="np_1c4b1bd8a17f" formatted="false">"HEUTE ERLEDIGT."</string>
     <string name="np_1c8383eed46b" formatted="false">"Noch kein Workout erstellt"</string>
@@ -164,7 +163,6 @@
     <string name="np_4a79bcf07989" formatted="false">"ÜBUNGSART"</string>
     <string name="np_4ab2a0890502" formatted="false">"Ansicht schließen"</string>
     <string name="np_4b84c437442d" formatted="false">"20 Minuten AMRAP: 5 Klimmzüge, 10 Liegestütze, 15 Kniebeugen pro Runde."</string>
-    <string name="np_4b985bbac103" formatted="false">"WIEDERHERSTELLEN"</string>
     <string name="np_4bd2f3421aa0" formatted="false">"▧  BILD-LINK"</string>
     <string name="np_4c5118cd65ed" formatted="false">"Wählen · verwalten · löschen"</string>
     <string name="np_4c8fecf40cb0" formatted="false">"%1$s (Optional)"</string>
@@ -250,7 +248,6 @@
     <string name="np_6ecaaff87dea" formatted="false">"Übungsbild"</string>
     <string name="np_6f4a90fae838" formatted="false">"Satz %1$s bearbeiten"</string>
     <string name="np_6f7a59eef1d7" formatted="false">"Tippen, um Übungen hinzuzufügen"</string>
-    <string name="np_705eb17042bc" formatted="false">"ABBRECHEN"</string>
     <string name="np_709a23220f2c" formatted="false">"Name"</string>
     <string name="np_709bae28f41d" formatted="false">"Aktiv: Wochenziele lassen sich beliebig oft am selben Tag hoch- und runterzählen."</string>
     <string name="np_70b73bbc118d" formatted="false">"Speichern"</string>
@@ -281,7 +278,6 @@
     <string name="np_7a82603f955e" formatted="false">"%1$s · AMRAP · %2$s Min. · %3$s Runden"</string>
     <string name="np_7a9f1f7e8ce8" formatted="false">"KI-Prompt erstellen  ↗"</string>
     <string name="np_7abd52ad1ccd" formatted="false">"Noch nicht trainiert"</string>
-    <string name="np_7af3a3ab6306" formatted="false">"BACKUP WIEDERHERSTELLEN"</string>
     <string name="np_7b614cb2eba5" formatted="false">"Vordere Schulter"</string>
     <string name="np_7ba1f7ddbcf7" formatted="false">"Einmalig"</string>
     <string name="np_7c3df2c5fe25" formatted="false">"Donnerstag"</string>
@@ -454,7 +450,6 @@
     <string name="np_c80854a748cc" formatted="false">"Vergangenes AMRAP löschen"</string>
     <string name="np_c843c5c939d0" formatted="false">"TRAINING BEENDEN"</string>
     <string name="np_c8b0363f9a47" formatted="false">"Datensicherung · Google Drive"</string>
-    <string name="np_c90e7a5dcc5a" formatted="false">"GOOGLE-KONTO VERBINDEN"</string>
     <string name="np_c918198212cb" formatted="false">"Katalog als JSON kopiert"</string>
     <string name="np_c9b65d142c19" formatted="false">"VORLAGE ENTFERNEN?"</string>
     <string name="np_ca4712174561" formatted="false">"Dauer in Sekunden"</string>
@@ -513,7 +508,6 @@
     <string name="np_e36d2e63597b" formatted="false">"%1$s Std."</string>
     <string name="np_e4e95c845760" formatted="false">"Test-Modus aktiv · %1$s× pro Woche%2$s"</string>
     <string name="np_e51bd6be1fe7" formatted="false">"Balken"</string>
-    <string name="np_e51d7b355c0b" formatted="false">"KONTO TRENNEN"</string>
     <string name="np_e5683279e563" formatted="false">"Neu"</string>
     <string name="np_e5721c734beb" formatted="false">"Ganztägig"</string>
     <string name="np_e643fc8f64d5" formatted="false">"Übungsinformationen"</string>
@@ -573,4 +567,8 @@
     <string name="np_abcb9e72e069" formatted="false">"Optional · %1$s"</string>
     <string name="np_112b7703e5da" formatted="false">"Die Aufgabe wird entfernt. Bereits erfasste Tage im Verlauf bleiben erhalten."</string>
     <string name="np_312271269f9c" formatted="false">"AUFGABE ENTFERNEN?"</string>
+    <string name="np_e7e7c61f31fd" formatted="false">"Konto verbinden"</string>
+    <string name="np_513198fb51e2" formatted="false">"Konto trennen"</string>
+    <string name="np_1d044bbe1695" formatted="false">"Jetzt sichern"</string>
+    <string name="np_98f492b5e015" formatted="false">"Wiederherstellen"</string>
 </resources>
