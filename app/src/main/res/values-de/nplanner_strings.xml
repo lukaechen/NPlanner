@@ -95,7 +95,6 @@
     <string name="np_31595b6f2970" formatted="false">"Nacken"</string>
     <string name="np_31a9fb6d646f" formatted="false">"Nächster Zeitraum"</string>
     <string name="np_31b7c5eb20fc" formatted="false">"VORGABEN PRO ÜBUNG"</string>
-    <string name="np_31e7a39d201a" formatted="false">"✓ Foto gewählt"</string>
     <string name="np_32de9f7db414" formatted="false">"Heute pausieren"</string>
     <string name="np_32fcc564de8a" formatted="false">"MUSKELGRUPPEN AUSWÄHLEN  ›"</string>
     <string name="np_339a27327c34" formatted="false">"Antippen zum Aufklappen · Gedrückt halten und ziehen zum Sortieren"</string>
@@ -135,7 +134,6 @@
     <string name="np_40f41025e969" formatted="false">"Hauptmuskel: %1$s"</string>
     <string name="np_413ecf58772f" formatted="false">"Satzpause einstellen"</string>
     <string name="np_418ebf21947a" formatted="false">"RÜCKBLICK-DARSTELLUNG"</string>
-    <string name="np_42a94d15d8f2" formatted="false">"+ Foto wählen"</string>
     <string name="np_42c1112fd679" formatted="false">"NPLANNER"</string>
     <string name="np_430eac225b64" formatted="false">"Zuletzt %1$s"</string>
     <string name="np_439bad12630a" formatted="false">"Eigengewicht"</string>
@@ -281,7 +279,6 @@
     <string name="np_7fb362e8d0bf" formatted="false">"Bitte einen gültigen HTTPS-Link eingeben."</string>
     <string name="np_7fb7a1073193" formatted="false">"Kurzes Ausdauerprotokoll"</string>
     <string name="np_81648b7f9994" formatted="false">"%1$s Wdh. in %2$s Sek."</string>
-    <string name="np_81a729ac41c5" formatted="false">"✓ Video gewählt"</string>
     <string name="np_82d36c5ed290" formatted="false">" · ältere Tagesaufzeichnung"</string>
     <string name="np_82ef343eef67" formatted="false">"ÜBUNGSTYP"</string>
     <string name="np_831b6a6e215c" formatted="false">"Workout-Vorlage"</string>
@@ -290,7 +287,6 @@
     <string name="np_84415f0defd3" formatted="false">"01  KRAFTTRAINING"</string>
     <string name="np_846460c3195a" formatted="false">"Anlegen"</string>
     <string name="np_8590499d2618" formatted="false">"Verwenden"</string>
-    <string name="np_85a30e7cb28e" formatted="false">"+ Video wählen"</string>
     <string name="np_85ad5644425c" formatted="false">"Samstag"</string>
     <string name="np_85b7821c3553" formatted="false">"%1$s Sätze  ›"</string>
     <string name="np_86d19c0a8ded" formatted="false">"Weitere: %1$s"</string>
@@ -342,7 +338,6 @@
     <string name="np_9ff8f89a6660" formatted="false">"Optional (Bonus)"</string>
     <string name="np_a001ef56f69c" formatted="false">"ÜBUNGEN"</string>
     <string name="np_a0b60ec855e9" formatted="false">"Bezeichnung"</string>
-    <string name="np_a26b53ae58e2" formatted="false">"Externer Medienlink (HTTPS)"</string>
     <string name="np_a31fbb1a8dfd" formatted="false">"%1$s Wiederholungen"</string>
     <string name="np_a3a09fdcd6e0" formatted="false">"Tippen öffnet, gedrückt halten bearbeitet."</string>
     <string name="np_a4b078f9eb7b" formatted="false">"Von"</string>
@@ -367,7 +362,6 @@
     <string name="np_acece0d2784d" formatted="false">"WIEDERHOLUNGEN"</string>
     <string name="np_ad990c747244" formatted="false">"Die lokalen NPlanner-Daten werden durch das letzte Drive-Backup ersetzt. Die App startet danach neu."</string>
     <string name="np_adf9b9b52535" formatted="false">"Noch keine Aufgaben oder Wochenziele angelegt. Tippe oben auf „+ NEU“."</string>
-    <string name="np_ae3c9b5e31db" formatted="false">"Video / YouTube"</string>
     <string name="np_aeff967b37f0" formatted="false">"Weiter"</string>
     <string name="np_af011b0785ed" formatted="false">"Ziel-Wdh."</string>
     <string name="np_af51affdaed8" formatted="false">"Notiz / Fokus"</string>
@@ -487,7 +481,6 @@
     <string name="np_dfd8aad6150a" formatted="false">"Beim ersten Start wird die Systemeinstellung übernommen. Auto folgt späteren Änderungen."</string>
     <string name="np_e02c09df69bc" formatted="false">"Satz bearbeiten"</string>
     <string name="np_e0ad4c95450e" formatted="false">"Vergangenes Workout löschen"</string>
-    <string name="np_e1e41fb2b17a" formatted="false">"FOTO ODER VIDEO"</string>
     <string name="np_e3417b4e7753" formatted="false">"ÜBUNG BEARBEITEN"</string>
     <string name="np_e35fa12ca640" formatted="false">"Anzeige auf dem Heute-Bildschirm."</string>
     <string name="np_e36d2e63597b" formatted="false">"%1$s Std."</string>
@@ -541,8 +534,6 @@
     <string name="np_ffb4fb4a1c5c" formatted="false">"Einzelsätze anzeigen ⌄"</string>
     <string name="np_4080624342b2" formatted="false">"Zurück"</string>
     <string name="np_dfc8541c9304" formatted="false">"Mehr"</string>
-    <string name="np_58947ebc8ff4" formatted="false">"Matrix"</string>
-    <string name="np_727f052ba615" formatted="false">"Ziffer"</string>
     <string name="np_d76c31237576" formatted="false">"Diese AMRAP-Einheit wird aus Verlauf und Rekorden entfernt. Das Workout bleibt erhalten."</string>
     <string name="np_0b0aa86dc285" formatted="false">"Dieser Tag und alle Sätze dieses Workouts an diesem Tag werden gelöscht. Rekorde werden neu berechnet. Das Workout bleibt erhalten."</string>
     <string name="np_855368a99503" formatted="false">"Diese Trainingseinheit und ihre Sätze werden gelöscht. Rekorde werden neu berechnet. Das Workout bleibt erhalten."</string>
@@ -559,4 +550,13 @@
     <string name="np_eb7dcde7e3ba" formatted="false">"%1$s Übungen"</string>
     <string name="np_2beb73505ac3" formatted="false">"Starten"</string>
     <string name="np_adf9ae55db53" formatted="false">"Erledigt"</string>
+    <string name="np_84542a45643a" formatted="false">"Foto wählen"</string>
+    <string name="np_8ba251c51067" formatted="false">"Video wählen"</string>
+    <string name="np_f14634598eb6" formatted="false">"Link (HTTPS)"</string>
+    <string name="np_0f5e4f087245" formatted="false">"Foto"</string>
+    <string name="np_bc17c1f0179a" formatted="false">"Video"</string>
+    <string name="np_b9c15de97d5d" formatted="false">"Medium entfernen"</string>
+    <string name="np_dc7da3b779f6" formatted="false">"Sternbild"</string>
+    <string name="np_9847ba2b234c" formatted="false">"Treppe"</string>
+    <string name="np_f3198bb4f7c9" formatted="false">"Töne beim Abhaken"</string>
 </resources>

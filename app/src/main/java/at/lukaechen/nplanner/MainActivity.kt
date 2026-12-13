@@ -43,6 +43,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -157,7 +158,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.98.0"
+private const val NPLANNER_VERSION = "0.99.1"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1069,6 +1070,7 @@ class MainActivity : ComponentActivity() {
         var dotHeadings by remember { mutableStateOf(prefs.getBoolean("use_ndot_headings", false)) }
         var progressStyle by remember { mutableStateOf(prefs.getString("progress_style", "bars") ?: "bars") }
         var animateTodayCount by remember { mutableStateOf(prefs.getBoolean("animate_today_count", true)) }
+        var rewardSounds by remember { mutableStateOf(prefs.getBoolean("reward_sounds", true)) }
         var historyDots by remember { mutableStateOf(prefs.getString("history_style", "dots") == "dots") }
         var testMode by remember { mutableStateOf(prefs.getBoolean("test_mode_multi_weekly", false)) }
         var winterSnowMode by remember {
@@ -1319,6 +1321,14 @@ class MainActivity : ComponentActivity() {
             return live
         }
 
+        fun weeklyPauseKey(rule: Rule) = "wk_skip:${date}:${rule.id}"
+
+        fun isWeeklyPaused(rule: Rule): Boolean = prefs.getBoolean(weeklyPauseKey(rule), false)
+
+        fun currentTodayProgress() = calculateTodayProgress(
+            dailyRules, weeklyRules, { doneCount(it) }, { doneTodayForWeekly(it) }, ::isWeeklyPaused
+        )
+
         fun fireFeedback(becameDone: Boolean, becameUndone: Boolean, dayFinished: Boolean = false) {
             val style = when {
                 dayFinished -> HapticStyle.DAY_COMPLETE
@@ -1327,15 +1337,8 @@ class MainActivity : ComponentActivity() {
                 else -> return
             }
             triggerHaptic(context, haptic, style, feedbackView)
+            if (rewardSounds && becameDone) NPlannerChime.play(context, currentTodayProgress().done, dayFinished)
         }
-
-        fun weeklyPauseKey(rule: Rule) = "wk_skip:${date}:${rule.id}"
-
-        fun isWeeklyPaused(rule: Rule): Boolean = prefs.getBoolean(weeklyPauseKey(rule), false)
-
-        fun currentTodayProgress() = calculateTodayProgress(
-            dailyRules, weeklyRules, { doneCount(it) }, { doneTodayForWeekly(it) }, ::isWeeklyPaused
-        )
 
         fun toggleWeeklyPause(rule: Rule) {
             if (rule.kind != RuleKind.WEEKLY || rule.archived || doneTodayForWeekly(rule)) return
@@ -1665,6 +1668,13 @@ class MainActivity : ComponentActivity() {
                             },
                             progressStyle = progressStyle,
                             animateCount = animateTodayCount,
+                            rewardSounds = rewardSounds,
+                            onRewardSoundsChange = { enabled ->
+                                rewardSounds = enabled
+                                prefs.edit().putBoolean("reward_sounds", enabled).apply()
+                                triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
+                                if (enabled) NPlannerChime.play(context, 1, false)
+                            },
                             onAnimateCountChange = { enabled ->
                                 animateTodayCount = enabled
                                 prefs.edit().putBoolean("animate_today_count", enabled).apply()
@@ -2065,11 +2075,11 @@ private fun TodayScreen(
     ) {
         when (progressStyle) {
             "orbit" -> ProgressOrbit(doneToday, totalToday, status, ndot, animateCount)
-            "matrix" -> {
-                ProgressMatrix(doneToday, totalToday, ndot, animateCount)
+            "stars", "stairs" -> {
+                if (progressStyle == "stars") ProgressConstellation(doneToday, totalToday, ndot, animateCount)
+                else ProgressStairs(doneToday, totalToday, ndot, animateCount)
                 Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
             }
-            "digit" -> ProgressDigit(doneToday, totalToday, status, ndot)
             else -> {
             ProgressBars(doneToday, totalToday, ndot, animateCount)
             Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
@@ -2179,6 +2189,7 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
     val completed = total > 0 && done >= total
     val celebration = remember { Animatable(1f) }
     LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2750, easing = LinearEasing)) } }
+    val glow = rememberStepGlow(done)
     val ink = White
     val accent = Red
     val track = npNeutral(0xFF2A2A2A)
@@ -2197,8 +2208,15 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
             val corner = CornerRadius(minOf(h, segW) / 2f)
             val lit = if (total == 0) n.toFloat() else fill.value
             val c = celebration.value
+            val g = glow.value
             repeat(n) { i ->
                 val left = i * (segW + gap)
+                if (g < 1f && i == done - 1) {
+                    // Soft halo around the segment that was just filled.
+                    val grow = 2.dp.toPx() + 6.dp.toPx() * g
+                    drawRoundRect(ink.copy(alpha = (1f - g) * .28f), Offset(left - grow, top - grow),
+                        Size(segW + grow * 2, h + grow * 2), CornerRadius(minOf(h, segW) / 2f + grow))
+                }
                 drawRoundRect(track, Offset(left, top), Size(segW, h), corner)
                 val f = (lit - i).coerceIn(0f, 1f)
                 if (f > 0f) {
@@ -2230,88 +2248,184 @@ private fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: 
         }
     }
 }
-/** Dot-matrix display: 100 dots, one per percent, lit in reading order; the dot being filled is red. */
+/** 0 to 1 after each newly finished goal (1 = idle); drives a short glow on the new piece of progress. */
 @Composable
-private fun ProgressMatrix(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
-    val target = if (total == 0) 1f else done.toFloat() / total
-    // One animated value, read only while drawing: the matrix animates without recomposing anything.
-    val fill = remember { Animatable(target) }
-    LaunchedEffect(target) { fill.animateTo(target, tween(620, easing = FastOutSlowInEasing)) }
-    val completed = total > 0 && done >= total
+private fun rememberStepGlow(done: Int): Animatable<Float, AnimationVector1D> {
+    val glow = remember { Animatable(1f) }
+    var previous by remember { mutableIntStateOf(done) }
+    LaunchedEffect(done) {
+        val grew = done > previous
+        previous = done
+        if (grew) { glow.snapTo(0f); glow.animateTo(1f, tween(760, easing = FastOutSlowInEasing)) }
+    }
+    return glow
+}
+
+/** Shared state for the two goal-based styles: animated fill (in goals) and a one-shot completion animation. */
+@Composable
+private fun rememberGoalProgress(done: Int, total: Int): Pair<Animatable<Float, AnimationVector1D>, Animatable<Float, AnimationVector1D>> {
+    val fill = remember { Animatable(done.toFloat()) }
+    LaunchedEffect(done) { fill.animateTo(done.toFloat(), tween(620, easing = FastOutSlowInEasing)) }
+    val complete = total > 0 && done >= total
     val celebration = remember { Animatable(1f) }
-    LaunchedEffect(completed) { if (completed) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2200, easing = LinearEasing)) } }
+    var previouslyComplete by remember { mutableStateOf(complete) }
+    LaunchedEffect(complete) {
+        // Plays only when the last goal is ticked off, not every time the page opens.
+        val justCompleted = complete && !previouslyComplete
+        previouslyComplete = complete
+        if (justCompleted) { celebration.snapTo(0f); celebration.animateTo(1f, tween(2200, easing = LinearEasing)) }
+        else celebration.snapTo(1f)
+    }
+    return fill to celebration
+}
+
+@Composable
+private fun GoalProgressHeader(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+        DisplayCount(done, total, ndot, NpType.Hero, animate = animateCount)
+        Text(if (total > 0 && done >= total) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475), color = Muted,
+            fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 6.dp))
+    }
+}
+
+/** Fixed star positions (0..1) for [n] goals: a calm zigzag across the width. */
+private fun constellationPoint(i: Int, n: Int): Offset {
+    val x = if (n == 1) .5f else .06f + .88f * i / (n - 1)
+    val y = .5f + .36f * sin(i * 2.4f + .7f) * (if (i % 2 == 0) 1f else .75f)
+    return Offset(x, y)
+}
+
+/** Constellation: every goal is a star; finished goals light up and get joined by lines. */
+@Composable
+private fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
+    val (fill, celebration) = rememberGoalProgress(done, total)
+    val glow = rememberStepGlow(done)
+    val complete = total > 0 && done >= total
     val ink = White
     val accent = Red
-    val track = npNeutral(0xFF2A2A2A)
+    val track = npNeutral(0xFF3A3A3A)
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-            DisplayCount(done, total, ndot, NpType.Hero, animate = animateCount)
-            Text(if (completed) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475), color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 6.dp))
-        }
-        Spacer(Modifier.height(16.dp))
-        Canvas(Modifier.fillMaxWidth().aspectRatio(4f)) {
-            val cols = 20
-            val rows = 5
-            val pitch = minOf(size.width / cols, size.height / rows)
-            val radius = pitch * .32f
-            val lit = fill.value.coerceIn(0f, 1f) * 100f
-            val head = if (target >= 1f) -1 else lit.toInt().coerceAtMost(99)
+        GoalProgressHeader(done, total, ndot, animateCount)
+        Spacer(Modifier.height(12.dp))
+        Canvas(Modifier.fillMaxWidth().height(96.dp)) {
+            // More than 12 goals: 12 stars, lit by share so the picture stays readable.
+            val n = total.coerceIn(1, 12)
+            val scale = if (total > 12) n.toFloat() / total else 1f
+            val lit = if (total == 0) n.toFloat() else fill.value * scale
+            val pts = List(n) { constellationPoint(it, n).let { p -> Offset(p.x * size.width, p.y * size.height) } }
             val c = celebration.value
-            val celebrating = completed && c < .88f
-            repeat(rows * cols) { i ->
-                val col = i % cols
-                val row = i / cols
-                val f = (lit - i).coerceIn(0f, 1f)
-                val color = when {
-                    i == head -> accent
-                    celebrating -> {
-                        // Diagonal red wave across the lit matrix.
-                        val phase = ((c * 8f - (col + row) * .18f) % 2f + 2f) % 2f
-                        androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
-                    }
-                    else -> androidx.compose.ui.graphics.lerp(track, ink, f)
+            val celebrating = complete && c < 1f
+            val line = 1.4.dp.toPx()
+            for (i in 0 until n - 1) {
+                drawLine(track, pts[i], pts[i + 1], line * .6f, StrokeCap.Round)
+                // Segment i..i+1 draws in while the next star is being reached.
+                val f = (lit - 1f - i).coerceIn(0f, 1f)
+                if (f > 0f) drawLine(ink, pts[i], pts[i] + (pts[i + 1] - pts[i]) * f, line, StrokeCap.Round)
+            }
+            val head = if (complete || total == 0) -1 else lit.toInt().coerceAtMost(n - 1)
+            val g = glow.value
+            val newest = ((done * scale).toInt() - 1).coerceIn(0, n - 1)
+            if (g < 1f && done > 0) drawCircle(ink.copy(alpha = (1f - g) * .3f), (6f + 10f * g).dp.toPx(), pts[newest])
+            pts.forEachIndexed { i, p ->
+                val on = (lit - i).coerceIn(0f, 1f)
+                if (i == head) {
+                    drawCircle(accent, 4.dp.toPx(), p)
+                    drawCircle(accent.copy(alpha = .35f), 8.dp.toPx(), p, style = Stroke(1.dp.toPx()))
+                } else {
+                    drawCircle(androidx.compose.ui.graphics.lerp(track, ink, on), (2.5f + 2.5f * on).dp.toPx(), p)
                 }
-                val r = if (f > 0f || i == head) radius else radius * .78f
-                drawCircle(color, r, Offset(pitch * (col + .5f), pitch * (row + .5f)))
+            }
+            if (celebrating) {
+                // 1) a red spark runs along the whole line, 2) every star pulses, 3) sparks leave the last star.
+                val run = (c / .45f).coerceIn(0f, 1f) * (n - 1)
+                val seg = run.toInt().coerceAtMost((n - 2).coerceAtLeast(0))
+                val spark = if (n == 1) pts[0] else pts[seg] + (pts[seg + 1] - pts[seg]) * (run - seg)
+                if (c < .5f) drawCircle(accent, 5.dp.toPx(), spark)
+                val pulse = ((c - .4f) / .35f).coerceIn(0f, 1f)
+                if (pulse > 0f && pulse < 1f) pts.forEachIndexed { i, p ->
+                    val q = ((pulse - i * .03f) / .7f).coerceIn(0f, 1f)
+                    if (q > 0f && q < 1f) drawCircle(ink.copy(alpha = 1f - q), (5f + 12f * q).dp.toPx(), p, style = Stroke(1.dp.toPx()))
+                }
+                val burst = ((c - .55f) / .45f).coerceIn(0f, 1f)
+                if (burst > 0f && burst < 1f) repeat(10) { k ->
+                    val a = k * (2f * Math.PI.toFloat() / 10f)
+                    val d = (6f + 26f * burst).dp.toPx()
+                    drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - burst), 1.6.dp.toPx(),
+                        pts.last() + Offset(cos(a), sin(a)) * d)
+                }
             }
         }
     }
 }
 
-/** Big percentage whose digits fill up from the bottom like a level gauge. */
+/** Stairs: one step per goal; a red marker climbs as goals get done and hops to the top on completion. */
 @Composable
-private fun ProgressDigit(done: Int, total: Int, status: String, ndot: FontFamily) {
-    val target = if (total == 0) 1f else done.toFloat() / total
-    // Read only in the draw phase, like the other styles: no recomposition per frame.
-    val fill = remember { Animatable(target) }
-    LaunchedEffect(target) { fill.animateTo(target, tween(620, easing = FastOutSlowInEasing)) }
+private fun ProgressStairs(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
+    val (fill, celebration) = rememberGoalProgress(done, total)
+    val glow = rememberStepGlow(done)
     val complete = total > 0 && done >= total
-    val useDot = LocalDotHeadings.current
-    val style = TextStyle(
-        fontFamily = if (useDot) ndot else LocalClassicHeadings.current,
-        fontWeight = if (useDot) FontWeight.Normal else FontWeight.Light,
-        fontSize = 104.sp, lineHeight = 104.sp, fontFeatureSettings = "tnum",
-        platformStyle = PlatformTextStyle(includeFontPadding = false)
-    )
-    val percent = "${(target * 100).roundToInt()}"
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
-        Box {
-            Text(percent, color = npNeutral(0xFF2A2A2A), style = style, maxLines = 1)
-            Text(percent, color = White, style = style, maxLines = 1, modifier = Modifier.drawWithContent {
-                clipRect(top = size.height * (1f - fill.value.coerceIn(0f, 1f))) { this@drawWithContent.drawContent() }
-            })
-        }
-        Text("%", color = Muted, style = style.copy(fontSize = NpType.Title, lineHeight = NpType.Title),
-            modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
-        Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 8.dp)) {
-            Text(if (complete) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475),
-                color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp)
-            Spacer(Modifier.height(2.dp))
-            DisplayCount(done, total, ndot, NpType.Title)
+    val ink = White
+    val accent = Red
+    val track = npNeutral(0xFF3A3A3A)
+    Column(Modifier.fillMaxWidth()) {
+        GoalProgressHeader(done, total, ndot, animateCount)
+        Spacer(Modifier.height(12.dp))
+        Canvas(Modifier.fillMaxWidth().height(96.dp)) {
+            val n = total.coerceIn(1, 12)
+            val scale = if (total > 12) n.toFloat() / total else 1f
+            val lit = if (total == 0) n.toFloat() else fill.value * scale
+            val pad = 6.dp.toPx()
+            val stepW = (size.width - pad * 2) / n
+            val stepH = (size.height - pad * 2) / n
+            fun tread(i: Int) = size.height - pad - (i + 1) * stepH   // y of step i's top
+            val stroke = 2.dp.toPx()
+            val g = glow.value
+            val newest = ((done * scale).toInt() - 1).coerceIn(0, n - 1)
+            if (g < 1f && done > 0) {
+                val grow = 6.dp.toPx() * g
+                drawRect(ink.copy(alpha = (1f - g) * .14f), Offset(pad + newest * stepW - grow, tread(newest) - grow),
+                    Size(stepW + grow * 2, size.height - pad - tread(newest) + grow))
+            }
+            // Outline of the staircase: riser up, tread across. Done steps bright and thicker.
+            for (i in 0 until n) {
+                val x0 = pad + i * stepW
+                val f = (lit - i).coerceIn(0f, 1f)
+                val color = androidx.compose.ui.graphics.lerp(track, ink, f)
+                val w = stroke * (.6f + .4f * f)
+                drawLine(color, Offset(x0, tread(i) + stepH), Offset(x0, tread(i)), w, StrokeCap.Round)
+                drawLine(color, Offset(x0, tread(i)), Offset(x0 + stepW, tread(i)), w, StrokeCap.Round)
+            }
+            val c = celebration.value
+            val celebrating = complete && c < 1f
+            val r = 4.5.dp.toPx()
+            fun markerOn(pos: Float): Offset {
+                // pos in steps: hop in an arc from step k to k+1.
+                val k = pos.toInt().coerceIn(0, n - 1)
+                val t = pos - k
+                val from = Offset(pad + (k + .5f) * stepW, tread(k) - r - stroke)
+                val to = if (k + 1 < n) Offset(pad + (k + 1.5f) * stepW, tread(k + 1) - r - stroke) else from
+                return from + (to - from) * t - Offset(0f, sin(t * Math.PI.toFloat()) * stepH * .8f)
+            }
+            if (celebrating) {
+                val climb = (c / .5f).coerceIn(0f, 1f) * (n - 1)
+                drawCircle(accent, r, markerOn(climb))
+                val burst = ((c - .45f) / .55f).coerceIn(0f, 1f)
+                val top = Offset(pad + (n - .5f) * stepW, tread(n - 1) - r - stroke)
+                if (burst > 0f && burst < 1f) repeat(9) { k ->
+                    val a = Math.PI.toFloat() * (1f + k / 8f)   // fan upwards
+                    val d = (6f + 28f * burst).dp.toPx()
+                    drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - burst), 1.6.dp.toPx(), top + Offset(cos(a), sin(a)) * d)
+                }
+            } else if (!complete && total > 0) {
+                // Marker stands on the last finished step (or the floor before the first).
+                val pos = (lit - 1f).coerceAtLeast(0f)
+                val p = if (lit < 1f) Offset(pad - r * .2f + (lit * .5f) * stepW, size.height - pad - r - stroke) else markerOn(pos)
+                drawCircle(accent, r, p)
+            } else if (complete) {
+                drawCircle(ink, r, Offset(pad + (n - .5f) * stepW, tread(n - 1) - r - stroke))
+            }
         }
     }
-    Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
 }
 
 /** Empty state: small dim dot-matrix mark plus text. */
@@ -2454,7 +2568,25 @@ private fun CheckCircle(checked: Boolean, optional: Boolean = false) {
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "check_circle_anim"
     )
+    // Reward burst when a task gets ticked off (not on first show): a ring and six dots fly out.
+    val burst = remember { Animatable(1f) }
+    var wasChecked by remember { mutableStateOf(checked) }
+    LaunchedEffect(checked) {
+        if (checked && !wasChecked) { burst.snapTo(0f); burst.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
+        wasChecked = checked
+    }
     Canvas(Modifier.size(32.dp)) {
+        val b = burst.value
+        if (b < 1f) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val r0 = size.minDimension / 2f
+            drawCircle(White.copy(alpha = (1f - b) * .7f), r0 + 12.dp.toPx() * b, c, style = Stroke(1.5.dp.toPx() * (1f - b) + .5f))
+            repeat(6) { k ->
+                val a = k * (Math.PI.toFloat() / 3f) - Math.PI.toFloat() / 2f
+                drawCircle((if (k == 0) Red else White).copy(alpha = 1f - b), 1.6.dp.toPx(),
+                    c + Offset(cos(a), sin(a)) * (r0 + 4.dp.toPx() + 14.dp.toPx() * b))
+            }
+        }
         val strokePx = 1.7.dp.toPx()
         val radius = (size.minDimension - strokePx) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
@@ -7058,6 +7190,24 @@ private fun MusclePickerDialog(
     }
 }
 
+/** App text field: caption on a panel, plain text below. Replaces Material outlined fields in full-screen editors. */
+@Composable
+private fun NpTextField(label: String, value: String, onValue: (String) -> Unit, minLines: Int = 1,
+    placeholder: String = "", keyboardType: KeyboardType = KeyboardType.Text) {
+    Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text(label, color = Muted, fontSize = NpType.Caption)
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = Muted.copy(alpha = .55f), fontSize = NpType.Body)
+                androidx.compose.foundation.text.BasicTextField(value, onValue, singleLine = minLines == 1, minLines = minLines,
+                    textStyle = TextStyle(color = White, fontSize = NpType.Body, lineHeight = 20.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(White),
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType), modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
 /** Number field with − and + buttons: type an exact value or step it. */
 @Composable
 private fun NpNumberStepper(label: String, text: String, onText: (String) -> Unit, step: Float, min: Float, max: Float,
@@ -7252,12 +7402,8 @@ private fun ExerciseEditorPage(
                         }
                     }
                     if (showExerciseDetails) {
-                        OutlinedTextField(value = description, onValueChange = { description = it.take(400) },
-                            label = { Text(npString(R.string.np_01a5e0ece5e4)) }, minLines = 2, maxLines = 4,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                        OutlinedTextField(value = stepsText, onValueChange = { stepsText = it.take(4000) },
-                            label = { Text(npString(R.string.np_77400e4f0ec5)) }, minLines = 2, maxLines = 5,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                        NpTextField(npString(R.string.np_01a5e0ece5e4), description, { description = it.take(400) }, minLines = 2)
+                        NpTextField(npString(R.string.np_77400e4f0ec5), stepsText, { stepsText = it.take(4000) }, minLines = 3)
                     }
                     Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().clip(NpRadius.Medium)
                         .clickable(role = Role.Button, onClick = npHapticClick { showExerciseMedia = !showExerciseMedia })) {
@@ -7267,40 +7413,36 @@ private fun ExerciseEditorPage(
                         }
                     }
                 if (showExerciseMedia) {
-                SectionLabel(npString(R.string.np_e1e41fb2b17a), topPadding = 16.dp, bottomPadding = 8.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceChip(
-                        label = if (copiedMediaPath.isNotBlank() && !copiedMediaIsVideo) npString(R.string.np_31e7a39d201a) else npString(R.string.np_42a94d15d8f2),
-                        selected = copiedMediaPath.isNotBlank() && !copiedMediaIsVideo,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        mediaPicker.launch("image/*")
+                    // One attachment at a time: what is set shows on top with a remove button, then the ways to set it.
+                    val hasFile = copiedMediaPath.isNotBlank()
+                    val link = validatedMediaUrl(mediaUrl)
+                    if (hasFile || link != null) {
+                        Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.padding(top = 8.dp).fillMaxWidth()) {
+                            Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    val video = if (hasFile) copiedMediaIsVideo else mediaUrlIsVideo
+                                    Text(if (video) npString(R.string.np_bc17c1f0179a) else npString(R.string.np_0f5e4f087245), color = Muted, fontSize = NpType.Caption)
+                                    Text(if (hasFile) File(copiedMediaPath).name else link?.host.orEmpty(), color = White, fontSize = NpType.Body,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                SessionControlButton("close", npString(R.string.np_b9c15de97d5d)) { copiedMediaPath = ""; mediaUrl = "" }
+                            }
+                        }
                     }
-                    ChoiceChip(
-                        label = if (copiedMediaPath.isNotBlank() && copiedMediaIsVideo) npString(R.string.np_81a729ac41c5) else npString(R.string.np_85a30e7cb28e),
-                        selected = copiedMediaPath.isNotBlank() && copiedMediaIsVideo,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        mediaPicker.launch("video/*")
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip(npString(R.string.np_84542a45643a), hasFile && !copiedMediaIsVideo, Modifier.weight(1f)) { mediaPicker.launch("image/*") }
+                        ChoiceChip(npString(R.string.np_8ba251c51067), hasFile && copiedMediaIsVideo, Modifier.weight(1f)) { mediaPicker.launch("video/*") }
+                    }
+                    NpTextField(npString(R.string.np_f14634598eb6), mediaUrl, { mediaUrl = it.take(2048); if (it.isNotBlank()) copiedMediaPath = "" },
+                        placeholder = "https://", keyboardType = KeyboardType.Uri)
+                    if (mediaUrl.isNotBlank()) {
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChoiceChip(npString(R.string.np_bc17c1f0179a), mediaUrlIsVideo, Modifier.weight(1f)) { mediaUrlIsVideo = true }
+                            ChoiceChip(npString(R.string.np_d42485349869), !mediaUrlIsVideo, Modifier.weight(1f)) { mediaUrlIsVideo = false }
+                        }
+                        if (link == null) Text(npString(R.string.np_7fb362e8d0bf), color = Red, fontSize = NpType.Caption, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
-
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = mediaUrl,
-                    onValueChange = { mediaUrl = it.take(2048) },
-                    label = { Text(npString(R.string.np_a26b53ae58e2)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceChip(npString(R.string.np_ae3c9b5e31db), mediaUrlIsVideo, Modifier.weight(1f)) { mediaUrlIsVideo = true }
-                    ChoiceChip(npString(R.string.np_d42485349869), !mediaUrlIsVideo, Modifier.weight(1f)) { mediaUrlIsVideo = false }
-                }
-                if (mediaUrl.isNotBlank() && validatedMediaUrl(mediaUrl) == null) {
-                    Text(npString(R.string.np_7fb362e8d0bf), color = Red, fontSize = NpType.Caption)
-                }
-                  }
                     Spacer(Modifier.height(120.dp))
                 }
                 FrostedActionBar(if (blurFooter) backdrop else null, { backdropPosition },
@@ -7714,24 +7856,24 @@ private fun MiniRing(filled: Color, track: Color) {
 }
 
 @Composable
-private fun MiniMatrix(filled: Color, track: Color) {
-    Canvas(Modifier.width(44.dp).height(22.dp)) {
-        val pitch = size.width / 6f
-        repeat(18) { i ->
-            drawCircle(if (i < 8) filled else track, pitch * .3f, Offset(pitch * (i % 6 + .5f), pitch * (i / 6 + .5f)))
-        }
+private fun MiniConstellation(filled: Color, track: Color) {
+    Canvas(Modifier.width(48.dp).height(24.dp)) {
+        val pts = List(5) { constellationPoint(it, 5).let { p -> Offset(p.x * size.width, p.y * size.height) } }
+        for (i in 0 until 4) drawLine(if (i < 2) filled else track, pts[i], pts[i + 1], 1.2.dp.toPx(), StrokeCap.Round)
+        pts.forEachIndexed { i, p -> drawCircle(if (i < 3) filled else track, (if (i < 3) 2.6f else 1.8f).dp.toPx(), p) }
     }
 }
 
 @Composable
-private fun MiniDigit(filled: Color, track: Color) {
-    val style = TextStyle(fontSize = 26.sp, lineHeight = 26.sp, fontWeight = FontWeight.Light,
-        platformStyle = PlatformTextStyle(includeFontPadding = false))
-    Box {
-        Text("67", color = track, style = style)
-        Text("67", color = filled, style = style, modifier = Modifier.drawWithContent {
-            clipRect(top = size.height * .4f) { this@drawWithContent.drawContent() }
-        })
+private fun MiniStairs(filled: Color, track: Color) {
+    Canvas(Modifier.width(44.dp).height(24.dp)) {
+        val n = 4; val w = size.width / n; val h = size.height / n
+        for (i in 0 until n) {
+            val c = if (i < 2) filled else track
+            val y = size.height - (i + 1) * h
+            drawLine(c, Offset(i * w, y + h), Offset(i * w, y), 1.6.dp.toPx(), StrokeCap.Round)
+            drawLine(c, Offset(i * w, y), Offset((i + 1) * w, y), 1.6.dp.toPx(), StrokeCap.Round)
+        }
     }
 }
 
@@ -7883,6 +8025,8 @@ private fun SetupScreen(
     progressStyle: String,
     animateCount: Boolean,
     onAnimateCountChange: (Boolean) -> Unit,
+    rewardSounds: Boolean,
+    onRewardSoundsChange: (Boolean) -> Unit,
     onProgressStyleChange: (String) -> Unit,
     historyDots: Boolean,
     onHistoryStyleChange: (Boolean) -> Unit,
@@ -8079,8 +8223,8 @@ private fun SetupScreen(
                     val styleTiles: List<Triple<String, String, @Composable (Color, Color) -> Unit>> = listOf(
                         Triple("bars", npString(R.string.np_e51bd6be1fe7)) { fg, track -> MiniBars(fg, track) },
                         Triple("orbit", npString(R.string.np_78ba515b2614)) { fg, track -> MiniRing(fg, track) },
-                        Triple("matrix", npString(R.string.np_58947ebc8ff4)) { fg, track -> MiniMatrix(fg, track) },
-                        Triple("digit", npString(R.string.np_727f052ba615)) { fg, track -> MiniDigit(fg, track) })
+                        Triple("stars", npString(R.string.np_dc7da3b779f6)) { fg, track -> MiniConstellation(fg, track) },
+                        Triple("stairs", npString(R.string.np_9847ba2b234c)) { fg, track -> MiniStairs(fg, track) })
                     // Unknown stored values fall back to bars, so exactly one tile is always selected.
                     val selectedStyle = progressStyle.takeIf { s -> styleTiles.any { it.first == s } } ?: "bars"
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -8100,6 +8244,12 @@ private fun SetupScreen(
                             modifier = Modifier.weight(1f).padding(end = 8.dp))
                         Switch(checked = animateCount, onCheckedChange = onAnimateCountChange,
                             modifier = Modifier.semantics { contentDescription = animationLabel })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val soundLabel = npString(R.string.np_f3198bb4f7c9)
+                        Text(soundLabel, color = White, fontSize = NpType.Body, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                        Switch(checked = rewardSounds, onCheckedChange = onRewardSoundsChange,
+                            modifier = Modifier.semantics { contentDescription = soundLabel })
                     }
                 }
             }

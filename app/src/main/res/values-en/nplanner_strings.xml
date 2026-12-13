@@ -95,7 +95,6 @@
     <string name="np_31595b6f2970" formatted="false">"Neck"</string>
     <string name="np_31a9fb6d646f" formatted="false">"Next period"</string>
     <string name="np_31b7c5eb20fc" formatted="false">"TARGETS PER EXERCISE"</string>
-    <string name="np_31e7a39d201a" formatted="false">"✓ Photo selected"</string>
     <string name="np_32de9f7db414" formatted="false">"Skip today"</string>
     <string name="np_32fcc564de8a" formatted="false">"SELECT MUSCLE GROUPS  ›"</string>
     <string name="np_339a27327c34" formatted="false">"Tap to expand · Hold and drag to reorder"</string>
@@ -135,7 +134,6 @@
     <string name="np_40f41025e969" formatted="false">"Primary muscle: %1$s"</string>
     <string name="np_413ecf58772f" formatted="false">"Set rest time"</string>
     <string name="np_418ebf21947a" formatted="false">"HISTORY DISPLAY"</string>
-    <string name="np_42a94d15d8f2" formatted="false">"+ Select photo"</string>
     <string name="np_42c1112fd679" formatted="false">"NPLANNER"</string>
     <string name="np_430eac225b64" formatted="false">"Last %1$s"</string>
     <string name="np_439bad12630a" formatted="false">"Bodyweight"</string>
@@ -281,7 +279,6 @@
     <string name="np_7fb362e8d0bf" formatted="false">"Please enter a valid HTTPS link."</string>
     <string name="np_7fb7a1073193" formatted="false">"Quick endurance log"</string>
     <string name="np_81648b7f9994" formatted="false">"%1$s reps in %2$s sec"</string>
-    <string name="np_81a729ac41c5" formatted="false">"✓ Video selected"</string>
     <string name="np_82d36c5ed290" formatted="false">" · older daily log"</string>
     <string name="np_82ef343eef67" formatted="false">"EXERCISE TYPE"</string>
     <string name="np_831b6a6e215c" formatted="false">"Workout template"</string>
@@ -290,7 +287,6 @@
     <string name="np_84415f0defd3" formatted="false">"01  STRENGTH TRAINING"</string>
     <string name="np_846460c3195a" formatted="false">"Create"</string>
     <string name="np_8590499d2618" formatted="false">"Use template"</string>
-    <string name="np_85a30e7cb28e" formatted="false">"+ Select video"</string>
     <string name="np_85ad5644425c" formatted="false">"Saturday"</string>
     <string name="np_85b7821c3553" formatted="false">"%1$s sets  ›"</string>
     <string name="np_86d19c0a8ded" formatted="false">"Secondary: %1$s"</string>
@@ -342,7 +338,6 @@
     <string name="np_9ff8f89a6660" formatted="false">"Optional (bonus)"</string>
     <string name="np_a001ef56f69c" formatted="false">"EXERCISES"</string>
     <string name="np_a0b60ec855e9" formatted="false">"Name"</string>
-    <string name="np_a26b53ae58e2" formatted="false">"External media link (HTTPS)"</string>
     <string name="np_a31fbb1a8dfd" formatted="false">"%1$s repetitions"</string>
     <string name="np_a3a09fdcd6e0" formatted="false">"Tap to open, long press to edit."</string>
     <string name="np_a4b078f9eb7b" formatted="false">"From"</string>
@@ -367,7 +362,6 @@
     <string name="np_acece0d2784d" formatted="false">"REPETITIONS"</string>
     <string name="np_ad990c747244" formatted="false">"Local NPlanner data will be replaced by the latest Drive backup. The app will restart afterwards."</string>
     <string name="np_adf9b9b52535" formatted="false">"No tasks or weekly goals yet. Tap “+ NEW” above."</string>
-    <string name="np_ae3c9b5e31db" formatted="false">"Video / YouTube"</string>
     <string name="np_aeff967b37f0" formatted="false">"Resume"</string>
     <string name="np_af011b0785ed" formatted="false">"Target reps"</string>
     <string name="np_af51affdaed8" formatted="false">"Note / Focus"</string>
@@ -487,7 +481,6 @@
     <string name="np_dfd8aad6150a" formatted="false">"On first launch, the system appearance is applied. Auto follows later changes."</string>
     <string name="np_e02c09df69bc" formatted="false">"Edit set"</string>
     <string name="np_e0ad4c95450e" formatted="false">"Delete past workout"</string>
-    <string name="np_e1e41fb2b17a" formatted="false">"PHOTO OR VIDEO"</string>
     <string name="np_e3417b4e7753" formatted="false">"EDIT EXERCISE"</string>
     <string name="np_e35fa12ca640" formatted="false">"Display on the Today screen."</string>
     <string name="np_e36d2e63597b" formatted="false">"%1$s h"</string>
@@ -541,8 +534,6 @@
     <string name="np_ffb4fb4a1c5c" formatted="false">"Show individual sets ⌄"</string>
     <string name="np_4080624342b2" formatted="false">"Back"</string>
     <string name="np_dfc8541c9304" formatted="false">"More"</string>
-    <string name="np_58947ebc8ff4" formatted="false">"Matrix"</string>
-    <string name="np_727f052ba615" formatted="false">"Digit"</string>
     <string name="np_d76c31237576" formatted="false">"This AMRAP session will be removed from history and records. The workout is kept."</string>
     <string name="np_0b0aa86dc285" formatted="false">"This day and all sets of this workout on that day will be deleted. Records are recalculated. The workout is kept."</string>
     <string name="np_855368a99503" formatted="false">"This session and its sets will be deleted. Records are recalculated. The workout is kept."</string>
@@ -559,4 +550,13 @@
     <string name="np_eb7dcde7e3ba" formatted="false">"%1$s exercises"</string>
     <string name="np_2beb73505ac3" formatted="false">"Start"</string>
     <string name="np_adf9ae55db53" formatted="false">"Done"</string>
+    <string name="np_84542a45643a" formatted="false">"Choose photo"</string>
+    <string name="np_8ba251c51067" formatted="false">"Choose video"</string>
+    <string name="np_f14634598eb6" formatted="false">"Link (HTTPS)"</string>
+    <string name="np_0f5e4f087245" formatted="false">"Photo"</string>
+    <string name="np_bc17c1f0179a" formatted="false">"Video"</string>
+    <string name="np_b9c15de97d5d" formatted="false">"Remove media"</string>
+    <string name="np_dc7da3b779f6" formatted="false">"Constellation"</string>
+    <string name="np_9847ba2b234c" formatted="false">"Stairs"</string>
+    <string name="np_f3198bb4f7c9" formatted="false">"Sounds when ticking off"</string>
 </resources>
