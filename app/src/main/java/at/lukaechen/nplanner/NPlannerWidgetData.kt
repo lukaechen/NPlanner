@@ -25,15 +25,16 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Widgets are always dark, like NothingOS widgets; colours match the app's dark palette. */
+/** Widgets are always dark, like NothingOS widgets: card #1B1B1B as measured on the home screen, ink and red from the app. */
 internal object NpWidgetColors {
-    val bg = Color(0xFF080808)
+    val bg = Color(0xFF1B1B1B)
     val ink = Color(0xFFE8E7E2)
     val muted = Color(0xFF929292)
     val dim = Color(0xFF7A7A7A)
     val accent = Color(0xFFF2554B)
-    fun track(style: String) = Color(when (style) { "bars" -> 0xFF2A2A2A; "orbit" -> 0xFF333333; else -> 0xFF3A3A3A })
-    fun level(level: Int) = Color(when (level) { 4 -> 0xFFE8E7E2; 3 -> 0xFF828282; 2 -> 0xFF5E5E5E; 1 -> 0xFF404040; else -> 0xFF2B2B2B })
+    // A step lighter than in the app, so unlit parts stay visible on the grey card.
+    fun track(style: String) = Color(when (style) { "bars" -> 0xFF363636; "orbit" -> 0xFF3E3E3E; else -> 0xFF464646 })
+    fun level(level: Int) = Color(when (level) { 4 -> 0xFFE8E7E2; 3 -> 0xFF8A8A8A; 2 -> 0xFF666666; 1 -> 0xFF484848; else -> 0xFF333333 })
 }
 
 /** One entry of a task widget: a goal of today with its done state. */
