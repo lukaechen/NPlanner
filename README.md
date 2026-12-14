@@ -40,7 +40,7 @@ The current version is set in `app/build.gradle.kts` (`versionName`) and in `Mai
 - Records per exercise with best value, date and improvement
 
 ### Appearance
-- Headings in **Ndot 47**, **NType 82** or **Space Grotesk**, body text in the system font
+- Headings in **Ndot 47**, **NType 82** or **Literata**, body text in the system font
 - Glass buttons with blur, matching the navigation bar
 - Seasonal snow from December to February (Auto, On or Off)
 
@@ -70,7 +70,7 @@ app/src/main/
 │   ├── NPlannerChime.kt             # Check-off sounds
 │   ├── NPlannerUpdater.kt           # Update from GitHub Releases
 │   └── NPlannerMuscleLabels.kt      # Muscle names
-├── res/font/                        # ndot_47.ttf, ntype_82.ttf, space_grotesk.ttf
+├── res/font/                        # ndot_47.ttf, ntype_82.ttf, literata_light.ttf
 ├── res/values*/nplanner_strings.xml # Strings (default = German, -en = English)
 └── AndroidManifest.xml
 .github/workflows/android.yml        # Build of the signed APK

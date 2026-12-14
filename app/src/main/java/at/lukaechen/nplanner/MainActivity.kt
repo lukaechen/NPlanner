@@ -159,7 +159,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.17"
+internal const val NPLANNER_VERSION = "0.99.18"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1075,9 +1075,9 @@ class MainActivity : ComponentActivity() {
         var addDialog by remember { mutableStateOf(false) }
         var editingRule by remember { mutableStateOf<Rule?>(null) }
         var dotHeadings by remember { mutableStateOf(prefs.getBoolean("use_ndot_headings", false)) }
-        // Non-dot heading font: "ntype" (NType 82) or "grotesk" (Space Grotesk, OFL).
+        // Non-dot heading font: "ntype" (NType 82) or "literata" (Literata Light, OFL). Old value "grotesk" maps to Literata.
         var classicFont by remember { mutableStateOf(prefs.getString("classic_heading_font", "ntype") ?: "ntype") }
-        val spaceGrotesk = remember { FontFamily(androidx.compose.ui.text.font.Font(resId = R.font.space_grotesk, weight = FontWeight.Light)) }
+        val literata = remember { FontFamily(androidx.compose.ui.text.font.Font(resId = R.font.literata_light, weight = FontWeight.Light)) }
         var progressStyle by remember { mutableStateOf(prefs.getString("progress_style", "bars") ?: "bars") }
         var animateTodayCount by remember { mutableStateOf(prefs.getBoolean("animate_today_count", true)) }
         var rewardSounds by remember { mutableStateOf(prefs.getBoolean("reward_sounds", true)) }
@@ -1673,7 +1673,7 @@ class MainActivity : ComponentActivity() {
                         else -> SetupScreen(
                             ndot = ndot,
                             rules = rules.filterNot { it.archived },
-                            headingFont = if (dotHeadings) "ndot" else classicFont,
+                            headingFont = if (dotHeadings) "ndot" else if (classicFont == "ntype") "ntype" else "literata",
                             onHeadingFontChange = { font ->
                                 val changed = (if (dotHeadings) "ndot" else classicFont) != font
                                 dotHeadings = font == "ndot"
@@ -1766,7 +1766,7 @@ class MainActivity : ComponentActivity() {
         var backdropOrigin by remember { mutableStateOf(Offset.Zero) }
         CompositionLocalProvider(
             LocalDotHeadings provides dotHeadings,
-            LocalClassicHeadings provides if (classicFont == "grotesk") spaceGrotesk else LocalClassicHeadings.current
+            LocalClassicHeadings provides if (classicFont != "ntype") literata else LocalClassicHeadings.current
         ) {
             Box(Modifier.fillMaxSize().background(Bg)) {
                 HorizontalPager(

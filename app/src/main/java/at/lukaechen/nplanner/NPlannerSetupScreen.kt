@@ -736,7 +736,7 @@ internal fun SetupScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             "ntype" to npString(R.string.np_2cc58a112d0a),
-                            "grotesk" to npString(R.string.np_spacegrotesk),
+                            "literata" to npString(R.string.np_font_literata),
                             "ndot" to npString(R.string.np_db4262bdee36)
                         ).forEach { (font, label) ->
                             Surface(
@@ -756,6 +756,15 @@ internal fun SetupScreen(
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        npString(when (headingFont) {
+                            "ndot" -> R.string.np_font_source_ndot
+                            "literata" -> R.string.np_font_source_literata
+                            else -> R.string.np_font_source_ntype
+                        }),
+                        fontSize = NpType.Caption, color = Muted, lineHeight = 16.sp
+                    )
                     Spacer(Modifier.height(10.dp))
                     DisplayTitle(npString(R.string.np_42c1112fd679), ndot, fontSize = NpType.Headline)
                 }
