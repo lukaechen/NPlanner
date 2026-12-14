@@ -159,7 +159,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.99.9"
+private const val NPLANNER_VERSION = "0.99.10"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -8198,12 +8198,15 @@ private fun WinterSnowOverlay(glyphStyle: Boolean, modifier: Modifier = Modifier
         val elapsed = time.value
         val margin = 12.dp.toPx()
         val usableWidth = (size.width - margin * 2f).coerceAtLeast(0f)
-        for (index in 0 until 13) {
+        // Ndot flakes are dot clusters and read fainter than strokes, so they get more, bigger, brighter flakes.
+        val flakeCount = if (glyphStyle) 17 else 13
+        for (index in 0 until flakeCount) {
             val duration = when (index % 4) { 0 -> 12f; 1 -> 15f; 2 -> 20f; else -> 24f }
             val fall = (elapsed / duration + (index * .381966f) % 1f) % 1f
             val fade = minOf(fall / .15f, (1f - fall) / .30f, 1f)
-            val tint = ink.copy(alpha = fade * (if (darkBackground) .28f else .20f))
-            val radius = (2.7f + (index % 4) * .55f).dp.toPx()
+            val alpha = if (glyphStyle) { if (darkBackground) .42f else .30f } else { if (darkBackground) .28f else .20f }
+            val tint = ink.copy(alpha = fade * alpha)
+            val radius = (2.7f + (index % 4) * .55f).dp.toPx() * (if (glyphStyle) 1.15f else 1f)
             val wave = elapsed / 120f * (2f * Math.PI.toFloat())
             val x = margin + usableWidth * ((index * .618034f + .13f) % 1f) +
                 sin(wave * (13 + index % 4) + index) * 7.dp.toPx()
@@ -8211,7 +8214,7 @@ private fun WinterSnowOverlay(glyphStyle: Boolean, modifier: Modifier = Modifier
             val middle = Offset(x, y)
             val turn = if (glyphStyle) index * .23f else wave * (2 + index % 3) + index * .31f
             val strokeWidth = .65.dp.toPx()
-            val dotRadius = (radius * .13f).coerceAtLeast(.48.dp.toPx())
+            val dotRadius = (radius * .17f).coerceAtLeast(.7.dp.toPx())
             if (glyphStyle) drawCircle(tint, dotRadius, middle)
             for (arm in 0 until 6) {
                 val angle = turn + arm * (Math.PI.toFloat() / 3f)
