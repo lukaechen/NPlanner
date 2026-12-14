@@ -675,4 +675,5 @@
     <string name="np_season_effects_title" formatted="false">"Effects"</string>
     <string name="np_season_effects_desc" formatted="false">"Auto follows the date. Several effects can run at once."</string>
     <string name="np_season_auto" formatted="false">"Auto"</string>
+    <string name="np_spacegrotesk" formatted="false">"Grotesk"</string>
 </resources>

@@ -37,7 +37,7 @@ Die aktuelle Version steht in `app/build.gradle.kts` (`versionName`) und in `Mai
 - Rekorde pro Übung mit Bestwert, Datum und Steigerung
 
 ### Darstellung
-- Überschriften wahlweise in **Ndot 47** oder **NType 82**, Fließtext in Systemschrift
+- Überschriften wahlweise in **Ndot 47**, **NType 82** oder **Space Grotesk**, Fließtext in Systemschrift
 - Glas-Buttons mit Blur, angelehnt an die Navigationsleiste
 - Saisonaler Schnee von Dezember bis Februar (Auto, An oder Aus)
 
@@ -60,7 +60,7 @@ app/src/main/
 │   ├── NPlannerConstellations.kt    # Daten der 88 IAU-Sternbilder
 │   ├── NPlannerChime.kt             # Töne beim Abhaken
 │   └── NPlannerMuscleLabels.kt      # Muskelbezeichnungen
-├── res/font/                        # ndot_47.ttf, ntype_82.ttf
+├── res/font/                        # ndot_47.ttf, ntype_82.ttf, space_grotesk.ttf
 ├── res/values*/nplanner_strings.xml # Texte (Standard = Deutsch, -en = Englisch)
 └── AndroidManifest.xml
 .github/workflows/android.yml        # Build der signierten APK

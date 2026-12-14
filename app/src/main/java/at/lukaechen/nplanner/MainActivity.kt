@@ -159,7 +159,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.14"
+internal const val NPLANNER_VERSION = "0.99.16"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1075,6 +1075,9 @@ class MainActivity : ComponentActivity() {
         var addDialog by remember { mutableStateOf(false) }
         var editingRule by remember { mutableStateOf<Rule?>(null) }
         var dotHeadings by remember { mutableStateOf(prefs.getBoolean("use_ndot_headings", false)) }
+        // Non-dot heading font: "ntype" (NType 82) or "grotesk" (Space Grotesk, OFL).
+        var classicFont by remember { mutableStateOf(prefs.getString("classic_heading_font", "ntype") ?: "ntype") }
+        val spaceGrotesk = remember { FontFamily(androidx.compose.ui.text.font.Font(resId = R.font.space_grotesk, weight = FontWeight.Light)) }
         var progressStyle by remember { mutableStateOf(prefs.getString("progress_style", "bars") ?: "bars") }
         var animateTodayCount by remember { mutableStateOf(prefs.getBoolean("animate_today_count", true)) }
         var rewardSounds by remember { mutableStateOf(prefs.getBoolean("reward_sounds", true)) }
@@ -1670,11 +1673,13 @@ class MainActivity : ComponentActivity() {
                         else -> SetupScreen(
                             ndot = ndot,
                             rules = rules.filterNot { it.archived },
-                            useDotHeadings = dotHeadings,
-                            onHeadingStyleChange = { enabled ->
-                                val changed = dotHeadings != enabled
-                                dotHeadings = enabled
-                                prefs.edit().putBoolean("use_ndot_headings", enabled).apply()
+                            headingFont = if (dotHeadings) "ndot" else classicFont,
+                            onHeadingFontChange = { font ->
+                                val changed = (if (dotHeadings) "ndot" else classicFont) != font
+                                dotHeadings = font == "ndot"
+                                if (font != "ndot") classicFont = font
+                                prefs.edit().putBoolean("use_ndot_headings", dotHeadings)
+                                    .putString("classic_heading_font", classicFont).apply()
                                 if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
                             progressStyle = progressStyle,
@@ -1759,7 +1764,10 @@ class MainActivity : ComponentActivity() {
         val canBlurNav = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && feedbackView.isHardwareAccelerated
         val navBackdrop = rememberGraphicsLayer()
         var backdropOrigin by remember { mutableStateOf(Offset.Zero) }
-        CompositionLocalProvider(LocalDotHeadings provides dotHeadings) {
+        CompositionLocalProvider(
+            LocalDotHeadings provides dotHeadings,
+            LocalClassicHeadings provides if (classicFont == "grotesk") spaceGrotesk else LocalClassicHeadings.current
+        ) {
             Box(Modifier.fillMaxSize().background(Bg)) {
                 HorizontalPager(
                     state = pagerState,
