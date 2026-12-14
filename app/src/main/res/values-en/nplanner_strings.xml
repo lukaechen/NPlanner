@@ -656,4 +656,19 @@
     <string name="np_4937169313bd" formatted="false">"Change progress display"</string>
     <string name="np_124e06d5cf98" formatted="false">"Shuffle motif"</string>
     <string name="np_36831f963b7b" formatted="false">"Next motif"</string>
+    <string name="np_season_title" formatted="false">"Holidays &amp; seasons"</string>
+    <string name="np_season_desc" formatted="false">"Fireworks on New Year\'s Eve, blossoms in spring, shooting stars in August, leaves in autumn, bats on Halloween and confetti on your birthday. At Easter and in summer, an Easter basket and an ice cream sundae are available as progress displays."</string>
+    <string name="np_season_birthday_label" formatted="false">"Birthday"</string>
+    <string name="np_season_birthday_none" formatted="false">"Not set"</string>
+    <string name="np_season_birthday_remove" formatted="false">"Remove"</string>
+    <string name="np_season_dev_title" formatted="false">"Force season"</string>
+    <string name="np_season_dev_desc" formatted="false">"Shows the effect right away. For Easter and summer, the progress display becomes selectable."</string>
+    <string name="np_season_birthday" formatted="false">"Birthday"</string>
+    <string name="np_season_new_year" formatted="false">"New Year\'s Eve"</string>
+    <string name="np_season_halloween" formatted="false">"Halloween"</string>
+    <string name="np_season_meteors" formatted="false">"Shooting stars"</string>
+    <string name="np_season_spring" formatted="false">"Spring"</string>
+    <string name="np_season_autumn" formatted="false">"Autumn"</string>
+    <string name="np_season_easter" formatted="false">"Easter basket"</string>
+    <string name="np_season_summer" formatted="false">"Ice cream sundae"</string>
 </resources>
