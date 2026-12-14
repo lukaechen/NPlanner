@@ -98,3 +98,13 @@ Benötigte Secrets: `NPLANNER_KEYSTORE_BASE64`, `NPLANNER_KEYSTORE_PASSWORD`, `N
 ## Ideen für später
 - Wear-OS-Begleit-App (zurückgestellt)
 - Widgets für Tagesaufgaben oder Training
+
+## Lizenz
+
+NPlanner steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE). Kurz gesagt:
+
+- Ansehen, nutzen, anpassen und nicht-kommerziell weitergeben ist erlaubt, mit Lizenztext und Copyright-Hinweis.
+- Kommerzielle Nutzung ist nicht erlaubt, zum Beispiel ein Verkauf der App oder ein Angebot mit Werbung oder In-App-Käufen.
+- Die Software kommt ohne Gewährleistung und Haftung („as is“), soweit gesetzlich zulässig.
+
+Der Code ist damit öffentlich einsehbar („Source Available“), aber keine Open-Source-Lizenz im Sinne der OSI. Fremdinhalte wie Sternbild-Daten und Schriften haben eigene Lizenzen, siehe [NOTICE.md](NOTICE.md). Diese Zusammenfassung ist keine Rechtsberatung, verbindlich ist der Text in [LICENSE](LICENSE).
