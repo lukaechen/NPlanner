@@ -95,6 +95,21 @@ internal class NpWidgetData(private val context: Context) {
         nextTimedGoal(day.dailyRules.filterNot { it.optional }, { day.doneCount(it) }, nowMin))
 
     fun constellation(): NpConstellation = npConstellations[constellationFor(date, offset)]
+
+    /**
+     * Today's constellation cropped to its own stars, plus its width : height. The app's 2.2:1 box leaves wide
+     * margins around most figures, which made them small in a widget.
+     */
+    val croppedConstellation: Pair<NpConstellation, Float> by lazy(LazyThreadSafetyMode.NONE) {
+        val c = constellation()
+        val minX = c.stars.minOf { it.x }; val maxX = c.stars.maxOf { it.x }
+        val minY = c.stars.minOf { it.y }; val maxY = c.stars.maxOf { it.y }
+        val dx = maxX - minX
+        val dy = maxY - minY
+        if (dx < .01f || dy < .01f) c to 2.2f
+        else NpConstellation(c.name, c.stars.map { androidx.compose.ui.geometry.Offset((it.x - minX) / dx, (it.y - minY) / dy) },
+            c.brightness, c.lines) to (dx * 2.2f / dy).coerceIn(.6f, 2.2f)
+    }
     fun flower(): NpFlower = npFlowers[flowerFor(date, offset)]
 
     /** Caption above the figure: the constellation or flower of the day, else nothing. */
@@ -178,12 +193,12 @@ internal fun npRenderBitmap(context: Context, wDp: Float, hDp: Float, block: Dra
     return bitmap
 }
 
-/** Draws [block] scaled into the box: it sees a canvas [designH] dp high and at least [minW] dp wide, like in the app. */
+/** Draws [block] scaled into the box: it sees a canvas [designH] x [minW] dp, like in the app. */
 internal fun DrawScope.npFit(left: Float, top: Float, w: Float, h: Float, designH: Float, minW: Float, block: DrawScope.() -> Unit) {
     if (w <= 0f || h <= 0f) return
     val s = min(h / designH, w / minW) // px per design dp
-    val dw = w / s
-    val drawW = dw * s
+    // Exactly the design width, centred: a wider canvas would stretch figures that fill their width (constellations).
+    val drawW = minW * s
     val drawH = designH * s
     val canvas = drawContext.canvas
     canvas.save()
@@ -213,10 +228,12 @@ internal fun DrawScope.npText(text: String, x: Float, y: Float, paint: Paint, al
 
 /** Small uppercase label in the system font, like the app's captions. Cut with an ellipsis when too long. */
 internal fun DrawScope.npCaption(text: String, x: Float, y: Float, maxW: Float, color: Color = NpWidgetColors.muted,
-    align: Paint.Align = Paint.Align.LEFT, sizeDp: Float = 11f) {
+    align: Paint.Align = Paint.Align.LEFT, sizeDp: Float = 11f, ellipsize: Boolean = true) {
     val p = npPaint(Typeface.DEFAULT, sizeDp * density, color, .12f)
     var t = text.uppercase(npLocale())
     if (p.measureText(t) > maxW) {
+        // A cut "ERLEDI…" reads worse than no label.
+        if (!ellipsize) return
         while (t.isNotEmpty() && p.measureText("$t…") > maxW) t = t.dropLast(1)
         t = "$t…"
     }
@@ -240,20 +257,32 @@ internal fun DrawScope.npCount(done: Int, total: Int, typeface: Typeface, x: Flo
 }
 
 /** Today's progress display (bars, ring, constellation, plant or a seasonal one) drawn into a box. */
+/** Design height and smallest design width (dp) of today's figure: the drawing's own size without empty margins. */
+internal fun npGaugeDesign(data: NpWidgetData): Pair<Float, Float> = when (data.progressStyle) {
+    "orbit" -> 156f to 156f
+    // 112 dp high with 8 dp padding around the figure.
+    "stars" -> 112f to 96f * data.croppedConstellation.second + 16f
+    "plant" -> 140f to 84f
+    "easter" -> 140f to 136f
+    "summer" -> 140f to 100f
+    else -> 38f to 60f
+}
+
 internal fun DrawScope.npDrawGauge(data: NpWidgetData, left: Float, top: Float, w: Float, h: Float) {
     val style = data.progressStyle
     val done = data.progress.done
     val total = data.progress.total
     val g = NpGaugeIn(done, total, mutableFloatStateOf(done.toFloat()), mutableFloatStateOf(1f), mutableFloatStateOf(1f), npStill,
         data.dotHeadings, NpWidgetColors.ink, NpWidgetColors.accent, NpWidgetColors.muted, NpWidgetColors.track(style), NpWidgetColors.bg)
+    val (dh, dw) = npGaugeDesign(data)
     when (style) {
-        "orbit" -> npFit(left, top, w, h, 156f, 156f) {
+        "orbit" -> npFit(left, top, w, h, dh, dw) {
             drawProgressOrbit(g, mutableFloatStateOf(if (total == 0) 1f else done.toFloat() / total))
         }
-        "stars" -> npFit(left, top, w, h, 112f, 227f) { drawProgressConstellation(g, data.constellation()) }
-        "plant" -> npFit(left, top, w, h, 140f, 110f) { drawProgressPlant(g, data.flower()) }
-        "easter" -> npFit(left, top, w, h, 140f, 150f) { drawProgressEasterBasket(g) }
-        "summer" -> npFit(left, top, w, h, 140f, 110f) { drawProgressSundae(g) }
+        "stars" -> npFit(left, top, w, h, dh, dw) { drawProgressConstellation(g, data.croppedConstellation.first) }
+        "plant" -> npFit(left, top, w, h, dh, dw) { drawProgressPlant(g, data.flower()) }
+        "easter" -> npFit(left, top, w, h, dh, dw) { drawProgressEasterBasket(g) }
+        "summer" -> npFit(left, top, w, h, dh, dw) { drawProgressSundae(g) }
         else -> {
             // Bars stretch to the box width at normal size, like in the app.
             val bh = min(h, 38f * density)
@@ -322,26 +351,28 @@ internal fun npRenderProgress(context: Context, data: NpWidgetData, wDp: Float, 
             if (style == "bars") {
                 val countH = min(innerH * .5f, 56f * u)
                 npCount(done, total, face, pad, pad + countH, innerW * .6f, countH)
-                if (innerH > 70f * u) npCaption(caption, W - pad, pad + 11f * u, innerW * .4f, align = Paint.Align.RIGHT)
+                if (innerH > 70f * u) npCaption(caption, W - pad, pad + 11f * u, innerW * .4f, align = Paint.Align.RIGHT, ellipsize = false)
                 gauge(pad, pad + countH + 4f * u, innerW, innerH - countH - 4f * u)
             } else {
-                val fig = min(innerH * (if (style == "stars") 2.03f else 1.1f), innerW * .55f)
+                val (dh, dw) = npGaugeDesign(data)
+                val fig = min(innerH * dw / dh, innerW * .6f)
                 gauge(pad, pad, fig, innerH)
                 val tx = pad + fig + 12f * u
                 val tw = W - pad - tx
                 val countH = min(innerH * .42f, 52f * u)
                 val mid = pad + innerH / 2f
                 npCount(done, total, face, tx, mid + countH * .35f, tw, countH)
-                npCaption(caption, tx, mid + countH * .35f + 18f * u, tw)
+                val captionY = mid + countH * .35f + 18f * u
+                if (captionY <= H - pad / 2f) npCaption(caption, tx, captionY, tw, ellipsize = false)
                 data.figureName()?.takeIf { innerH > 60f * u }?.let { npCaption(it, tx, mid - countH * .65f - 6f * u, tw, NpWidgetColors.dim) }
             }
         }
         // Square and tall: count and caption on top, the figure fills the rest, status line at the bottom when there is room.
         else -> {
             val countH = min(innerH * .2f, 56f * u).coerceAtLeast(14f * u)
-            npCount(done, total, face, pad, pad + countH, innerW * .62f, countH)
-            npCaption(caption, W - pad, pad + countH, innerW * .38f, align = Paint.Align.RIGHT)
-            var top = pad + countH + 10f * u
+            val countW = npCount(done, total, face, pad, pad + countH, innerW * .62f, countH)
+            npCaption(caption, W - pad, pad + countH, innerW - countW - 8f * u, align = Paint.Align.RIGHT, ellipsize = false)
+            var top = pad + countH + 6f * u
             data.figureName()?.takeIf { innerH > 120f * u }?.let {
                 npCaption(it, pad, top + 11f * u, innerW, NpWidgetColors.dim); top += 18f * u
             }
