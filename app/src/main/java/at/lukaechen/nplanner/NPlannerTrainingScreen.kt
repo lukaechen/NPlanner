@@ -487,9 +487,12 @@ internal fun TrainingScreen(
                 result.put("activeMs", timing.active).put("setRestMs", timing.rest)
                     .put("preparationMs", timing.preparation)
             }
-            resultPrefs.edit().putString("workout_session:${classicRunId}", result.toString()).apply()
-            resultRevision++
-            selectedWorkoutResult = result
+            // For Time and EMOM keep their time even without sets; an empty classic workout is nothing to remember.
+            if (sets.isNotEmpty() || finishedWorkout.kind != WorkoutKind.CLASSIC) {
+                resultPrefs.edit().putString("workout_session:${classicRunId}", result.toString()).apply()
+                resultRevision++
+                selectedWorkoutResult = result
+            }
         }
         amrapWorkoutId = null
         sessionPrefs.edit().remove("amrap_workout").apply()
@@ -556,7 +559,10 @@ internal fun TrainingScreen(
         ndot = ndot,
         eyebrow = npString(R.string.np_d30ed0e05d1b),
         title = npString(R.string.np_78db94f73df9),
-        subtitle = npString(R.string.np_40641d40924f , if (activeWorkoutSessionId != null) npString(R.string.np_3f85c2f7419d) else npString(R.string.np_57fce7be21d3), pastWorkouts.size + amrapResults.size)
+        subtitle = (pastWorkouts.size + amrapResults.size).let { past ->
+            val state = npString(if (activeWorkoutSessionId != null) R.string.np_3f85c2f7419d else R.string.np_57fce7be21d3)
+            if (past == 1) npString(R.string.np_past_session_one, state) else npString(R.string.np_40641d40924f, state, past)
+        }
     ) {
         // Subtile Unterseiten-Navigation: Workouts | Übungen | Rekorde
         Row(
@@ -1506,6 +1512,7 @@ internal fun AmrapLiveDialog(
     val started = running || remaining < durationMs
     // Full screen like the live workout: header row, big timer, current exercise, frosted action bar.
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        NpDialogSystemBars()
         Surface(Modifier.fillMaxSize(), color = Bg) {
             val backdrop = rememberGraphicsLayer()
             val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated

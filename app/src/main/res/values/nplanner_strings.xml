@@ -454,7 +454,7 @@
     <string name="np_d39c29062eba" formatted="false">"Training beenden?"</string>
     <string name="np_d3a004e65a59" formatted="false">"1 Std."</string>
     <string name="np_d3a0c92f97e5" formatted="false">"ÖFFNEN ›"</string>
-    <string name="np_d3f17f2059da" formatted="false">"Aufgabe hinzuf\\u00fcgen"</string>
+    <string name="np_d3f17f2059da" formatted="false">"Aufgabe hinzufügen"</string>
     <string name="np_d42485349869" formatted="false">"Bild"</string>
     <string name="np_d4c095f2c5f5" formatted="false">"Google-Konto verbunden"</string>
     <string name="np_d56d73957fc5" formatted="false">"Wochenziel"</string>
@@ -715,4 +715,5 @@
     <string name="np_widget_log">Protokoll</string>
     <string name="np_widget_resume">Fortsetzen</string>
     <string name="np_widget_no_workouts">Noch keine Workouts</string>
+    <string name="np_past_session_one" formatted="false">"%1$s · 1 vergangene Einheit"</string>
 </resources>

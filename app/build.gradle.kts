@@ -13,7 +13,7 @@ android {
         applicationId = "at.lukaechen.nplanner"
         minSdk = 26
         targetSdk = 35
-        versionName = "0.99.23"
+        versionName = "0.99.24"
         // Derived from versionName (1.2.3 -> 1002003), so every build of one version has the same code and a
         // higher version always has a higher code, no matter which branch or workflow run built it.
         versionCode = versionName!!.split(".").map { it.toInt() }.let { (major, minor, patch) ->
@@ -23,18 +23,21 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file(System.getenv("NPLANNER_KEYSTORE_PATH") ?: error("NPLANNER_KEYSTORE_PATH fehlt"))
-            storePassword = System.getenv("NPLANNER_KEYSTORE_PASSWORD") ?: error("NPLANNER_KEYSTORE_PASSWORD fehlt")
-            keyAlias = System.getenv("NPLANNER_KEY_ALIAS") ?: error("NPLANNER_KEY_ALIAS fehlt")
-            keyPassword = System.getenv("NPLANNER_KEY_PASSWORD") ?: error("NPLANNER_KEY_PASSWORD fehlt")
+        // Without a key (local tests, pull requests from forks) Gradle still configures; the release APK stays unsigned.
+        System.getenv("NPLANNER_KEYSTORE_PATH")?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = System.getenv("NPLANNER_KEYSTORE_PASSWORD") ?: error("NPLANNER_KEYSTORE_PASSWORD fehlt")
+                keyAlias = System.getenv("NPLANNER_KEY_ALIAS") ?: error("NPLANNER_KEY_ALIAS fehlt")
+                keyPassword = System.getenv("NPLANNER_KEY_PASSWORD") ?: error("NPLANNER_KEY_PASSWORD fehlt")
+            }
         }
     }
 
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -43,7 +46,13 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
+// Room writes the schema of every database version here; migrations are checked against it.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    // Real org.json for local unit tests; android.jar only has stubs.
+    testImplementation("org.json:json:20240303")
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")

@@ -159,7 +159,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.23"
+internal const val NPLANNER_VERSION = "0.99.24"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1023,7 +1023,8 @@ class MainActivity : ComponentActivity() {
                 window.statusBarColor = NPlannerAppearance.palette.background.toArgb()
                 applyTransparentNavigationBar()
                 androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-                    val lightBackground = NPlannerAppearance.palette.background.luminance() > .36f
+                    // From the target theme: the animated palette is not observed here and would leave old icon colours.
+                    val lightBackground = !effectiveDark
                     isAppearanceLightStatusBars = lightBackground
                     isAppearanceLightNavigationBars = lightBackground
                 }

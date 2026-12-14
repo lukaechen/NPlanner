@@ -715,4 +715,5 @@
     <string name="np_widget_log">Log</string>
     <string name="np_widget_resume">Resume</string>
     <string name="np_widget_no_workouts">No workouts yet</string>
+    <string name="np_past_session_one" formatted="false">"%1$s · 1 past session"</string>
 </resources>

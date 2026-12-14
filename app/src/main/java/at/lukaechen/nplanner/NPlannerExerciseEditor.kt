@@ -192,6 +192,7 @@ internal fun WorkoutSheetDialog(
     var viewportTop by remember { mutableFloatStateOf(0f) }
     var viewportBottom by remember { mutableFloatStateOf(0f) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        NpDialogSystemBars()
         Surface(Modifier.fillMaxSize(), color = Bg) {
             // Same header as the app's pages: eyebrow, display title, muted subtitle.
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 22.dp)) {
@@ -382,6 +383,7 @@ internal fun seedEditableWorkoutTemplates(context: Context) {
     val prefs = NPlannerStore.get(context)
     if (prefs.getBoolean("editable_template_catalog_v43", false)) return
     workoutPresets.forEachIndexed { index, preset ->
+        if (preset.title == "Dev-AMRAP") return@forEachIndexed // developer test workout
         val existing = prefs.all.filterKeys { it.startsWith("workout_template:") }.values.any { raw ->
             runCatching { JSONObject(raw as String).optString("name").equals(preset.title, true) }.getOrDefault(false)
         }
@@ -562,6 +564,7 @@ internal fun WorkoutBuilder(
     val suggestion = suggestWorkoutName(existingWorkouts, chosen)
     val font = workoutNumberFont()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        NpDialogSystemBars()
         Surface(Modifier.fillMaxSize(), color = Bg) {
             val backdrop = rememberGraphicsLayer()
             val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated
@@ -741,6 +744,7 @@ internal fun ExerciseDetailDialog(
     }
     Dialog(onDismissRequest = { if (editing) editing = false else onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        NpDialogSystemBars()
         AnimatedContent(editing, transitionSpec = {
             (fadeIn(tween(180)) togetherWith fadeOut(tween(120)))
         }, label = "exerciseEdit") { isEditing ->
@@ -1174,6 +1178,7 @@ internal fun NewExerciseDialog(
     onCreate: (Exercise) -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        NpDialogSystemBars()
         ExerciseEditorPage(targetWorkoutName, initialExercise, onDismiss, onAiCreate, onCreate)
     }
 }
