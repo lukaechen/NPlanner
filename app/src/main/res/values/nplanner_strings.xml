@@ -656,4 +656,19 @@
     <string name="np_4937169313bd" formatted="false">"Fortschrittsanzeige ändern"</string>
     <string name="np_124e06d5cf98" formatted="false">"Motiv mischen"</string>
     <string name="np_36831f963b7b" formatted="false">"Nächstes Motiv"</string>
+    <string name="np_season_title" formatted="false">"Feste &amp; Jahreszeiten"</string>
+    <string name="np_season_desc" formatted="false">"Feuerwerk an Silvester, Blüten im Frühling, Sternschnuppen im August, Blätter im Herbst, Fledermäuse an Halloween und Konfetti am Geburtstag. Zu Ostern und im Sommer gibt es einen Osterkorb und einen Eisbecher als Fortschrittsanzeige."</string>
+    <string name="np_season_birthday_label" formatted="false">"Geburtstag"</string>
+    <string name="np_season_birthday_none" formatted="false">"Nicht festgelegt"</string>
+    <string name="np_season_birthday_remove" formatted="false">"Entfernen"</string>
+    <string name="np_season_dev_title" formatted="false">"Saison erzwingen"</string>
+    <string name="np_season_dev_desc" formatted="false">"Zeigt den Effekt sofort an. Bei Ostern und Sommer wird die Fortschrittsanzeige auswählbar."</string>
+    <string name="np_season_birthday" formatted="false">"Geburtstag"</string>
+    <string name="np_season_new_year" formatted="false">"Silvester"</string>
+    <string name="np_season_halloween" formatted="false">"Halloween"</string>
+    <string name="np_season_meteors" formatted="false">"Sternschnuppen"</string>
+    <string name="np_season_spring" formatted="false">"Frühling"</string>
+    <string name="np_season_autumn" formatted="false">"Herbst"</string>
+    <string name="np_season_easter" formatted="false">"Osterkorb"</string>
+    <string name="np_season_summer" formatted="false">"Eisbecher"</string>
 </resources>

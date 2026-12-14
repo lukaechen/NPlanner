@@ -159,7 +159,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.11"
+internal const val NPLANNER_VERSION = "0.99.12"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1084,6 +1084,7 @@ class MainActivity : ComponentActivity() {
         var winterSnowMode by remember {
             mutableStateOf(WinterSnowMode.fromStored(prefs.getString(WINTER_SNOW_KEY, null)))
         }
+        val seasons = remember { NpSeasonState(prefs) }
 
         LaunchedEffect(Unit) { while (true) { date = LocalDate.now(); nowMin = minuteOfDay(); delay(30_000) } }
 
@@ -1512,7 +1513,7 @@ class MainActivity : ComponentActivity() {
                             onStepWeeklyRule = ::stepWeeklyRule,
                             onToggle = ::toggle,
                             nowMin = nowMin,
-                            progressStyle = progressStyle,
+                            progressStyle = seasons.gauge(date)?.styleKey ?: progressStyle,
                             constellation = constellationFor(date, constellationOffset),
                             flower = flowerFor(date, constellationOffset),
                             animateCount = animateTodayCount,
@@ -1714,6 +1715,7 @@ class MainActivity : ComponentActivity() {
                                 if (changed) triggerHaptic(context, haptic, HapticStyle.TICK, feedbackView)
                             },
                             winterSnowMode = winterSnowMode,
+                            seasons = seasons,
                             onWinterSnowModeChange = { mode ->
                                 if (winterSnowMode != mode) {
                                     winterSnowMode = mode
@@ -1777,7 +1779,11 @@ class MainActivity : ComponentActivity() {
                 ) { slot ->
                     PageContent(pageOrder[slot])
                 }
-                if (winterSnowMode.showsSnow(date)) {
+                // A seasonal moment takes the place of the snow for its day.
+                val seasonOverlay = seasons.overlay(date)
+                if (seasonOverlay != null) {
+                    NpSeasonOverlay(seasonOverlay, glyphStyle = dotHeadings, modifier = Modifier.align(Alignment.TopCenter))
+                } else if (winterSnowMode.showsSnow(date)) {
                     WinterSnowOverlay(
                         glyphStyle = dotHeadings,
                         modifier = Modifier.align(Alignment.TopCenter)

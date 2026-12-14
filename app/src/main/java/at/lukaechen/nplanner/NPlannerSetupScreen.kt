@@ -594,6 +594,7 @@ internal fun SetupScreen(
     historyDots: Boolean,
     onHistoryStyleChange: (Boolean) -> Unit,
     winterSnowMode: WinterSnowMode,
+    seasons: NpSeasonState,
     onWinterSnowModeChange: (WinterSnowMode) -> Unit,
     testMode: Boolean,
     onTestModeChange: (Boolean) -> Unit,
@@ -602,6 +603,7 @@ internal fun SetupScreen(
     onAdd: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val today = LocalDate.now()
     val density = LocalDensity.current
     val latestRules by rememberUpdatedState(rules)
     val latestOnMove by rememberUpdatedState(onMove)
@@ -783,18 +785,29 @@ internal fun SetupScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(npString(R.string.np_e35fa12ca640), fontSize = NpType.Caption, color = Muted, lineHeight = 16.sp)
                     Spacer(Modifier.height(12.dp))
-                    val styleTiles: List<Triple<String, String, @Composable (Color, Color) -> Unit>> = listOf(
+                    val styleTiles: List<Triple<String, String, @Composable (Color, Color) -> Unit>> = listOf<Triple<String, String, @Composable (Color, Color) -> Unit>>(
                         Triple("bars", npString(R.string.np_e51bd6be1fe7)) { fg, track -> MiniBars(fg, track) },
                         Triple("orbit", npString(R.string.np_78ba515b2614)) { fg, track -> MiniRing(fg, track) },
                         Triple("stars", npString(R.string.np_dc7da3b779f6)) { fg, track -> MiniConstellation(fg, track) },
-                        Triple("plant", npString(R.string.np_481023b600b2)) { fg, track -> MiniPlant(fg, track) })
+                        Triple("plant", npString(R.string.np_481023b600b2)) { fg, track -> MiniPlant(fg, track) }) +
+                        // Easter basket / sundae can be picked only while their season runs (or is forced in the developer options).
+                        listOfNotNull(seasons.availableGauge(today)?.let { season ->
+                            Triple<String, String, @Composable (Color, Color) -> Unit>(season.styleKey, npString(season.label)) { fg, track ->
+                                if (season == NpSeason.EASTER) MiniEasterBasket(fg, track) else MiniSundae(fg, track)
+                            }
+                        })
+                    val activeGauge = seasons.gauge(today)?.styleKey
                     // Unknown stored values fall back to bars, so exactly one tile is always selected.
-                    val selectedStyle = progressStyle.takeIf { s -> styleTiles.any { it.first == s } } ?: "bars"
+                    val selectedStyle = activeGauge ?: progressStyle.takeIf { s -> styleTiles.any { it.first == s } } ?: "bars"
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         styleTiles.chunked(2).forEach { pair ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 pair.forEach { (key, label, preview) ->
-                                    ProgressStyleTile(label, selectedStyle == key, Modifier.weight(1f), { onProgressStyleChange(key) }, preview)
+                                    ProgressStyleTile(label, selectedStyle == key, Modifier.weight(1f), {
+                                        val seasonal = npSeasonForStyle(key) != null
+                                        seasons.useGauge(today, seasonal)
+                                        if (!seasonal) onProgressStyleChange(key)
+                                    }, preview)
                                 }
                             }
                         }
@@ -835,6 +848,8 @@ internal fun SetupScreen(
         NPlannerDriveBackupSettings()
         SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 24.dp, bottomPadding = 10.dp)
         WinterSnowSettings(winterSnowMode, onWinterSnowModeChange)
+        NpSeasonSettings(seasons, ndot)
+        NpSeasonDevSettings(seasons)
         // Developer option: switch today's motif; only offered for the styles that have one (Sternbild, Pflanze).
         if (progressStyle == "stars" || progressStyle == "plant") {
         Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {

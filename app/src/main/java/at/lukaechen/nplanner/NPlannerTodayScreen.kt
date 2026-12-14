@@ -424,9 +424,13 @@ internal fun TodayScreen(
     ) {
         when (progressStyle) {
             "orbit" -> ProgressOrbit(doneToday, totalToday, status, ndot, animateCount)
-            "stars", "plant" -> {
-                if (progressStyle == "stars") ProgressConstellation(doneToday, totalToday, ndot, animateCount, constellation)
-                else ProgressPlant(doneToday, totalToday, ndot, animateCount, flower)
+            "stars", "plant", "easter", "summer" -> {
+                when (progressStyle) {
+                    "stars" -> ProgressConstellation(doneToday, totalToday, ndot, animateCount, constellation)
+                    "easter" -> ProgressEasterBasket(doneToday, totalToday, ndot, animateCount)
+                    "summer" -> ProgressSundae(doneToday, totalToday, ndot, animateCount)
+                    else -> ProgressPlant(doneToday, totalToday, ndot, animateCount, flower)
+                }
                 Text(status, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(top = 12.dp))
             }
             else -> {
