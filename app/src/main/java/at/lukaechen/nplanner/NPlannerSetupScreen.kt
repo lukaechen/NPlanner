@@ -497,31 +497,6 @@ internal fun ProgressStyleTile(
 }
 
 @Composable
-internal fun WinterSnowSettings(mode: WinterSnowMode, onModeChange: (WinterSnowMode) -> Unit) {
-    val german = npLocale().language == "de"
-    Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(npString(R.string.np_0d3ca969fdf9), color = White,
-                fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
-            Text(
-                npString(R.string.np_8cea63e0110b),
-                color = Muted, fontSize = NpType.Caption, lineHeight = 16.sp
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val choices = listOf(
-                    WinterSnowMode.AUTO to "Auto",
-                    WinterSnowMode.ON to npString(R.string.np_99690d58d4ab),
-                    WinterSnowMode.OFF to npString(R.string.np_6997e3eb2872)
-                )
-                choices.forEach { (choice, label) ->
-                    ChoiceChip(label, mode == choice, Modifier.weight(1f)) { onModeChange(choice) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun WinterSnowOverlay(glyphStyle: Boolean, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "winter_snow")
     // Each particle completes an integer number of passes per loop, so the loop joins cleanly.
@@ -791,11 +766,11 @@ internal fun SetupScreen(
                         Triple("stars", npString(R.string.np_dc7da3b779f6)) { fg, track -> MiniConstellation(fg, track) },
                         Triple("plant", npString(R.string.np_481023b600b2)) { fg, track -> MiniPlant(fg, track) }) +
                         // Easter basket / sundae can be picked only while their season runs (or is forced in the developer options).
-                        listOfNotNull(seasons.availableGauge(today)?.let { season ->
+                        seasons.availableGauges(today).map { season ->
                             Triple<String, String, @Composable (Color, Color) -> Unit>(season.styleKey, npString(season.label)) { fg, track ->
                                 if (season == NpSeason.EASTER) MiniEasterBasket(fg, track) else MiniSundae(fg, track)
                             }
-                        })
+                        }
                     val activeGauge = seasons.gauge(today)?.styleKey
                     // Unknown stored values fall back to bars, so exactly one tile is always selected.
                     val selectedStyle = activeGauge ?: progressStyle.takeIf { s -> styleTiles.any { it.first == s } } ?: "bars"
@@ -804,9 +779,8 @@ internal fun SetupScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 pair.forEach { (key, label, preview) ->
                                     ProgressStyleTile(label, selectedStyle == key, Modifier.weight(1f), {
-                                        val seasonal = npSeasonForStyle(key) != null
-                                        seasons.useGauge(today, seasonal)
-                                        if (!seasonal) onProgressStyleChange(key)
+                                        if (npSeasonForStyle(key) != null) seasons.choose(today, key)
+                                        else { seasons.choose(today, null); onProgressStyleChange(key) }
                                     }, preview)
                                 }
                             }
@@ -842,14 +816,13 @@ internal fun SetupScreen(
                 }
             }
             NPlannerLanguageSettings()
+            NpBirthdaySettings(seasons)
         }
         SectionLabel(npString(R.string.np_c8b0363f9a47),
             topPadding = 24.dp, bottomPadding = 10.dp)
         NPlannerDriveBackupSettings()
         SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 24.dp, bottomPadding = 10.dp)
-        WinterSnowSettings(winterSnowMode, onWinterSnowModeChange)
-        NpSeasonSettings(seasons, ndot)
-        NpSeasonDevSettings(seasons)
+        NpEffectsDevSettings(seasons, winterSnowMode, onWinterSnowModeChange)
         // Developer option: switch today's motif; only offered for the styles that have one (Sternbild, Pflanze).
         if (progressStyle == "stars" || progressStyle == "plant") {
         Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {

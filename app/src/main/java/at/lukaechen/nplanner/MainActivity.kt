@@ -159,7 +159,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.12"
+internal const val NPLANNER_VERSION = "0.99.13"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1779,11 +1779,11 @@ class MainActivity : ComponentActivity() {
                 ) { slot ->
                     PageContent(pageOrder[slot])
                 }
-                // A seasonal moment takes the place of the snow for its day.
-                val seasonOverlay = seasons.overlay(date)
-                if (seasonOverlay != null) {
-                    NpSeasonOverlay(seasonOverlay, glyphStyle = dotHeadings, modifier = Modifier.align(Alignment.TopCenter))
-                } else if (winterSnowMode.showsSnow(date)) {
+                // Several effects can run at once, e.g. snow and New Year's fireworks.
+                seasons.overlays(date).forEach { season ->
+                    NpSeasonOverlay(season, glyphStyle = dotHeadings, modifier = Modifier.align(Alignment.TopCenter))
+                }
+                if (winterSnowMode.showsSnow(date)) {
                     WinterSnowOverlay(
                         glyphStyle = dotHeadings,
                         modifier = Modifier.align(Alignment.TopCenter)

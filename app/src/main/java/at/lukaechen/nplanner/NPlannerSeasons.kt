@@ -2,7 +2,17 @@ package at.lukaechen.nplanner
 
 import android.content.SharedPreferences
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import java.time.YearMonth
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -48,15 +58,15 @@ private const val PI_F = Math.PI.toFloat()
  * fill-up progress displays that can be picked on the Today screen while their season runs.
  * Enum order is the priority when two overlays (or two gauges) fall on the same day.
  */
-internal enum class NpSeason(val gauge: Boolean, @StringRes val label: Int, val styleKey: String = "") {
-    BIRTHDAY(false, R.string.np_season_birthday),
-    NEW_YEAR(false, R.string.np_season_new_year),
-    HALLOWEEN(false, R.string.np_season_halloween),
-    METEORS(false, R.string.np_season_meteors),
-    SPRING(false, R.string.np_season_spring),
-    AUTUMN(false, R.string.np_season_autumn),
-    EASTER(true, R.string.np_season_easter, "easter"),
-    SUMMER(true, R.string.np_season_summer, "summer");
+internal enum class NpSeason(val gauge: Boolean, @StringRes val label: Int, @StringRes val devLabel: Int, val styleKey: String = "") {
+    BIRTHDAY(false, R.string.np_season_birthday, R.string.np_season_birthday_confetti),
+    NEW_YEAR(false, R.string.np_season_new_year, R.string.np_season_new_year),
+    HALLOWEEN(false, R.string.np_season_halloween, R.string.np_season_halloween),
+    METEORS(false, R.string.np_season_meteors, R.string.np_season_meteors),
+    SPRING(false, R.string.np_season_spring, R.string.np_season_spring),
+    AUTUMN(false, R.string.np_season_autumn, R.string.np_season_autumn),
+    EASTER(true, R.string.np_season_easter, R.string.np_season_easter, "easter"),
+    SUMMER(true, R.string.np_season_summer, R.string.np_season_summer, "summer");
 
     fun matches(date: LocalDate, birthday: MonthDay?): Boolean = when (this) {
         BIRTHDAY -> birthday != null && (MonthDay.from(date) == birthday ||
@@ -87,60 +97,74 @@ internal fun npEasterSunday(year: Int): LocalDate {
 
 internal fun npSeasonForStyle(key: String): NpSeason? = NpSeason.values().firstOrNull { it.gauge && it.styleKey == key }
 
-/** Settings and developer switches for the seasonal moments, stored in the app's preferences (so they are backed up). */
+internal enum class NpEffectMode { AUTO, ON, OFF }
+
+/** Effect modes, birthday and the seasonal progress choice, stored in the app's preferences (so they are backed up). */
 internal class NpSeasonState(private val prefs: SharedPreferences) {
-    var enabled by mutableStateOf(prefs.getBoolean(KEY_ENABLED, true))
+    private val modes = mutableStateMapOf<NpSeason, NpEffectMode>().apply {
+        NpSeason.values().forEach { season ->
+            put(season, NpEffectMode.values().firstOrNull { it.name == prefs.getString(modeKey(season), null) } ?: NpEffectMode.AUTO)
+        }
+    }
+    var birthday by mutableStateOf(loadBirthday())
         private set
-    var birthday by mutableStateOf(prefs.getString(KEY_BIRTHDAY, null)?.let { runCatching { MonthDay.parse(it) }.getOrNull() })
-        private set
-    /** Developer switches: a forced season behaves as if today were in it. */
-    var forced by mutableStateOf(prefs.getStringSet(KEY_FORCED, null).orEmpty()
-        .mapNotNull { name -> NpSeason.values().firstOrNull { it.name == name } }.toSet())
-        private set
-    /** "SUMMER-2027" = the user picked another display during that season; a new season offers the gauge again. */
-    private var gaugeDeclined by mutableStateOf(prefs.getString(KEY_GAUGE_DECLINED, "") ?: "")
+    /** Seasonal display picked on its tile; it wins while its season runs. */
+    private var picked by mutableStateOf(prefs.getString(KEY_GAUGE_PICKED, "") ?: "")
+    /** "SUMMER-2027" = another display was picked during that season, so the gauge stays off until the next one. */
+    private var declined by mutableStateOf(prefs.getStringSet(KEY_GAUGE_DECLINED_SET, null).orEmpty().toSet())
 
-    fun isActive(season: NpSeason, date: LocalDate): Boolean =
-        season in forced || (enabled && season.matches(date, birthday))
+    fun mode(season: NpSeason): NpEffectMode = modes[season] ?: NpEffectMode.AUTO
 
-    fun overlay(date: LocalDate): NpSeason? = NpSeason.values().firstOrNull { !it.gauge && isActive(it, date) }
-
-    /** Seasonal gauge that can be picked today, if any. */
-    fun availableGauge(date: LocalDate): NpSeason? = NpSeason.values().firstOrNull { it.gauge && isActive(it, date) }
-
-    /** Seasonal gauge shown today: on by default when its season starts, until another display is picked. */
-    fun gauge(date: LocalDate): NpSeason? = availableGauge(date)?.takeIf { gaugeDeclined != declineKey(it, date) }
-
-    fun useGauge(date: LocalDate, use: Boolean) {
-        val season = availableGauge(date) ?: return
-        gaugeDeclined = if (use) "" else declineKey(season, date)
-        prefs.edit().putString(KEY_GAUGE_DECLINED, gaugeDeclined).apply()
+    fun setMode(season: NpSeason, mode: NpEffectMode) {
+        modes[season] = mode
+        prefs.edit().putString(modeKey(season), mode.name).apply()
     }
 
-    fun updateEnabled(value: Boolean) {
-        enabled = value
-        prefs.edit().putBoolean(KEY_ENABLED, value).apply()
+    fun isActive(season: NpSeason, date: LocalDate): Boolean = when (mode(season)) {
+        NpEffectMode.ON -> true
+        NpEffectMode.OFF -> false
+        NpEffectMode.AUTO -> season.matches(date, birthday?.let { MonthDay.from(it) })
     }
 
-    fun updateBirthday(value: MonthDay?) {
+    /** Every overlay that runs today; several can run at once (e.g. snow and fireworks). */
+    fun overlays(date: LocalDate): List<NpSeason> = NpSeason.values().filter { !it.gauge && isActive(it, date) }
+
+    /** Seasonal progress displays that can be picked today (both at once when forced in the developer options). */
+    fun availableGauges(date: LocalDate): List<NpSeason> = NpSeason.values().filter { it.gauge && isActive(it, date) }
+
+    /** Seasonal display shown today: the picked one, else the first one that was not turned down this season. */
+    fun gauge(date: LocalDate): NpSeason? {
+        val available = availableGauges(date)
+        return available.firstOrNull { it.styleKey == picked } ?: available.firstOrNull { declineKey(it, date) !in declined }
+    }
+
+    /** [styleKey] = a seasonal display was picked; null = a regular display was picked. */
+    fun choose(date: LocalDate, styleKey: String?) {
+        val keys = availableGauges(date).map { declineKey(it, date) }.toSet()
+        if (styleKey != null) { picked = styleKey; declined = declined - keys } else { picked = ""; declined = declined + keys }
+        prefs.edit().putString(KEY_GAUGE_PICKED, picked).putStringSet(KEY_GAUGE_DECLINED_SET, declined).apply()
+    }
+
+    fun updateBirthday(value: LocalDate?) {
         birthday = value
-        val edit = prefs.edit()
+        val edit = prefs.edit().remove(KEY_BIRTHDAY_OLD)
         if (value == null) edit.remove(KEY_BIRTHDAY) else edit.putString(KEY_BIRTHDAY, value.toString())
         edit.apply()
     }
 
-    fun setForced(season: NpSeason, on: Boolean) {
-        forced = if (on) forced + season else forced - season
-        prefs.edit().putStringSet(KEY_FORCED, forced.map { it.name }.toSet()).apply()
-    }
+    private fun loadBirthday(): LocalDate? =
+        prefs.getString(KEY_BIRTHDAY, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            // 0.99.12 stored only day and month.
+            ?: prefs.getString(KEY_BIRTHDAY_OLD, null)?.let { runCatching { MonthDay.parse(it).atYear(2000) }.getOrNull() }
 
     private fun declineKey(season: NpSeason, date: LocalDate) = "${season.name}-${date.year}"
 
     private companion object {
-        const val KEY_ENABLED = "seasonal_effects"
-        const val KEY_BIRTHDAY = "birthday_month_day"
-        const val KEY_FORCED = "season_dev_force"
-        const val KEY_GAUGE_DECLINED = "season_gauge_declined"
+        fun modeKey(season: NpSeason) = "season_mode_${season.name}"
+        const val KEY_BIRTHDAY = "birthday_date"
+        const val KEY_BIRTHDAY_OLD = "birthday_month_day"
+        const val KEY_GAUGE_PICKED = "season_gauge_picked"
+        const val KEY_GAUGE_DECLINED_SET = "season_gauge_declined_set"
     }
 }
 
@@ -244,14 +268,13 @@ private fun DrawScope.drawPetals(t: Float, dots: Boolean, ink: Color, accent: Co
         val len = (3.2f + (index % 3) * .6f).dp.toPx()
         // Turning petals show their edge now and then.
         val width = len * .62f * (.35f + .65f * abs(cos(wave * (6 + index % 3) + index)))
-        rotate(degrees = (wave * (3 + index % 3) + index) * 57.3f, pivot = at) {
-            if (dots) {
-                val r = .85.dp.toPx()
-                drawCircle(color, r * 1.15f, at + Offset(0f, -len))
-                drawCircle(color, r, at + Offset(-width, 0f))
-                drawCircle(color, r, at + Offset(width, 0f))
-                drawCircle(color, r * .9f, at + Offset(0f, len * .85f))
-            } else drawOval(color, topLeft = at - Offset(width, len), size = Size(width * 2f, len * 2f))
+        val turn = (wave * (3 + index % 3) + index) * 57.3f
+        if (dots) {
+            // Dot-matrix sprites: every third one a whole blossom, the rest single petals that flip.
+            if (index % 3 == 0) drawDotSprite(NP_BLOSSOM, at, 1.3.dp.toPx(), .6.dp.toPx(), ink.copy(alpha = fade * alpha), turn * .3f)
+            else drawDotSprite(NP_PETAL, at, 1.5.dp.toPx(), .65.dp.toPx(), color, turn, width / (len * .62f))
+        } else rotate(degrees = turn, pivot = at) {
+            drawOval(color, topLeft = at - Offset(width, len), size = Size(width * 2f, len * 2f))
         }
     }
 }
@@ -262,22 +285,16 @@ private fun DrawScope.drawLeaves(t: Float, dots: Boolean, ink: Color, accent: Co
         val color = (if (index % 3 == 2) accent else ink).copy(alpha = fade * alpha)
         val len = (6f + (index % 3) * 1.2f).dp.toPx()
         val tumble = sin(wave * (5 + index % 3) + index) * 60f + index * 40f
+        if (dots) {
+            drawDotSprite(NP_LEAVES[index % NP_LEAVES.size], at, 1.5.dp.toPx(), .65.dp.toPx(), color, tumble)
+            return@drifting
+        }
         rotate(degrees = tumble, pivot = at) {
             val base = at - Offset(len, 0f)
             val tip = at + Offset(len, 0f)
             val upper = at + Offset(0f, -len * .75f)
             val lower = at + Offset(0f, len * .75f)
-            fun curve(c: Offset, s: Float) = base * ((1f - s) * (1f - s)) + c * (2f * (1f - s) * s) + tip * (s * s)
-            if (dots) {
-                val r = .9.dp.toPx()
-                drawCircle(color, r * 1.1f, base)
-                drawCircle(color, r * 1.1f, tip)
-                for (s in floatArrayOf(.25f, .5f, .75f)) {
-                    drawCircle(color, r, curve(upper, s))
-                    drawCircle(color, r, curve(lower, s))
-                    drawCircle(color.copy(alpha = color.alpha * .55f), r * .75f, base + (tip - base) * s)
-                }
-            } else {
+            run {
                 val leaf = Path().apply {
                     moveTo(base.x, base.y)
                     quadraticTo(upper.x, upper.y, tip.x, tip.y)
@@ -343,6 +360,12 @@ private fun DrawScope.drawBats(t: Float, dots: Boolean, ink: Color, alpha: Float
         val body = Offset(x, y)
         val s = (7f + (i % 2) * 1.5f).dp.toPx()
         val lift = sin(t * 2f * PI_F * 1.5f + i * 1.3f)
+        if (dots) {
+            // Dot-matrix bat with three wing frames: up, glide, down.
+            val frame = when { lift > .45f -> 0; lift < -.45f -> 2; else -> 1 }
+            drawDotSprite(NP_BAT[frame], body, (1.3f + (i % 2) * .2f).dp.toPx(), .55.dp.toPx(), color, 0f)
+            continue
+        }
         for (side in floatArrayOf(-1f, 1f)) {
             fun pt(px: Float, py: Float) = body + Offset(side * px * s, py * s)
             val shoulder = pt(.35f, -.18f - lift * .12f)
@@ -350,10 +373,7 @@ private fun DrawScope.drawBats(t: Float, dots: Boolean, ink: Color, alpha: Float
             val b1 = pt(.72f, .18f - lift * .2f)
             val b2 = pt(.48f, .08f - lift * .1f)
             val b3 = pt(.22f, .2f)
-            if (dots) {
-                val r = .9.dp.toPx()
-                listOf(shoulder, tip, b1, b3, (shoulder + tip) / 2f, (tip + b1) / 2f).forEach { drawCircle(color, r, it) }
-            } else {
+            run {
                 val wing = Path().apply {
                     moveTo(body.x, body.y - .1f * s)
                     lineTo(shoulder.x, shoulder.y); lineTo(tip.x, tip.y); lineTo(b1.x, b1.y)
@@ -363,13 +383,45 @@ private fun DrawScope.drawBats(t: Float, dots: Boolean, ink: Color, alpha: Float
                 drawPath(wing, color)
             }
         }
-        if (dots) {
-            drawCircle(color, 1.1.dp.toPx(), body - Offset(0f, .12f * s))
-            drawCircle(color, 1.dp.toPx(), body + Offset(0f, .14f * s))
-        } else {
+        run {
             drawOval(color, topLeft = body - Offset(.11f * s, .25f * s), size = Size(.22f * s, .5f * s))
             for (side in floatArrayOf(-1f, 1f)) drawLine(color, body + Offset(side * .06f * s, -.2f * s),
                 body + Offset(side * .1f * s, -.36f * s), .8.dp.toPx(), StrokeCap.Round)
+        }
+    }
+}
+
+/** Pixel sprites for the Ndot overlays: '#' = dot, '.' = gap. */
+private val NP_PETAL = arrayOf(".#.#.", "#####", "#####", ".###.", "..#..")
+private val NP_BLOSSOM = arrayOf("..#.#..", ".##.##.", "###.###", "...#...", "###.###", ".##.##.", "..#.#..")
+private val NP_LEAVES = arrayOf(
+    arrayOf("....#....", "..#.#.#..", ".#######.", "..#####..", "#########", ".#######.", "...###...", "....#....", "....#...."),
+    arrayOf(".....##", "...####", "..##.##", ".##.###", "##.###.", "#.##...", "#......")
+)
+private val NP_BAT = arrayOf(
+    arrayOf("#...............#", "##.....#.#.....##", ".##....###....##.", "..###.#####.###..", "...###########...",
+        "....#.#####.#....", ".......###......."),
+    arrayOf(".......#.#.......", "#......###......#", "##....#####....##", "###..#######..###", "#################",
+        ".###.#######.###.", "..#...#####...#..", ".......###......."),
+    arrayOf(".......#.#.......", ".......###.......", "......#####......", "...###########...", ".#####.###.#####.",
+        "##.#...###...#.##", "#...............#")
+)
+
+/** Draws a pixel sprite as dots around [center], turned by [degrees]; [scaleX] squeezes it for a flip. */
+private fun DrawScope.drawDotSprite(rows: Array<String>, center: Offset, pitch: Float, radius: Float, color: Color,
+    degrees: Float, scaleX: Float = 1f) {
+    val angle = degrees / 57.29578f
+    val c = cos(angle)
+    val s = sin(angle)
+    val midX = (rows[0].length - 1) / 2f
+    val midY = (rows.size - 1) / 2f
+    rows.forEachIndexed { j, row ->
+        row.forEachIndexed { i, ch ->
+            if (ch == '#') {
+                val lx = (i - midX) * pitch * scaleX
+                val ly = (j - midY) * pitch
+                drawCircle(color, radius, center + Offset(lx * c - ly * s, lx * s + ly * c))
+            }
         }
     }
 }
@@ -388,423 +440,116 @@ private fun DrawScope.drawConfetti(t: Float, dots: Boolean, ink: Color, accent: 
     }
 }
 
-// ---------- Seasonal gauges ----------
-
-/** Egg outline, a little narrower at the top. */
-private fun eggPath(c: Offset, rx: Float, ry: Float) = Path().apply {
-    moveTo(c.x, c.y - ry)
-    cubicTo(c.x + rx * .75f, c.y - ry, c.x + rx, c.y - ry * .1f, c.x + rx, c.y + ry * .2f)
-    cubicTo(c.x + rx, c.y + ry * .75f, c.x + rx * .55f, c.y + ry, c.x, c.y + ry)
-    cubicTo(c.x - rx * .55f, c.y + ry, c.x - rx, c.y + ry * .75f, c.x - rx, c.y + ry * .2f)
-    cubicTo(c.x - rx, c.y - ry * .1f, c.x - rx * .75f, c.y - ry, c.x, c.y - ry)
-    close()
-}
-
-/** Point on the egg contour; [a] = 0 at the top, clockwise. */
-private fun eggPoint(c: Offset, rx: Float, ry: Float, a: Float): Offset {
-    val narrow = if (cos(a) > 0f) .82f + .18f * (1f - cos(a)) else 1f
-    return c + Offset(sin(a) * rx * narrow, -cos(a) * ry)
-}
-
-/** Sparkles rising after the last goal, shared by both gauges. */
-private fun DrawScope.celebrationSparks(from: Offset, c: Float, ink: Color, accent: Color) {
-    val rise = ((c - .3f) / .7f).coerceIn(0f, 1f)
-    if (rise <= 0f || rise >= 1f) return
-    repeat(10) { k ->
-        val dx = (k - 4.5f) * 6.dp.toPx() + sin(rise * 6f + k) * 4.dp.toPx()
-        drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - rise), 1.3.dp.toPx(),
-            from + Offset(dx * rise, -(8f + 30f * rise + (k % 3) * 6f).dp.toPx() * rise))
-    }
-}
-
-/** Easter: every goal drops an egg into the basket; the last goal ties a red bow on the handle. */
-@Composable
-internal fun ProgressEasterBasket(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
-    val (fill, celebration) = rememberGoalProgress(done, total)
-    val glow = rememberStepGlow(done)
-    val dotStyle = LocalDotHeadings.current
-    val complete = total > 0 && done >= total
-    val palette = NPlannerAppearance.palette
-    val ink = palette.foreground
-    val accent = palette.accent
-    val bg = palette.background
-    val track = npNeutral(0xFF3A3A3A)
-    Column(Modifier.fillMaxWidth()) {
-        GoalProgressHeader(done, total, ndot, animateCount)
-        Spacer(Modifier.height(8.dp))
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            val n = total.coerceIn(1, 12)
-            val lit = if (total == 0) n.toFloat() else fill.value / total.coerceAtLeast(1) * n
-            val cx = size.width / 2f
-            val bottom = size.height - 6.dp.toPx()
-            val rimY = size.height - 58.dp.toPx()
-            val topHalf = 62.dp.toPx()
-            val bottomHalf = 46.dp.toPx()
-            val c = celebration.value
-            val wiggle = if (c < 1f) sin(c * PI_F * 6f) * (1f - c) * 4f else 0f
-            rotate(wiggle, Offset(cx, bottom)) {
-                // Handle: half ellipse from rim to rim, behind the eggs.
-                val handleTop = 6.dp.toPx()
-                val hx = topHalf - 8.dp.toPx()
-                val hy = rimY - handleTop
-                if (dotStyle) {
-                    val steps = 26
-                    for (k in 0..steps) {
-                        val a = PI_F + PI_F * k / steps
-                        drawCircle(ink, 1.2.dp.toPx(), Offset(cx + cos(a) * hx, rimY + sin(a) * hy))
-                    }
-                } else drawArc(ink, 180f, 180f, false, Offset(cx - hx, rimY - hy), Size(hx * 2f, hy * 2f),
-                    style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
-
-                // Egg slots: a mound of 5 + 4 + 3, filled centre-out from the bottom row.
-                val gap = 22.dp.toPx()
-                val slots = listOf(0f, -1f, 1f, -2f, 2f).map { Offset(cx + it * gap, rimY - 2.dp.toPx()) } +
-                    listOf(-.5f, .5f, -1.5f, 1.5f).map { Offset(cx + it * gap, rimY - 16.dp.toPx()) } +
-                    listOf(0f, -1f, 1f).map { Offset(cx + it * gap, rimY - 29.dp.toPx()) }
-                val rx = 8.dp.toPx()
-                val ry = 10.5.dp.toPx()
-                val g = glow.value
-                val newest = (lit.toInt() - 1).coerceAtLeast(0)
-                for (i in 0 until n) {
-                    val home = slots[i]
-                    val v = (lit - i).coerceIn(0f, 1f)
-                    if (v <= 0f) {
-                        // Empty place: faint outline of the egg still to come.
-                        if (dotStyle) for (k in 0 until 10) drawCircle(track, .8.dp.toPx(), eggPoint(home, rx, ry, k * 2f * PI_F / 10))
-                        else drawPath(eggPath(home, rx, ry), track.copy(alpha = .6f), style = Stroke(.8.dp.toPx()))
-                        continue
-                    }
-                    val drop = (1f - easeOutBack(v)) * 24.dp.toPx()
-                    val pop = if (i == newest && g < 1f) 1f + .25f * sin(g * PI_F) else 1f
-                    val center = home - Offset(0f, drop)
-                    val color = (if (i % 3 == 2) accent else ink).copy(alpha = v.coerceIn(0f, 1f))
-                    rotate(((i % 3) - 1) * 10f, center) {
-                        val ex = rx * pop
-                        val ey = ry * pop
-                        if (dotStyle) {
-                            for (k in 0 until 12) drawCircle(color, 1.1.dp.toPx(), eggPoint(center, ex, ey, k * 2f * PI_F / 12))
-                            // Decoration: a row (or a diagonal) of dots across the middle.
-                            for (k in -1..1) drawCircle(color.copy(alpha = color.alpha * .6f), .9.dp.toPx(),
-                                center + Offset(k * ex * .45f, if (i % 2 == 0) 0f else k * ey * .2f))
-                        } else {
-                            val egg = eggPath(center, ex, ey)
-                            drawPath(egg, color)
-                            clipPath(egg) {
-                                val deco = bg.copy(alpha = .85f)
-                                val sw = 1.2.dp.toPx()
-                                when (i % 3) {
-                                    0 -> {
-                                        drawLine(deco, center + Offset(-ex, -ey * .1f), center + Offset(ex, -ey * .1f), sw)
-                                        drawLine(deco, center + Offset(-ex, ey * .22f), center + Offset(ex, ey * .22f), sw)
-                                    }
-                                    1 -> {
-                                        val zig = Path().apply {
-                                            moveTo(center.x - ex, center.y)
-                                            for (k in 1..6) lineTo(center.x - ex + k * ex / 3f, center.y + (if (k % 2 == 1) -1f else 1f) * ey * .14f)
-                                        }
-                                        drawPath(zig, deco, style = Stroke(sw, join = StrokeJoin.Round))
-                                    }
-                                    else -> for (k in -1..1) drawCircle(deco, 1.3.dp.toPx(), center + Offset(k * ex * .45f, ey * .05f))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Basket front covers the lower half of the bottom row.
-                val front = Path().apply {
-                    moveTo(cx - topHalf, rimY); lineTo(cx + topHalf, rimY)
-                    lineTo(cx + bottomHalf, bottom); lineTo(cx - bottomHalf, bottom); close()
-                }
-                drawPath(front, bg)
-                fun halfAt(y: Float) = topHalf + (bottomHalf - topHalf) * ((y - rimY) / (bottom - rimY))
-                if (dotStyle) {
-                    // Weave as a staggered dot grid, every other dot dimmer.
-                    var row = 0
-                    var y = rimY
-                    while (y <= bottom + .5f) {
-                        val half = halfAt(y)
-                        val step = 6.dp.toPx()
-                        var x = -half + (if (row % 2 == 0) 0f else step / 2f)
-                        var col = 0
-                        while (x <= half + .5f) {
-                            val strongDot = row == 0 || (row + col) % 2 == 0
-                            drawCircle(ink.copy(alpha = if (strongDot) 1f else .45f), (if (row == 0) 1.3f else 1f).dp.toPx(), Offset(cx + x, y))
-                            x += step; col++
-                        }
-                        y += 5.dp.toPx(); row++
-                    }
-                } else {
-                    drawPath(front, ink, style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
-                    drawLine(ink, Offset(cx - topHalf - 2.dp.toPx(), rimY), Offset(cx + topHalf + 2.dp.toPx(), rimY), 2.4.dp.toPx(), StrokeCap.Round)
-                    val weave = ink.copy(alpha = .5f)
-                    for (k in 1..2) {
-                        val y = rimY + (bottom - rimY) * k / 3f
-                        drawLine(weave, Offset(cx - halfAt(y), y), Offset(cx + halfAt(y), y), 1.dp.toPx())
-                    }
-                    for (k in 1..6) {
-                        val f = k / 7f
-                        drawLine(weave, Offset(cx - topHalf + 2f * topHalf * f, rimY), Offset(cx - bottomHalf + 2f * bottomHalf * f, bottom), 1.dp.toPx())
-                    }
-                }
-
-                // Bow on the handle once every goal is done.
-                if (complete) {
-                    val bloom = if (c < 1f) easeOutBack((c / .45f).coerceIn(0f, 1f)).coerceAtLeast(0f) else 1f
-                    val knot = Offset(cx, handleTop)
-                    val loop = 6.dp.toPx() * bloom
-                    for (side in floatArrayOf(-1f, 1f)) {
-                        val loopCenter = knot + Offset(side * loop * .95f, 0f)
-                        rotate(side * 20f, loopCenter) {
-                            if (dotStyle) for (k in 0 until 8) {
-                                val a = k * 2f * PI_F / 8
-                                drawCircle(accent, 1.1.dp.toPx(), loopCenter + Offset(cos(a) * loop, sin(a) * loop * .6f))
-                            } else drawOval(accent, topLeft = loopCenter - Offset(loop, loop * .6f), size = Size(loop * 2f, loop * 1.2f),
-                                style = Stroke(1.6.dp.toPx()))
-                        }
-                        val tail = knot + Offset(side * loop * .7f, loop * 1.5f)
-                        if (dotStyle) { drawCircle(accent, 1.dp.toPx(), (knot + tail) / 2f); drawCircle(accent, 1.dp.toPx(), tail) }
-                        else drawLine(accent, knot, tail, 1.6.dp.toPx(), StrokeCap.Round)
-                    }
-                    drawCircle(accent, 2.2.dp.toPx() * bloom, knot)
-                    if (c < 1f) celebrationSparks(Offset(cx, rimY - 30.dp.toPx()), c, ink, accent)
-                }
-            }
-        }
-    }
-}
-
-/** Summer: every goal adds a scoop to the sundae; the last goal drops a cherry on top. */
-@Composable
-internal fun ProgressSundae(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
-    val (fill, celebration) = rememberGoalProgress(done, total)
-    val glow = rememberStepGlow(done)
-    val dotStyle = LocalDotHeadings.current
-    val complete = total > 0 && done >= total
-    val palette = NPlannerAppearance.palette
-    val ink = palette.foreground
-    val muted = palette.muted
-    val accent = palette.accent
-    val bg = palette.background
-    val track = npNeutral(0xFF3A3A3A)
-    Column(Modifier.fillMaxWidth()) {
-        GoalProgressHeader(done, total, ndot, animateCount)
-        Spacer(Modifier.height(8.dp))
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            val n = total.coerceIn(1, 6)
-            val lit = if (total == 0) n.toFloat() else fill.value / total.coerceAtLeast(1) * n
-            val cx = size.width / 2f
-            val footY = size.height - 4.dp.toPx()
-            val stemTop = size.height - 22.dp.toPx()
-            val rimY = size.height - 52.dp.toPx()
-            val rimHalf = 46.dp.toPx()
-            val r = 13.dp.toPx()
-            // Scoop pyramid 3 + 2 + 1, bottom row centre-out.
-            val slots = listOf(Offset(cx, rimY - 2.dp.toPx()), Offset(cx - 24.dp.toPx(), rimY - 2.dp.toPx()), Offset(cx + 24.dp.toPx(), rimY - 2.dp.toPx()),
-                Offset(cx - 12.dp.toPx(), rimY - 21.dp.toPx()), Offset(cx + 12.dp.toPx(), rimY - 21.dp.toPx()),
-                Offset(cx, rimY - 40.dp.toPx()))
-            val g = glow.value
-            val newest = (lit.toInt() - 1).coerceAtLeast(0)
-
-            fun scoop(i: Int) {
-                val home = slots[i]
-                val v = (lit - i).coerceIn(0f, 1f)
-                if (v <= 0f) {
-                    if (dotStyle) for (k in 0 until 12) {
-                        val a = k * 2f * PI_F / 12
-                        drawCircle(track, .8.dp.toPx(), home + Offset(cos(a), sin(a)) * r)
-                    } else drawCircle(track.copy(alpha = .6f), r, home, style = Stroke(.8.dp.toPx()))
-                    return
-                }
-                val drop = (1f - easeOutBack(v)) * 28.dp.toPx()
-                val pop = if (i == newest && g < 1f) 1f + .2f * sin(g * PI_F) else 1f
-                val center = home - Offset(0f, drop)
-                val rr = r * pop
-                // Two flavours: light and grey.
-                val color = (if (i % 2 == 0) ink else muted).copy(alpha = v)
-                if (dotStyle) {
-                    for (k in 0 until 14) {
-                        val a = k * 2f * PI_F / 14
-                        drawCircle(color, 1.2.dp.toPx(), center + Offset(cos(a), sin(a)) * (rr * .9f))
-                    }
-                    for (k in 0 until 7) {
-                        val a = k * 2f * PI_F / 7 + .3f
-                        drawCircle(color.copy(alpha = color.alpha * .6f), 1.dp.toPx(), center + Offset(cos(a), sin(a)) * (rr * .5f))
-                    }
-                    drawCircle(color.copy(alpha = color.alpha * .6f), 1.dp.toPx(), center)
-                } else {
-                    // A thin background ring keeps neighbouring scoops apart.
-                    drawCircle(bg, rr + 1.4.dp.toPx(), center)
-                    drawCircle(color, rr, center)
-                    for (k in -2..2) drawCircle(color, rr * .26f, center + Offset(k * rr * .36f, rr * .8f))
-                }
-            }
-
-            for (i in 0 until minOf(n, 3)) scoop(i)
-
-            // Glass: bowl filled with the background so the bottom scoops sit inside it, then stem and foot.
-            val bowl = Path().apply {
-                moveTo(cx - rimHalf, rimY)
-                cubicTo(cx - rimHalf + 2.dp.toPx(), rimY + 24.dp.toPx(), cx - 18.dp.toPx(), stemTop, cx, stemTop)
-                cubicTo(cx + 18.dp.toPx(), stemTop, cx + rimHalf - 2.dp.toPx(), rimY + 24.dp.toPx(), cx + rimHalf, rimY)
-                close()
-            }
-            drawPath(bowl, bg)
-            if (dotStyle) {
-                fun bowlPoint(s: Float, side: Float): Offset {
-                    // Cubic Bezier of one bowl half, s = 0 at the rim.
-                    val p0 = Offset(cx + side * rimHalf, rimY)
-                    val p1 = Offset(cx + side * (rimHalf - 2.dp.toPx()), rimY + 24.dp.toPx())
-                    val p2 = Offset(cx + side * 18.dp.toPx(), stemTop)
-                    val p3 = Offset(cx, stemTop)
-                    val u = 1f - s
-                    return p0 * (u * u * u) + p1 * (3f * u * u * s) + p2 * (3f * u * s * s) + p3 * (s * s * s)
-                }
-                for (side in floatArrayOf(-1f, 1f)) for (k in 0..10) drawCircle(ink, 1.1.dp.toPx(), bowlPoint(k / 10f, side))
-                var x = -rimHalf
-                while (x <= rimHalf + .5f) { drawCircle(ink, 1.2.dp.toPx(), Offset(cx + x, rimY)); x += 5.dp.toPx() }
-                var y = stemTop
-                while (y <= footY) { drawCircle(ink, 1.1.dp.toPx(), Offset(cx, y)); y += 4.dp.toPx() }
-                for (k in -4..4) drawCircle(ink, 1.1.dp.toPx(), Offset(cx + k * 4.dp.toPx(), footY))
-            } else {
-                drawPath(bowl, ink, style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
-                drawLine(ink, Offset(cx, stemTop), Offset(cx, footY), 1.6.dp.toPx(), StrokeCap.Round)
-                drawLine(ink, Offset(cx - 16.dp.toPx(), footY), Offset(cx + 16.dp.toPx(), footY), 1.8.dp.toPx(), StrokeCap.Round)
-                // Glass highlight.
-                drawArc(ink.copy(alpha = .35f), 110f, 50f, false, Offset(cx - rimHalf + 8.dp.toPx(), rimY - 10.dp.toPx()),
-                    Size(30.dp.toPx(), 30.dp.toPx()), style = Stroke(1.dp.toPx(), cap = StrokeCap.Round))
-            }
-
-            for (i in 3 until n) scoop(i)
-
-            // Cherry on the highest scoop once every goal is done.
-            if (complete) {
-                val c = celebration.value
-                val top = slots.take(n).minWithOrNull(compareBy<Offset> { it.y }.thenBy { abs(it.x - cx) }) ?: slots[0]
-                val land = if (c < 1f) easeOutBack((c / .45f).coerceIn(0f, 1f)) else 1f
-                val cherry = top - Offset(0f, r + 4.dp.toPx() + (1f - land) * 40.dp.toPx())
-                val cr = 5.dp.toPx()
-                val stemEnd = cherry + Offset(5.dp.toPx(), -9.dp.toPx())
-                if (dotStyle) {
-                    for (k in 0 until 8) {
-                        val a = k * 2f * PI_F / 8
-                        drawCircle(accent, 1.1.dp.toPx(), cherry + Offset(cos(a), sin(a)) * cr)
-                    }
-                    drawCircle(accent, 1.4.dp.toPx(), cherry)
-                    for (k in 1..3) drawCircle(ink, .9.dp.toPx(), cherry + (stemEnd - cherry) * (k / 3f) + Offset(0f, -cr * .3f))
-                } else {
-                    val stem = Path().apply {
-                        moveTo(cherry.x, cherry.y - cr * .8f)
-                        quadraticTo(cherry.x + 1.dp.toPx(), stemEnd.y + 2.dp.toPx(), stemEnd.x, stemEnd.y)
-                    }
-                    drawPath(stem, ink, style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
-                    drawCircle(accent, cr, cherry)
-                    drawCircle(bg.copy(alpha = .5f), 1.2.dp.toPx(), cherry + Offset(-cr * .35f, -cr * .35f))
-                }
-                if (c < 1f) celebrationSparks(cherry, c, ink, accent)
-            }
-        }
-    }
-}
-
-/** Small tile previews for the progress style picker. */
-@Composable
-internal fun MiniEasterBasket(filled: Color, track: Color) {
-    Canvas(Modifier.width(36.dp).height(28.dp)) {
-        val cx = size.width / 2f
-        val rimY = size.height * .58f
-        for (k in -1..1) drawOval(if (k == 1) track else filled, topLeft = Offset(cx + k * 8.dp.toPx() - 3.5.dp.toPx(), rimY - 7.dp.toPx()),
-            size = Size(7.dp.toPx(), 9.dp.toPx()))
-        val front = Path().apply {
-            moveTo(cx - 15.dp.toPx(), rimY); lineTo(cx + 15.dp.toPx(), rimY)
-            lineTo(cx + 11.dp.toPx(), size.height - 1.dp.toPx()); lineTo(cx - 11.dp.toPx(), size.height - 1.dp.toPx()); close()
-        }
-        drawPath(front, filled, style = Stroke(1.4.dp.toPx(), join = StrokeJoin.Round))
-        drawArc(filled, 180f, 180f, false, Offset(cx - 11.dp.toPx(), 1.dp.toPx()), Size(22.dp.toPx(), (rimY - 1.dp.toPx()) * 2f),
-            style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
-    }
-}
-
-@Composable
-internal fun MiniSundae(filled: Color, track: Color) {
-    Canvas(Modifier.width(30.dp).height(28.dp)) {
-        val cx = size.width / 2f
-        val rimY = size.height * .52f
-        drawCircle(filled, 5.dp.toPx(), Offset(cx - 5.dp.toPx(), rimY - 2.dp.toPx()))
-        drawCircle(filled, 5.dp.toPx(), Offset(cx + 5.dp.toPx(), rimY - 2.dp.toPx()))
-        drawCircle(track, 5.dp.toPx(), Offset(cx, rimY - 9.dp.toPx()))
-        val bowl = Path().apply {
-            moveTo(cx - 12.dp.toPx(), rimY)
-            quadraticTo(cx, rimY + 18.dp.toPx(), cx + 12.dp.toPx(), rimY)
-            close()
-        }
-        drawPath(bowl, filled, style = Stroke(1.4.dp.toPx(), join = StrokeJoin.Round))
-        drawLine(filled, Offset(cx, rimY + 9.dp.toPx()), Offset(cx, size.height - 1.dp.toPx()), 1.4.dp.toPx())
-        drawLine(filled, Offset(cx - 6.dp.toPx(), size.height - 1.dp.toPx()), Offset(cx + 6.dp.toPx(), size.height - 1.dp.toPx()), 1.4.dp.toPx(), StrokeCap.Round)
-    }
-}
-
 // ---------- Settings ----------
 
-/** User setting: seasonal effects on/off and the birthday for the confetti. */
+/** User setting: the birthday for the confetti. */
 @Composable
-internal fun NpSeasonSettings(state: NpSeasonState, ndot: FontFamily) {
+internal fun NpBirthdaySettings(state: NpSeasonState) {
     val palette = NPlannerAppearance.palette
-    var pickBirthday by remember { mutableStateOf(false) }
-    Surface(color = palette.panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            val title = npString(R.string.np_season_title)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(title, color = palette.foreground, fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(4.dp))
-                    Text(npString(R.string.np_season_desc), color = palette.muted, fontSize = NpType.Caption, lineHeight = 16.sp)
-                }
-                Switch(checked = state.enabled, onCheckedChange = { state.updateEnabled(it) },
-                    modifier = Modifier.semantics { contentDescription = title })
+    var editing by remember { mutableStateOf(false) }
+    Surface(color = palette.panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = npHapticClick { editing = true }).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(npString(R.string.np_season_birthday_label), color = palette.foreground, fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(4.dp))
+                val pattern = if (npLocale().language == "de") "d. MMMM yyyy" else "MMMM d, yyyy"
+                Text(state.birthday?.format(DateTimeFormatter.ofPattern(pattern, npLocale())) ?: npString(R.string.np_season_birthday_none),
+                    color = palette.muted, fontSize = NpType.Caption)
+                Text(npString(R.string.np_season_birthday_desc), color = palette.muted, fontSize = NpType.Caption, lineHeight = 16.sp)
             }
+            if (state.birthday != null) NpDialogButton(onClick = { state.updateBirthday(null) }, kind = NpButtonKind.Quiet,
+                label = npString(R.string.np_season_birthday_remove))
+        }
+    }
+    if (editing) NpBirthdayDialog(state.birthday, onDismiss = { editing = false }) { picked ->
+        state.updateBirthday(picked)
+        editing = false
+    }
+}
+
+/** Birthday entry with three wheels (day, month, year), faster than paging through a calendar. */
+@Composable
+private fun NpBirthdayDialog(initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    val palette = NPlannerAppearance.palette
+    val thisYear = LocalDate.now().year
+    val firstYear = 1900
+    val start = initial ?: LocalDate.of(2000, 1, 1)
+    val day = rememberLazyListState(initialFirstVisibleItemIndex = start.dayOfMonth - 1)
+    val month = rememberLazyListState(initialFirstVisibleItemIndex = start.monthValue - 1)
+    val year = rememberLazyListState(initialFirstVisibleItemIndex = (start.year - firstYear).coerceIn(0, thisYear - firstYear))
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = palette.panel, shape = NpRadius.Large) {
+            Column(Modifier.padding(22.dp)) {
+                NpDialogTitle(npString(R.string.np_season_birthday_label))
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SetNumberWheel(npString(R.string.np_season_day), day, 31, Modifier.weight(1f)) { (it + 1).toString() }
+                    SetNumberWheel(npString(R.string.np_season_month), month, 12, Modifier.weight(1.2f)) {
+                        java.time.Month.of(it + 1).getDisplayName(java.time.format.TextStyle.SHORT, npLocale()).trimEnd('.')
+                    }
+                    SetNumberWheel(npString(R.string.np_season_year), year, thisYear - firstYear + 1, Modifier.weight(1.4f)) { (firstYear + it).toString() }
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    NpDialogButton(onClick = onDismiss, kind = NpButtonKind.Quiet, label = npString(R.string.np_07af7cb30fca))
+                    NpDialogButton(onClick = {
+                        val ym = YearMonth.of(firstYear + centeredWheelIndex(year), centeredWheelIndex(month) + 1)
+                        // 31 in a shorter month becomes its last day.
+                        onPick(ym.atDay((centeredWheelIndex(day) + 1).coerceAtMost(ym.lengthOfMonth())))
+                    }, kind = NpButtonKind.Primary, label = npString(R.string.np_594308426372))
+                }
+            }
+        }
+    }
+}
+
+/** Developer section "Effekte": folds open; every effect gets Auto / On / Off, and several can run at once. */
+@Composable
+internal fun NpEffectsDevSettings(state: NpSeasonState, snowMode: WinterSnowMode, onSnowModeChange: (WinterSnowMode) -> Unit) {
+    val palette = NPlannerAppearance.palette
+    var open by rememberSaveable { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "effects_chevron")
+    Surface(color = palette.panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Column {
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).clickable(onClick = npHapticClick { pickBirthday = true }),
+                Modifier.fillMaxWidth().clickable(onClick = npHapticClick { open = !open }).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(npString(R.string.np_season_birthday_label), color = palette.foreground, fontSize = NpType.Body)
-                    Text(state.birthday?.format(DateTimeFormatter.ofPattern(if (npLocale().language == "de") "d. MMMM" else "MMMM d", npLocale()))
-                        ?: npString(R.string.np_season_birthday_none), color = palette.muted, fontSize = NpType.Caption)
+                    Text(npString(R.string.np_season_effects_title), color = palette.foreground, fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(npString(R.string.np_season_effects_desc), color = palette.muted, fontSize = NpType.Caption, lineHeight = 16.sp)
                 }
-                if (state.birthday != null) NpDialogButton(onClick = { state.updateBirthday(null) }, kind = NpButtonKind.Quiet,
-                    label = npString(R.string.np_season_birthday_remove))
+                val ink = palette.foreground
+                Canvas(Modifier.size(20.dp).graphicsLayer { rotationZ = turn }) {
+                    val w = size.width
+                    drawLine(ink, Offset(w * .25f, w * .4f), Offset(w * .5f, w * .65f), 1.6.dp.toPx(), StrokeCap.Round)
+                    drawLine(ink, Offset(w * .5f, w * .65f), Offset(w * .75f, w * .4f), 1.6.dp.toPx(), StrokeCap.Round)
+                }
             }
-        }
-    }
-    if (pickBirthday) {
-        // Only month and day count; the picker starts in the current year.
-        val today = LocalDate.now()
-        val start = state.birthday?.atYear(today.year) ?: today
-        NpDatePickerDialog(start, LocalDate.of(today.year, 1, 1), ndot, onDismiss = { pickBirthday = false }) { picked ->
-            state.updateBirthday(MonthDay.from(picked))
-            pickBirthday = false
+            AnimatedVisibility(open, enter = expandVertically(), exit = shrinkVertically()) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val labels = listOf(npString(R.string.np_season_auto), npString(R.string.np_99690d58d4ab), npString(R.string.np_6997e3eb2872))
+                    EffectModeRow(npString(R.string.np_0d3ca969fdf9), labels, snowMode.ordinal) { onSnowModeChange(WinterSnowMode.values()[it]) }
+                    NpSeason.values().forEach { season ->
+                        EffectModeRow(npString(season.devLabel), labels, state.mode(season).ordinal) { state.setMode(season, NpEffectMode.values()[it]) }
+                    }
+                }
+            }
         }
     }
 }
 
-/** Developer switches: force each season to test its effect or progress display. */
 @Composable
-internal fun NpSeasonDevSettings(state: NpSeasonState) {
-    val palette = NPlannerAppearance.palette
-    Surface(color = palette.panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(npString(R.string.np_season_dev_title), color = palette.foreground, fontSize = NpType.BodyLarge, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(4.dp))
-            Text(npString(R.string.np_season_dev_desc), color = palette.muted, fontSize = NpType.Caption, lineHeight = 16.sp)
-            Spacer(Modifier.height(6.dp))
-            NpSeason.values().forEach { season ->
-                val label = npString(season.label)
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, color = palette.foreground, fontSize = NpType.Body, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                    Switch(checked = season in state.forced, onCheckedChange = { state.setForced(season, it) },
-                        modifier = Modifier.semantics { contentDescription = label })
-                }
+private fun EffectModeRow(label: String, choices: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = NPlannerAppearance.palette.foreground, fontSize = NpType.Body)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices.forEachIndexed { index, choice ->
+                ChoiceChip(choice, selected == index, Modifier.weight(1f)) { onSelect(index) }
             }
         }
     }
