@@ -159,7 +159,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.18"
+internal const val NPLANNER_VERSION = "0.99.19"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -653,27 +653,7 @@ class MainActivity : ComponentActivity() {
                 Rule(UUID.randomUUID().toString(), "30 Minuten lernen", (1..7).toSet(), createdDate = todayStr),
                 Rule(UUID.randomUUID().toString(), "Vitamine", (1..7).toSet(), createdDate = todayStr)
             )
-        } else JSONArray(raw).let { a ->
-            (0 until a.length()).map { i ->
-                val o = a.getJSONObject(i)
-                val d = o.getJSONArray("days")
-                Rule(
-                    id = o.getString("id"),
-                    name = o.getString("name"),
-                    days = (0 until d.length()).map { d.getInt(it) }.toSet(),
-                    kind = runCatching { RuleKind.valueOf(o.optString("kind", "ALLDAY")) }.getOrDefault(RuleKind.ALLDAY),
-                    timeMin = o.optInt("time", 8 * 60),
-                    everyMin = o.optInt("every", 120),
-                    fromMin = o.optInt("from", 8 * 60),
-                    toMin = o.optInt("to", 20 * 60),
-                    weeklyTarget = o.optInt("weeklyTarget", 1).coerceIn(1, 14),
-                    createdDate = o.optString("createdDate", ""),
-                    oneTimeDate = o.optString("oneTimeDate", ""),
-                    archived = o.optBoolean("archived", false),
-                    optional = o.optBoolean("optional", false)
-                )
-            }
-        }
+        } else npParseRules(raw)
 
         if (!prefs.getBoolean("migrated_sport_weekly_v1", false)) {
             val legacyGoalRaw = prefs.getString("weekly_goal", null)
@@ -986,11 +966,32 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         // Like SharedPreferences: queued writes reach the database before the app may be killed.
         NPlannerStore.flush()
+        // Home screen widgets show the new state as soon as the user is back on the home screen.
+        NpWidgets.refreshAsync(this)
+    }
+
+    /** Counts resumes, so the screens re-read goals that a widget ticked off meanwhile. */
+    private var resumeCount by mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        resumeCount++
+    }
+
+    /** Page and workout start asked for by a widget tap; null once handled. */
+    private var widgetRequest by mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasExtra(NpWidgets.EXTRA_PAGE)) widgetRequest = intent
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         NPlannerDriveBackup.applyPendingRestore(this)
         super.onCreate(savedInstanceState)
+        // A recreated activity (rotation) must not repeat a widget's request.
+        if (savedInstanceState == null && intent?.hasExtra(NpWidgets.EXTRA_PAGE) == true) widgetRequest = intent
         enableEdgeToEdge(
             navigationBarStyle = androidx.activity.SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -1091,29 +1092,11 @@ class MainActivity : ComponentActivity() {
 
         LaunchedEffect(Unit) { while (true) { date = LocalDate.now(); nowMin = minuteOfDay(); delay(30_000) } }
 
-        fun weekKey(rule: Rule, d: LocalDate = date) = "wk:${weekStartKey(d)}:${rule.id}"
-        fun weekCountKey(rule: Rule, d: LocalDate = date) = "wk_cnt:${weekStartKey(d)}:${rule.id}"
-        fun weeklyDayKey(rule: Rule, d: LocalDate = date) = "wk_day:${d}:${rule.id}"
-
-        fun doneCount(rule: Rule, d: LocalDate = date): Int = when (rule.kind) {
-            RuleKind.INTERVAL -> prefs.getInt("cnt:${d}:${rule.id}", 0).coerceIn(0, totalOf(rule))
-            RuleKind.WEEKLY -> {
-                val target = totalOf(rule)
-                if (prefs.contains(weekCountKey(rule, d))) {
-                    prefs.getInt(weekCountKey(rule, d), 0).coerceIn(0, target)
-                } else if (prefs.getBoolean(weekKey(rule, d), false)) {
-                    1
-                } else {
-                    0
-                }
-            }
-            else -> if (prefs.getBoolean("done:${d}:${rule.id}", false)) 1 else 0
-        }
-
-        fun doneTodayForWeekly(rule: Rule, d: LocalDate = date): Boolean =
-            prefs.getBoolean(weeklyDayKey(rule, d), false)
-
-        fun oneTimeDue(rule: Rule): LocalDate? = rule.oneTimeDate.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        // Goal state and ticking off live in NpDay, shared with the home screen widgets.
+        fun day() = NpDay(prefs, rules, date)
+        fun doneCount(rule: Rule, d: LocalDate = date): Int = day().doneCount(rule, d)
+        fun doneTodayForWeekly(rule: Rule, d: LocalDate = date): Boolean = day().doneTodayForWeekly(rule, d)
+        fun oneTimeDue(rule: Rule): LocalDate? = day().oneTimeDue(rule)
         LaunchedEffect(date, rules) {
             val updated = rules.map { rule ->
                 if (rule.kind != RuleKind.ONE_TIME || rule.archived) rule else {
@@ -1124,65 +1107,12 @@ class MainActivity : ComponentActivity() {
             }
             if (updated != rules) { rules = updated; saveRules(updated); tick++ }
         }
-        val dailyRules = remember(rules, date, tick) {
-            rules.filter { rule ->
-                if (rule.archived || rule.kind == RuleKind.WEEKLY) false
-                else if (rule.kind == RuleKind.ONE_TIME) oneTimeDue(rule)?.let { !date.isBefore(it) } == true
-                else date.dayOfWeek.value in rule.days
-            }.sortedWith(compareBy<Rule> { if (it.kind == RuleKind.ONE_TIME && oneTimeDue(it)?.isBefore(date) == true) 0 else 1 }.thenBy { sortKey(it) })
-        }
+        val dailyRules = remember(rules, date, tick) { day().dailyRules }
         val weeklyRules = remember(rules) { rules.filter { it.kind == RuleKind.WEEKLY && !it.archived } }
 
-        fun weeklyProgressThroughDay(rule: Rule, d: LocalDate): Int {
-            val weekStart = d.minusDays((d.dayOfWeek.value - 1).toLong())
-            return (0L..(d.dayOfWeek.value - 1).toLong())
-                .count { offset -> prefs.getBoolean(weeklyDayKey(rule, weekStart.plusDays(offset)), false) }
-                .coerceIn(0, totalOf(rule))
-        }
+        fun daySnapshot(d: LocalDate): DaySnapshot = day().daySnapshot(d)
 
-        fun daySnapshot(d: LocalDate): DaySnapshot {
-            val allDailyForDay = rules.filter { r ->
-                r.kind != RuleKind.WEEKLY &&
-                    (if (r.kind == RuleKind.ONE_TIME) {
-                        val due = oneTimeDue(r)
-                        val completedOn = prefs.getString("one_time_done_date:${r.id}", "").orEmpty()
-                            .takeIf(String::isNotBlank)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                        due != null && !d.isBefore(due) && (completedOn == null || !d.isAfter(completedOn))
-                    } else d.dayOfWeek.value in r.days) &&
-                    (r.createdDate.isBlank() || r.createdDate <= d.toString())
-            }
-            val mandatoryDailyForDay = allDailyForDay.filterNot { it.optional }
-            val weeklyOnDay = if (d.isAfter(date)) emptyList() else rules.asSequence()
-                .filter { it.kind == RuleKind.WEEKLY && (it.createdDate.isBlank() || it.createdDate <= d.toString()) }
-                .mapNotNull { rule ->
-                    val checked = doneTodayForWeekly(rule, d)
-                    val paused = prefs.getBoolean("wk_skip:${d}:${rule.id}", false)
-                    if (!checked && !paused && (d != date || rule.archived)) null
-                    else CalendarWeeklyEntry(rule.id, rule.name, weeklyProgressThroughDay(rule, d),
-                        totalOf(rule), checked, paused)
-                }.toList()
-            // Flexible weekly goals are shown as x/target in the day details, but they do
-            // not decide whether the day itself is complete.
-            val doneDaily = mandatoryDailyForDay.count { doneCount(it, d) >= totalOf(it) }
-            return DaySnapshot(
-                date = d,
-                done = doneDaily,
-                total = mandatoryDailyForDay.size,
-                dailyRules = allDailyForDay,
-                weeklyEntries = weeklyOnDay
-            )
-        }
-
-        fun persistTodaySnapshot(d: LocalDate = date) {
-            val snap = daySnapshot(d)
-            val items = JSONArray()
-            snap.dailyRules.forEach { r ->
-                items.put(JSONArray().put(r.name).put(doneCount(r, d)).put(totalOf(r)).put(if (r.optional) 1 else 0))
-            }
-            snap.weeklyEntries.filter { it.checked || it.paused }.forEach { items.put(it.toSnapshotJson()) }
-            val obj = JSONObject().put("done", snap.done).put("total", snap.total).put("items", items)
-            prefs.edit().putString("snap:${d}", obj.toString()).apply()
-        }
+        fun persistTodaySnapshot(d: LocalDate = date) = day().persistTodaySnapshot(d)
 
         fun freezeHistoryBeforeRuleChange() {
             val yesterday = date.minusDays(1)
@@ -1197,93 +1127,14 @@ class MainActivity : ComponentActivity() {
                     // Enrich old aggregate-only snapshots, preserving their original totals.
                     val obj = runCatching { JSONObject(old) }.getOrNull()
                     if (obj != null && !obj.has("items")) {
-                        val snap = daySnapshot(d)
-                        val items = JSONArray()
-                        snap.dailyRules.forEach { r ->
-                            items.put(JSONArray().put(r.name).put(doneCount(r, d)).put(totalOf(r)).put(if (r.optional) 1 else 0))
-                        }
-                        snap.weeklyEntries.filter { it.checked || it.paused }.forEach { items.put(it.toSnapshotJson()) }
-                        prefs.edit().putString("snap:${d}", obj.put("items", items).toString()).apply()
+                        prefs.edit().putString("snap:${d}", obj.put("items", day().snapshotItems(daySnapshot(d), d)).toString()).apply()
                     }
                 }
                 d = d.plusDays(1)
             }
         }
 
-        fun readDayStatus(d: LocalDate): HistoryDay {
-            if (d.isAfter(date)) return HistoryDay(d, DayCompletionState.NONE)
-            val dayKey = d.toString()
-            val daily by lazy(LazyThreadSafetyMode.NONE) {
-                var done = 0
-                var total = 0
-                for (rule in rules) {
-                    if (rule.optional || rule.kind == RuleKind.WEEKLY ||
-                        (rule.createdDate.isNotBlank() && rule.createdDate > dayKey)) continue
-                    val applies = if (rule.kind == RuleKind.ONE_TIME) {
-                        val due = oneTimeDue(rule)
-                        val completedOn = prefs.getString("one_time_done_date:${rule.id}", "").orEmpty()
-                            .takeIf(String::isNotBlank)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                        due != null && !d.isBefore(due) && (completedOn == null || !d.isAfter(completedOn))
-                    } else d.dayOfWeek.value in rule.days
-                    if (!applies) continue
-                    total++
-                    if (doneCount(rule, d) >= totalOf(rule)) done++
-                }
-                done to total
-            }
-            fun hasWeeklyCheck(excluded: Set<String> = emptySet()) = rules.any { rule ->
-                rule.kind == RuleKind.WEEKLY && rule.id !in excluded &&
-                    (rule.createdDate.isBlank() || rule.createdDate <= dayKey) && doneTodayForWeekly(rule, d)
-            }
-            fun state(done: Int, total: Int, weekly: Boolean) = HistoryDay(d, when {
-                total > 0 && done >= total -> DayCompletionState.ALL
-                done > 0 || weekly -> DayCompletionState.PARTIAL
-                else -> DayCompletionState.NONE
-            }, if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f)
-            if (d.isBefore(date)) {
-                val raw = prefs.getString("snap:$dayKey", null)
-                if (raw != null) {
-                    val status = runCatching {
-                        val obj = JSONObject(raw)
-                        val rows = obj.optJSONArray("items")
-                        val savedWeeklyIds = mutableSetOf<String>()
-                        var hasDailyRows = false
-                        var weeklyChecked = false
-                        var done = 0
-                        var total = 0
-                        for (i in 0 until (rows?.length() ?: 0)) {
-                            val row = rows?.optJSONArray(i) ?: continue
-                            val name = row.optString(0)
-                            if (name.isBlank()) continue
-                            val optional = row.optInt(3) == 1
-                            val metadata = row.optJSONObject(4)
-                            when {
-                                metadata != null && metadata.optString("kind") == "weekly" -> {
-                                    savedWeeklyIds.add(metadata.optString("id"))
-                                    weeklyChecked = weeklyChecked || metadata.optBoolean("checked")
-                                }
-                                metadata == null && optional && name.endsWith(" (Wochenziel)") -> weeklyChecked = true
-                                else -> {
-                                    hasDailyRows = true
-                                    if (!optional) {
-                                        val target = row.optInt(2, 1)
-                                        done += row.optInt(1).coerceAtMost(target)
-                                        total += target
-                                    }
-                                }
-                            }
-                        }
-                        if (!hasDailyRows) {
-                            done = runCatching { obj.getInt("done") }.getOrElse { daily.first }
-                            total = runCatching { obj.getInt("total") }.getOrElse { daily.second }
-                        }
-                        state(done, total, weeklyChecked || hasWeeklyCheck(savedWeeklyIds))
-                    }.getOrNull()
-                    if (status != null) return status
-                }
-            }
-            return state(daily.first, daily.second, hasWeeklyCheck())
-        }
+        fun readDayStatus(d: LocalDate): HistoryDay = day().readDayStatus(d)
 
         fun readDaySnapshot(d: LocalDate): DaySnapshot {
             val live = daySnapshot(d)
@@ -1333,9 +1184,7 @@ class MainActivity : ComponentActivity() {
             return live
         }
 
-        fun weeklyPauseKey(rule: Rule) = "wk_skip:${date}:${rule.id}"
-
-        fun isWeeklyPaused(rule: Rule): Boolean = prefs.getBoolean(weeklyPauseKey(rule), false)
+        fun isWeeklyPaused(rule: Rule): Boolean = day().isWeeklyPaused(rule)
 
         fun currentTodayProgress() = calculateTodayProgress(
             dailyRules, weeklyRules, { doneCount(it) }, { doneTodayForWeekly(it) }, ::isWeeklyPaused
@@ -1352,105 +1201,19 @@ class MainActivity : ComponentActivity() {
             if (rewardSounds && becameDone) NPlannerChime.play(context, currentTodayProgress().done, dayFinished)
         }
 
-        fun toggleWeeklyPause(rule: Rule) {
-            if (rule.kind != RuleKind.WEEKLY || rule.archived || doneTodayForWeekly(rule)) return
-            val paused = isWeeklyPaused(rule)
-            if (!paused && doneCount(rule) >= totalOf(rule)) return
-            val wasComplete = currentTodayProgress().complete
-            val editor = prefs.edit()
-            if (paused) editor.remove(weeklyPauseKey(rule)) else editor.putBoolean(weeklyPauseKey(rule), true)
-            editor.apply()
-            persistTodaySnapshot(date)
+        fun applyToggle(result: NpToggleResult?) {
+            if (result == null) return
             tick++
-            fireFeedback(!paused, paused, !paused && !wasComplete && currentTodayProgress().complete)
+            fireFeedback(result.becameDone, result.becameUndone, result.dayFinished)
         }
 
-        fun stepWeeklyRule(rule: Rule, delta: Int) {
-            if (isWeeklyPaused(rule)) return
-            val wasDayComplete = currentTodayProgress().complete
-            val target = totalOf(rule)
-            val current = doneCount(rule)
-            val checkedToday = doneTodayForWeekly(rule)
-            val e = prefs.edit()
+        fun toggleWeeklyPause(rule: Rule) = applyToggle(day().toggleWeeklyPause(rule))
 
-            if (testMode) {
-                val next = (current + delta).coerceIn(0, target)
-                if (next == current) return
-                e.putInt(weekCountKey(rule), next)
-                e.putBoolean(weekKey(rule), next >= target)
-                if (delta > 0) {
-                    e.putBoolean(weeklyDayKey(rule), true)
-                } else if (next == 0) {
-                    e.putBoolean(weeklyDayKey(rule), false)
-                }
-                e.apply()
-                persistTodaySnapshot(date)
-                tick++
-                fireFeedback(
-                    becameDone = delta > 0,
-                    becameUndone = delta < 0,
-                    dayFinished = delta > 0 && !wasDayComplete && currentTodayProgress().complete
-                )
-            } else {
-                if (delta > 0 && !checkedToday && current < target) {
-                    val next = (current + 1).coerceIn(0, target)
-                    e.putInt(weekCountKey(rule), next)
-                    e.putBoolean(weekKey(rule), next >= target)
-                    e.putBoolean(weeklyDayKey(rule), true)
-                    e.apply()
-                    persistTodaySnapshot(date)
-                    tick++
-                    fireFeedback(
-                        becameDone = true,
-                        becameUndone = false,
-                        dayFinished = !wasDayComplete && currentTodayProgress().complete
-                    )
-                } else if (delta < 0 && checkedToday && current > 0) {
-                    val next = (current - 1).coerceIn(0, target)
-                    e.putInt(weekCountKey(rule), next)
-                    e.putBoolean(weekKey(rule), next >= target)
-                    e.putBoolean(weeklyDayKey(rule), false)
-                    e.apply()
-                    persistTodaySnapshot(date)
-                    tick++
-                    fireFeedback(becameDone = false, becameUndone = true)
-                }
-            }
-        }
+        fun stepWeeklyRule(rule: Rule, delta: Int) = applyToggle(day().stepWeeklyRule(rule, delta, testMode))
 
-        fun toggle(rule: Rule) {
-            val e = prefs.edit()
-            var becameDone = false
-            var becameUndone = false
-            when (rule.kind) {
-                RuleKind.INTERVAL -> {
-                    val c = doneCount(rule)
-                    val total = totalOf(rule)
-                    val next = if (c >= total) c - 1 else c + 1
-                    e.putInt("cnt:${date}:${rule.id}", next)
-                    becameDone = next > c
-                    becameUndone = next < c
-                }
-                RuleKind.WEEKLY -> {
-                    val checkedToday = doneTodayForWeekly(rule)
-                    stepWeeklyRule(rule, if (checkedToday) -1 else 1)
-                    return
-                }
-                else -> {
-                    val wasDone = doneCount(rule) >= totalOf(rule)
-                    e.putBoolean("done:${date}:${rule.id}", !wasDone)
-                    if (rule.kind == RuleKind.ONE_TIME) e.putString("one_time_done_date:${rule.id}", if (!wasDone) date.toString() else "")
-                    becameDone = !wasDone
-                    becameUndone = wasDone
-                }
-            }
-            val wasDayComplete = currentTodayProgress().complete
-            e.apply()
-            persistTodaySnapshot(date)
-            tick++
-            val dayFinished = becameDone && !wasDayComplete && currentTodayProgress().complete
-            fireFeedback(becameDone, becameUndone, dayFinished)
-        }
+        fun toggle(rule: Rule) = applyToggle(day().toggle(rule, testMode))
+
+        LaunchedEffect(resumeCount) { date = LocalDate.now(); nowMin = minuteOfDay(); tick++ }
 
         fun deleteRule(ruleId: String) {
             triggerHaptic(context, haptic, HapticStyle.DELETE, feedbackView)
@@ -1497,6 +1260,17 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+
+        // Workout start asked for by the training widget; handed to the training screen once it is shown.
+        var workoutStartRequest by remember { mutableStateOf<Pair<String, WorkoutLoggingMode>?>(null) }
+        LaunchedEffect(widgetRequest) {
+            val request = widgetRequest ?: return@LaunchedEffect
+            widgetRequest = null
+            val workoutId = request.getStringExtra(NpWidgets.EXTRA_WORKOUT)
+            val mode = request.getStringExtra(NpWidgets.EXTRA_MODE)?.let { m -> WorkoutLoggingMode.values().firstOrNull { it.name == m } }
+            if (workoutId != null && mode != null) workoutStartRequest = workoutId to mode
+            selectPage(request.getIntExtra(NpWidgets.EXTRA_PAGE, 0))
         }
 
         @Composable
@@ -1668,7 +1442,9 @@ class MainActivity : ComponentActivity() {
                                 workouts = ids.mapNotNull { byId[it] } + workouts.filterNot { it.id in ids }
                                 saveWorkouts(workouts)
                             },
-                            onHapticTick = { triggerHaptic(context, haptic, HapticStyle.TICK) }
+                            onHapticTick = { triggerHaptic(context, haptic, HapticStyle.TICK) },
+                            startRequest = workoutStartRequest,
+                            onStartRequestHandled = { workoutStartRequest = null }
                         )
                         else -> SetupScreen(
                             ndot = ndot,

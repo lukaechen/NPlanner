@@ -90,133 +90,139 @@ internal fun ProgressEasterBasket(done: Int, total: Int, ndot: FontFamily, anima
     Column(Modifier.fillMaxWidth()) {
         GoalProgressHeader(done, total, ndot, animateCount)
         Spacer(Modifier.height(8.dp))
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            val u = 1.dp.toPx()
-            val n = total.coerceIn(1, 12)
-            val lit = if (total == 0) n.toFloat() else fill.value / total.coerceAtLeast(1) * n
-            val cx = size.width / 2f
-            val rim = 92f * u
-            val hw = 64f * u
-            val depth = 40f * u
-            val handleTop = 6f * u
-            val c = celebration.value
-            fun bowlBottom(x: Float): Float {
-                val t = (abs(x - cx) / hw).coerceAtMost(1f)
-                return rim + depth * (1f - t.pow(2.6f)).pow(1f / 2.6f)
-            }
-            // Egg mound 5 + 4 + 3, filled centre-out from the bottom row.
-            val homes = listOf(0f, -1f, 1f, -2f, 2f).map { Offset(cx + it * 24f * u, rim - 9f * u) } +
-                listOf(-.5f, .5f, -1.5f, 1.5f).map { Offset(cx + it * 24f * u, rim - 25f * u) } +
-                listOf(0f, -1f, 1f).map { Offset(cx + it * 24f * u, rim - 40f * u) }
-            val newest = (lit.toInt() - 1).coerceAtLeast(0)
-            val g = glow.value
-            val eggs = List(n) { i ->
-                val v = (lit - i).coerceIn(0f, 1f)
-                val pop = if (i == newest && g < 1f) 1f + .25f * sin(g * PI_G) else 1f
-                Egg(homes[i] - Offset(0f, (1f - easeOutBack(v)) * 26f * u), homes[i], v, 10f * u * pop, 13f * u * pop, ((i % 3) - 1) * 9f)
-            }
-            // Four egg looks: base colour and band colour.
-            fun look(i: Int): Pair<Color, Color> = when (i % 4) { 0 -> ink to accent; 1 -> accent to ink; 2 -> ink to muted; else -> muted to accent }
-            val hx = hw - 8f * u
-            val hy = rim - handleTop
-            val bottomPts = List(51) { k -> val x = cx - hw + 2f * hw * k / 50; Offset(x, bowlBottom(x)) }
-            val bowl = Path().apply { moveTo(cx - hw, rim); bottomPts.forEach { lineTo(it.x, it.y) }; close() }
-            val bloom = if (!complete) 0f else if (c < 1f) easeOutBack((c / .45f).coerceIn(0f, 1f)).coerceAtLeast(0f) else 1f
-            val knot = Offset(cx, handleTop + 2f * u)
-            val loop = 6f * u * bloom
-
-            if (dotStyle) {
-                drawDotBasket(n, lit, complete, ink, accent, track)
-            } else {
-                // Handle: wicker with two strands.
-                drawArc(ink, 180f, 180f, false, Offset(cx - hx, rim - hy), Size(hx * 2f, hy * 2f), style = Stroke(1.6f * u, cap = StrokeCap.Round))
-                val inner = 3.5f * u
-                drawArc(ink.copy(alpha = .45f), 180f, 180f, false, Offset(cx - hx + inner, rim - hy + inner), Size((hx - inner) * 2f, (hy - inner) * 2f),
-                    style = Stroke(u, cap = StrokeCap.Round))
-                for (i in n - 1 downTo 0) {
-                    val e = eggs[i]
-                    if (e.v <= 0f) {
-                        rotate(e.tilt, e.home) {
-                            drawPath(eggPath(e.home, 10f * u, 13f * u), track, style = Stroke(.9f * u, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5f * u, 2.5f * u))))
-                        }
-                        continue
-                    }
-                    val (base, band) = look(i)
-                    rotate(e.tilt, e.center) {
-                        val egg = eggPath(e.center, e.rx, e.ry)
-                        drawPath(egg, base.copy(alpha = e.v))
-                        clipPath(egg) {
-                            val deco = (if (band == muted) bg else band).copy(alpha = .9f * e.v)
-                            val ex = e.rx
-                            val ey = e.ry
-                            val at = e.center
-                            when (i % 4) {
-                                0 -> drawPath(Path().apply {
-                                    moveTo(at.x - ex, at.y)
-                                    for (k in 1..6) lineTo(at.x - ex + k * ex / 3f, at.y + (if (k % 2 == 1) -1f else 1f) * ey * .14f)
-                                }, deco, style = Stroke(1.3f * u, join = StrokeJoin.Round))
-                                1 -> for (yy in floatArrayOf(-.12f, .22f)) drawLine(deco, Offset(at.x - ex, at.y + yy * ey), Offset(at.x + ex, at.y + yy * ey), 1.3f * u)
-                                2 -> for ((a, b) in listOf(-.4f to -.25f, .35f to -.1f, -.1f to .3f, .45f to .45f, -.5f to .55f))
-                                    drawCircle(deco, 1.3f * u, Offset(at.x + a * ex, at.y + b * ey))
-                                else -> drawLine(deco, Offset(at.x - ex, at.y + ey * .05f), Offset(at.x + ex, at.y + ey * .05f), 3f * u)
-                            }
-                            Unit
-                        }
-                        drawPath(egg, bg, style = Stroke(u))
-                    }
-                }
-                // Straw in front of the bottom eggs.
-                for (k in 0 until 22) {
-                    val x = cx - hw + 4f * u + k * (2f * hw - 8f * u) / 21f
-                    val h = (5f + ((k * 7) % 5) * 1.3f) * u
-                    val lean = ((k % 3) - 1) * 2.5f * u
-                    drawPath(Path().apply { moveTo(x, rim - 2f * u); quadraticTo(x + lean * .3f, rim - 2f * u - h * .6f, x + lean, rim - 2f * u - h) },
-                        ink.copy(alpha = .55f), style = Stroke(.9f * u, cap = StrokeCap.Round))
-                }
-                drawPath(bowl, bg)
-                clipPath(bowl) {
-                    val weave = ink.copy(alpha = .5f)
-                    for (r in 0 until 4) {
-                        val y0 = rim + 3f * u + r * (depth - 3f * u) / 4f
-                        val y1 = y0 + (depth - 3f * u) / 4f
-                        drawPath(Path().apply { moveTo(cx - hw, y1); quadraticTo(cx, y1 + 4f * u, cx + hw, y1) }, weave, style = Stroke(u))
-                        for (j in 0 until 9) {
-                            if ((j + r) % 2 == 1) continue
-                            val xa = cx - hw + (j + .25f) * 2f * hw / 9f
-                            val xb = cx - hw + (j + .75f) * 2f * hw / 9f
-                            val ym = (y0 + y1) / 2f + u
-                            drawPath(Path().apply { moveTo(xa, ym); quadraticTo((xa + xb) / 2f, ym + 1.5f * u, xb, ym) }, weave,
-                                style = Stroke(u, cap = StrokeCap.Round))
-                        }
-                    }
-                }
-                drawPath(bowl, ink, style = Stroke(1.6f * u, join = StrokeJoin.Round))
-                // Rim: rope band.
-                val rimTopLeft = Offset(cx - hw - 3f * u, rim - 3.5f * u)
-                val rimSize = Size(2f * hw + 6f * u, 7f * u)
-                drawRoundRect(bg, rimTopLeft, rimSize, CornerRadius(3.5f * u))
-                drawRoundRect(ink, rimTopLeft, rimSize, CornerRadius(3.5f * u), style = Stroke(1.6f * u))
-                val rope = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(rimTopLeft.x, rimTopLeft.y,
-                    rimTopLeft.x + rimSize.width, rimTopLeft.y + rimSize.height, CornerRadius(3.5f * u))) }
-                clipPath(rope) {
-                    var x = cx - hw - 6f * u
-                    while (x < cx + hw + 6f * u) { drawLine(ink.copy(alpha = .5f), Offset(x, rim + 3.5f * u), Offset(x + 4f * u, rim - 3.5f * u), u); x += 4f * u }
-                }
-                if (complete) {
-                    for (side in floatArrayOf(-1f, 1f)) {
-                        val o = knot + Offset(side * loop, 0f)
-                        rotate(side * 20f, o) {
-                            drawOval(accent, Offset(o.x - loop, o.y - loop * .62f), Size(loop * 2f, loop * 1.24f), style = Stroke(1.6f * u))
-                        }
-                        drawLine(accent, knot, knot + Offset(side * loop * .7f, loop * 1.6f), 1.6f * u, StrokeCap.Round)
-                    }
-                    drawCircle(accent, 2.3f * u * bloom, knot)
-                }
-            }
-            if (complete && c < 1f) celebrationSparks(Offset(cx, rim - 40f * u), c, ink, accent)
-        }
+        Canvas(Modifier.fillMaxWidth().height(140.dp)) { drawProgressEasterBasket(NpGaugeIn(done, total, fill.asState(), celebration.asState(), glow.asState(), npStill, dotStyle, ink, accent, muted, track, bg)) }
     }
 }
+
+/** Draw part of [ProgressEasterBasket], also used to render the home screen widgets. */
+internal fun DrawScope.drawProgressEasterBasket(gauge: NpGaugeIn) {
+    with(gauge) {
+    val u = 1.dp.toPx()
+    val n = total.coerceIn(1, 12)
+    val lit = if (total == 0) n.toFloat() else fill.value / total.coerceAtLeast(1) * n
+    val cx = size.width / 2f
+    val rim = 92f * u
+    val hw = 64f * u
+    val depth = 40f * u
+    val handleTop = 6f * u
+    val c = celebration.value
+    fun bowlBottom(x: Float): Float {
+        val t = (abs(x - cx) / hw).coerceAtMost(1f)
+        return rim + depth * (1f - t.pow(2.6f)).pow(1f / 2.6f)
+    }
+    // Egg mound 5 + 4 + 3, filled centre-out from the bottom row.
+    val homes = listOf(0f, -1f, 1f, -2f, 2f).map { Offset(cx + it * 24f * u, rim - 9f * u) } +
+        listOf(-.5f, .5f, -1.5f, 1.5f).map { Offset(cx + it * 24f * u, rim - 25f * u) } +
+        listOf(0f, -1f, 1f).map { Offset(cx + it * 24f * u, rim - 40f * u) }
+    val newest = (lit.toInt() - 1).coerceAtLeast(0)
+    val g = glow.value
+    val eggs = List(n) { i ->
+        val v = (lit - i).coerceIn(0f, 1f)
+        val pop = if (i == newest && g < 1f) 1f + .25f * sin(g * PI_G) else 1f
+        Egg(homes[i] - Offset(0f, (1f - easeOutBack(v)) * 26f * u), homes[i], v, 10f * u * pop, 13f * u * pop, ((i % 3) - 1) * 9f)
+    }
+    // Four egg looks: base colour and band colour.
+    fun look(i: Int): Pair<Color, Color> = when (i % 4) { 0 -> ink to accent; 1 -> accent to ink; 2 -> ink to muted; else -> muted to accent }
+    val hx = hw - 8f * u
+    val hy = rim - handleTop
+    val bottomPts = List(51) { k -> val x = cx - hw + 2f * hw * k / 50; Offset(x, bowlBottom(x)) }
+    val bowl = Path().apply { moveTo(cx - hw, rim); bottomPts.forEach { lineTo(it.x, it.y) }; close() }
+    val bloom = if (!complete) 0f else if (c < 1f) easeOutBack((c / .45f).coerceIn(0f, 1f)).coerceAtLeast(0f) else 1f
+    val knot = Offset(cx, handleTop + 2f * u)
+    val loop = 6f * u * bloom
+
+    if (dotStyle) {
+        drawDotBasket(n, lit, complete, ink, accent, track)
+    } else {
+        // Handle: wicker with two strands.
+        drawArc(ink, 180f, 180f, false, Offset(cx - hx, rim - hy), Size(hx * 2f, hy * 2f), style = Stroke(1.6f * u, cap = StrokeCap.Round))
+        val inner = 3.5f * u
+        drawArc(ink.copy(alpha = .45f), 180f, 180f, false, Offset(cx - hx + inner, rim - hy + inner), Size((hx - inner) * 2f, (hy - inner) * 2f),
+            style = Stroke(u, cap = StrokeCap.Round))
+        for (i in n - 1 downTo 0) {
+            val e = eggs[i]
+            if (e.v <= 0f) {
+                rotate(e.tilt, e.home) {
+                    drawPath(eggPath(e.home, 10f * u, 13f * u), track, style = Stroke(.9f * u, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5f * u, 2.5f * u))))
+                }
+                continue
+            }
+            val (base, band) = look(i)
+            rotate(e.tilt, e.center) {
+                val egg = eggPath(e.center, e.rx, e.ry)
+                drawPath(egg, base.copy(alpha = e.v))
+                clipPath(egg) {
+                    val deco = (if (band == muted) bg else band).copy(alpha = .9f * e.v)
+                    val ex = e.rx
+                    val ey = e.ry
+                    val at = e.center
+                    when (i % 4) {
+                        0 -> drawPath(Path().apply {
+                            moveTo(at.x - ex, at.y)
+                            for (k in 1..6) lineTo(at.x - ex + k * ex / 3f, at.y + (if (k % 2 == 1) -1f else 1f) * ey * .14f)
+                        }, deco, style = Stroke(1.3f * u, join = StrokeJoin.Round))
+                        1 -> for (yy in floatArrayOf(-.12f, .22f)) drawLine(deco, Offset(at.x - ex, at.y + yy * ey), Offset(at.x + ex, at.y + yy * ey), 1.3f * u)
+                        2 -> for ((a, b) in listOf(-.4f to -.25f, .35f to -.1f, -.1f to .3f, .45f to .45f, -.5f to .55f))
+                            drawCircle(deco, 1.3f * u, Offset(at.x + a * ex, at.y + b * ey))
+                        else -> drawLine(deco, Offset(at.x - ex, at.y + ey * .05f), Offset(at.x + ex, at.y + ey * .05f), 3f * u)
+                    }
+                    Unit
+                }
+                drawPath(egg, bg, style = Stroke(u))
+            }
+        }
+        // Straw in front of the bottom eggs.
+        for (k in 0 until 22) {
+            val x = cx - hw + 4f * u + k * (2f * hw - 8f * u) / 21f
+            val h = (5f + ((k * 7) % 5) * 1.3f) * u
+            val lean = ((k % 3) - 1) * 2.5f * u
+            drawPath(Path().apply { moveTo(x, rim - 2f * u); quadraticTo(x + lean * .3f, rim - 2f * u - h * .6f, x + lean, rim - 2f * u - h) },
+                ink.copy(alpha = .55f), style = Stroke(.9f * u, cap = StrokeCap.Round))
+        }
+        drawPath(bowl, bg)
+        clipPath(bowl) {
+            val weave = ink.copy(alpha = .5f)
+            for (r in 0 until 4) {
+                val y0 = rim + 3f * u + r * (depth - 3f * u) / 4f
+                val y1 = y0 + (depth - 3f * u) / 4f
+                drawPath(Path().apply { moveTo(cx - hw, y1); quadraticTo(cx, y1 + 4f * u, cx + hw, y1) }, weave, style = Stroke(u))
+                for (j in 0 until 9) {
+                    if ((j + r) % 2 == 1) continue
+                    val xa = cx - hw + (j + .25f) * 2f * hw / 9f
+                    val xb = cx - hw + (j + .75f) * 2f * hw / 9f
+                    val ym = (y0 + y1) / 2f + u
+                    drawPath(Path().apply { moveTo(xa, ym); quadraticTo((xa + xb) / 2f, ym + 1.5f * u, xb, ym) }, weave,
+                        style = Stroke(u, cap = StrokeCap.Round))
+                }
+            }
+        }
+        drawPath(bowl, ink, style = Stroke(1.6f * u, join = StrokeJoin.Round))
+        // Rim: rope band.
+        val rimTopLeft = Offset(cx - hw - 3f * u, rim - 3.5f * u)
+        val rimSize = Size(2f * hw + 6f * u, 7f * u)
+        drawRoundRect(bg, rimTopLeft, rimSize, CornerRadius(3.5f * u))
+        drawRoundRect(ink, rimTopLeft, rimSize, CornerRadius(3.5f * u), style = Stroke(1.6f * u))
+        val rope = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(rimTopLeft.x, rimTopLeft.y,
+            rimTopLeft.x + rimSize.width, rimTopLeft.y + rimSize.height, CornerRadius(3.5f * u))) }
+        clipPath(rope) {
+            var x = cx - hw - 6f * u
+            while (x < cx + hw + 6f * u) { drawLine(ink.copy(alpha = .5f), Offset(x, rim + 3.5f * u), Offset(x + 4f * u, rim - 3.5f * u), u); x += 4f * u }
+        }
+        if (complete) {
+            for (side in floatArrayOf(-1f, 1f)) {
+                val o = knot + Offset(side * loop, 0f)
+                rotate(side * 20f, o) {
+                    drawOval(accent, Offset(o.x - loop, o.y - loop * .62f), Size(loop * 2f, loop * 1.24f), style = Stroke(1.6f * u))
+                }
+                drawLine(accent, knot, knot + Offset(side * loop * .7f, loop * 1.6f), 1.6f * u, StrokeCap.Round)
+            }
+            drawCircle(accent, 2.3f * u * bloom, knot)
+        }
+    }
+    if (complete && c < 1f) celebrationSparks(Offset(cx, rim - 40f * u), c, ink, accent)
+}
+}
+
 
 // ---------- Sundae ----------
 
@@ -236,15 +242,21 @@ internal fun ProgressSundae(done: Int, total: Int, ndot: FontFamily, animateCoun
     Column(Modifier.fillMaxWidth()) {
         GoalProgressHeader(done, total, ndot, animateCount)
         Spacer(Modifier.height(8.dp))
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            if (dotStyle) {
-                drawDotSundae(total, fill.value, complete, ink, muted, accent, track)
-                if (complete && celebration.value < 1f) celebrationSparks(Offset(size.width / 2f, size.height - 110.dp.toPx()), celebration.value, ink, accent)
-            }
-            else drawLineSundae(total, fill.value, celebration.value, glow.value, complete, ink, muted, accent, bg, track)
-        }
+        Canvas(Modifier.fillMaxWidth().height(140.dp)) { drawProgressSundae(NpGaugeIn(done, total, fill.asState(), celebration.asState(), glow.asState(), npStill, dotStyle, ink, accent, muted, track, bg)) }
     }
 }
+
+/** Draw part of [ProgressSundae], also used to render the home screen widgets. */
+internal fun DrawScope.drawProgressSundae(gauge: NpGaugeIn) {
+    with(gauge) {
+    if (dotStyle) {
+        drawDotSundae(total, fill.value, complete, ink, muted, accent, track)
+        if (complete && celebration.value < 1f) celebrationSparks(Offset(size.width / 2f, size.height - 110.dp.toPx()), celebration.value, ink, accent)
+    }
+    else drawLineSundae(total, fill.value, celebration.value, glow.value, complete, ink, muted, accent, bg, track)
+}
+}
+
 
 /** NType sundae: filled scoops in a stroked coupe glass. */
 private fun DrawScope.drawLineSundae(total: Int, fill: Float, c: Float, g: Float, complete: Boolean,

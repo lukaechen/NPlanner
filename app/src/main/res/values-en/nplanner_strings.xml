@@ -696,4 +696,23 @@
     <string name="np_font_source_ntype" formatted="false">"NType 82 · © Nothing / Colophon Foundry. Not covered by the app licence."</string>
     <string name="np_font_source_ndot" formatted="false">"Ndot 47 · Fan font by Interactivate, SIL OFL 1.1. Not made by Nothing."</string>
     <string name="np_font_source_literata" formatted="false">"Literata · © The Literata Project Authors, SIL OFL 1.1."</string>
+    <string name="np_widget_progress_name">Daily progress</string>
+    <string name="np_widget_progress_desc">Today\'s progress display.</string>
+    <string name="np_widget_tasks_name">Today\'s tasks</string>
+    <string name="np_widget_tasks_desc">All of today\'s tasks, tick them off right here.</string>
+    <string name="np_widget_next_name">Next task</string>
+    <string name="np_widget_next_desc">The next task that is due, with a check button.</string>
+    <string name="np_widget_history_name">History</string>
+    <string name="np_widget_history_desc">Your recent days as dots.</string>
+    <string name="np_widget_training_name">Training</string>
+    <string name="np_widget_training_desc">Next workout, start it live or as a log.</string>
+    <string name="np_widget_next_caption">UP NEXT</string>
+    <string name="np_widget_then">Then</string>
+    <string name="np_widget_all_done">All done</string>
+    <string name="np_widget_empty">No tasks today</string>
+    <string name="np_widget_full_days">%1$d/%2$d full</string>
+    <string name="np_widget_live">Live</string>
+    <string name="np_widget_log">Log</string>
+    <string name="np_widget_resume">Resume</string>
+    <string name="np_widget_no_workouts">No workouts yet</string>
 </resources>

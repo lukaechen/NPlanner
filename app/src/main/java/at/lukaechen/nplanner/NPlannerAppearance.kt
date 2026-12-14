@@ -91,6 +91,8 @@ internal object NPlannerAppearance {
             ?: if (base.resources.configuration.locales[0].language == "de") "de" else "en"
         applyPalette(if (mode == "auto") dark else mode == "dark")
     }
+    /** Widgets can run before the app was opened in this process. */
+    fun ensureInitialized(base: Context) { if (!::context.isInitialized) initialize(base) }
     fun applyPalette(dark: Boolean) {
         val next = if (dark) darkPalette else lightPalette
         if (palette != next) palette = next

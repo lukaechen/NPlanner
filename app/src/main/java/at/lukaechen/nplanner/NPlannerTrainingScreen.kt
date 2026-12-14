@@ -283,7 +283,9 @@ internal fun TrainingScreen(
     onDeleteSessionLogs: (Set<String>) -> Unit,
     onEditCompletedLog: (ExerciseLog) -> Unit,
     onReorderWorkouts: (List<String>) -> Unit,
-    onHapticTick: () -> Unit
+    onHapticTick: () -> Unit,
+    startRequest: Pair<String, WorkoutLoggingMode>? = null,
+    onStartRequestHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
     // 0 = Workouts (Hauptfokus), 1 = Uebungen, 2 = Rekorde
@@ -454,6 +456,12 @@ internal fun TrainingScreen(
             amrapWorkoutId = id
             sessionPrefs.edit().putString("amrap_workout", id).apply()
         }
+    }
+    // A tap on Live or Log in the training widget starts that workout here, like the buttons on its card.
+    LaunchedEffect(startRequest) {
+        val (id, mode) = startRequest ?: return@LaunchedEffect
+        onStartRequestHandled()
+        if (workouts.any { it.id == id }) beginWorkout(id, mode)
     }
     fun finishWorkout() {
         val finishedWorkout = workouts.firstOrNull { it.id == activeWorkoutSessionId }
