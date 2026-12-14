@@ -555,8 +555,8 @@ internal fun WinterSnowOverlay(glyphStyle: Boolean, modifier: Modifier = Modifie
 internal fun SetupScreen(
     ndot: FontFamily,
     rules: List<Rule>,
-    useDotHeadings: Boolean,
-    onHeadingStyleChange: (Boolean) -> Unit,
+    headingFont: String,
+    onHeadingFontChange: (String) -> Unit,
     progressStyle: String,
     animateCount: Boolean,
     onAnimateCountChange: (Boolean) -> Unit,
@@ -734,17 +734,24 @@ internal fun SetupScreen(
                     Text(npString(R.string.np_ed3994287ff4), fontSize = NpType.Caption, color = Muted, lineHeight = 16.sp)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(false to npString(R.string.np_2cc58a112d0a), true to npString(R.string.np_db4262bdee36)).forEach { (dot, label) ->
+                        listOf(
+                            "ntype" to npString(R.string.np_2cc58a112d0a),
+                            "grotesk" to npString(R.string.np_spacegrotesk),
+                            "ndot" to npString(R.string.np_db4262bdee36)
+                        ).forEach { (font, label) ->
                             Surface(
-                                modifier = Modifier.weight(1f).clickable { onHeadingStyleChange(dot) },
-                                color = if (useDotHeadings == dot) White else Panel2,
+                                modifier = Modifier.weight(1f).clickable { onHeadingFontChange(font) },
+                                color = if (headingFont == font) White else Panel2,
                                 shape = NpRadius.Small
                             ) {
                                 Text(
-                                    text = (if (useDotHeadings == dot) "✓  " else "") + label,
-                                    color = if (useDotHeadings == dot) Bg else White,
+                                    // Three options: no check mark, the white fill marks the choice.
+                                    text = label,
+                                    color = if (headingFont == font) Bg else White,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
                                     fontSize = NpType.Body,
-                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp)
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp)
                                 )
                             }
                         }

@@ -692,4 +692,5 @@
     <string name="np_update_later" formatted="false">"Later"</string>
     <string name="np_update_dialog_text" formatted="false">"NPlanner %1$s is ready on GitHub. Installed is %2$s. Your data stays in place."</string>
     <string name="np_update_permission_hint" formatted="false">"The first time, Android asks whether NPlanner may install apps. Allow it, come back and tap Install again."</string>
+    <string name="np_spacegrotesk" formatted="false">"Grotesk"</string>
 </resources>

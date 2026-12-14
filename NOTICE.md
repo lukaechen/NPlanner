@@ -31,6 +31,12 @@ Teile stammen von Dritten und behalten ihre eigene Lizenz.
   nicht an Dritte weitergegeben werden. Bezogen über onlinewebfonts.com; die
   Seite nennt dieselben Bedingungen („Demo font only; contact the author for
   commercial use“) und keine eigene Weitergabe-Erlaubnis.
+- `space_grotesk.ttf`: „Space Grotesk“ (variable Schrift `SpaceGrotesk[wght].ttf`),
+  Copyright 2020 The Space Grotesk Project Authors,
+  https://github.com/floriankarsten/space-grotesk, bezogen aus
+  https://github.com/google/fonts/tree/main/ofl/spacegrotesk. Lizenz SIL Open
+  Font License 1.1, Lizenztext:
+  [licenses/OFL-1.1-space_grotesk.txt](licenses/OFL-1.1-space_grotesk.txt).
 
 ## Marken
 
