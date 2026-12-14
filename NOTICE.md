@@ -28,7 +28,9 @@ Teile stammen von Dritten und behalten ihre eigene Lizenz.
 - `ntype_82.ttf`: „NType 82“, Copyright © Nothing, Colophon Foundry. Alle Rechte
   bei Nothing. Die Schrift ist **nicht** Teil der Lizenz dieses Projekts. Laut
   Lizenzhinweis in der Datei darf sie nur für Nothing-Markenmaterial genutzt und
-  nicht an Dritte weitergegeben werden.
+  nicht an Dritte weitergegeben werden. Bezogen über onlinewebfonts.com; die
+  Seite nennt dieselben Bedingungen („Demo font only; contact the author for
+  commercial use“) und keine eigene Weitergabe-Erlaubnis.
 
 ## Marken
 
