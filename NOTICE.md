@@ -1,7 +1,8 @@
 # Hinweise zu Fremdinhalten
 
 NPlanner steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE).
-Diese Lizenz gilt nur für Lukes eigenen Code und eigene Inhalte. Die folgenden
+Diese Lizenz gilt nur für eigenen Code und eigene Inhalte von Luke
+(GitHub: [lukaechen](https://github.com/lukaechen)). Die folgenden
 Teile stammen von Dritten und behalten ihre eigene Lizenz.
 
 ## Sternbild-Daten (`app/src/main/java/at/lukaechen/nplanner/NPlannerConstellations.kt`)
