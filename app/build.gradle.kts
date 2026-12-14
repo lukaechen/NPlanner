@@ -13,8 +13,13 @@ android {
         applicationId = "at.lukaechen.nplanner"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.99.16"
+        versionName = "0.99.17"
+        // Derived from versionName (1.2.3 -> 1002003), so every build of one version has the same code and a
+        // higher version always has a higher code, no matter which branch or workflow run built it.
+        versionCode = versionName!!.split(".").map { it.toInt() }.let { (major, minor, patch) ->
+            require(minor < 1000 && patch < 1000) { "versionName-Teile muessen unter 1000 bleiben" }
+            major * 1_000_000 + minor * 1_000 + patch
+        }
     }
 
     signingConfigs {

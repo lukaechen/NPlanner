@@ -91,7 +91,7 @@ Es gibt keinen lokalen Gradle-Wrapper. Gebaut wird über GitHub Actions bei jede
 
 Benötigte Secrets: `NPLANNER_KEYSTORE_BASE64`, `NPLANNER_KEYSTORE_PASSWORD`, `NPLANNER_KEY_ALIAS`, `NPLANNER_KEY_PASSWORD`.
 
-`versionCode` entspricht der Nummer des Workflow-Laufs.
+`versionCode` wird aus `versionName` berechnet (`1.2.3` = `1002003`). Builds derselben Version haben denselben Code, eine höhere Version immer einen höheren. Deshalb gibt es keinen Downgrade-Fehler, egal von welchem Branch eine installierte APK stammt.
 
 ### In-App-Update
 `NPlannerUpdater.kt` fragt `releases/latest` der GitHub-API ab (Repo ist öffentlich, kein Token nötig), vergleicht den Tag mit `NPLANNER_VERSION` und installiert die APK über den `PackageInstaller`. Android verlangt beim ersten Mal die Erlaubnis „Unbekannte Apps installieren“ und in der Regel eine Bestätigung pro Update. Ein Update gibt es nur, wenn `versionName` angehoben wurde. Die APK muss mit demselben Schlüssel signiert sein.
