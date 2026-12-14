@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -401,18 +402,8 @@ internal fun TodayScreen(
         if (complete && !wasComplete) completionAnimationKey++
         wasComplete = complete
     }
-    val next = remember(mandatoryDaily, date, tick, nowMin) {
-        mandatoryDaily
-            .filter { count(it) < totalOf(it) }
-            .mapNotNull { r -> nextTime(r, count(r))?.let { t -> r to t } }
-            .filter { it.second >= nowMin }
-            .minByOrNull { it.second }
-    }
-    val status = when {
-        open == 0 -> npString(R.string.np_d0e1ef5286dc)
-        next != null -> npString(R.string.np_9886f3aa23b9 , fmt(next.second), next.first.name)
-        else -> npString(R.string.np_8ad305b002c2 , open, if (open == 1) npString(R.string.np_bc96c191b7dd) else npString(R.string.np_72062a54a368))
-    }
+    val next = remember(mandatoryDaily, date, tick, nowMin) { nextTimedGoal(mandatoryDaily, count, nowMin) }
+    val status = todayStatus(open, next)
 
     Screen(
         ndot = ndot,
@@ -538,6 +529,18 @@ internal fun TodayScreen(
     }
 }
 
+/** Everything a progress display draws from. The app passes its animations, the widgets fixed values. */
+internal class NpGaugeIn(
+    val done: Int, val total: Int,
+    val fill: State<Float>, val celebration: State<Float>, val glow: State<Float>, val breeze: State<Float>,
+    val dotStyle: Boolean, val ink: Color, val accent: Color, val muted: Color, val track: Color, val bg: Color
+) {
+    val complete: Boolean get() = total > 0 && done >= total
+}
+
+/** Constant 0 for animations a display does not use. */
+internal val npStill: State<Float> = mutableFloatStateOf(0f)
+
 @Composable
 internal fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount: Boolean) {
     // One animated value, read only while drawing: the bar animates without recomposing anything.
@@ -556,55 +559,62 @@ internal fun ProgressBars(done: Int, total: Int, ndot: FontFamily, animateCount:
             Text(if (completed) npString(R.string.np_595b69683dcf) else npString(R.string.np_71f43d0f0475), color = Muted, fontFamily = FontFamily.Default, fontSize = NpType.Caption, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 6.dp))
         }
         Spacer(Modifier.height(16.dp))
-        Canvas(Modifier.fillMaxWidth().height(38.dp)) {
-            val n = total.coerceAtLeast(1)
-            val gap = (if (n > 10) 4.dp else 6.dp).toPx()
-            val h = 10.dp.toPx()
-            val segW = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
-            val top = (size.height - h) / 2f
-            val corner = CornerRadius(minOf(h, segW) / 2f)
-            val lit = if (total == 0) n.toFloat() else fill.value
-            val c = celebration.value
-            val g = glow.value
-            repeat(n) { i ->
-                val left = i * (segW + gap)
-                if (g < 1f && i == done - 1) {
-                    // Soft halo around the segment that was just filled.
-                    val grow = 2.dp.toPx() + 6.dp.toPx() * g
-                    drawRoundRect(ink.copy(alpha = (1f - g) * .28f), Offset(left - grow, top - grow),
-                        Size(segW + grow * 2, h + grow * 2), CornerRadius(minOf(h, segW) / 2f + grow))
-                }
-                val f = (lit - i).coerceIn(0f, 1f)
-                val color = if (completed && c < .88f) {
-                    val phase = ((c * 8f - i * .46f) % 2f + 2f) % 2f
-                    androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
-                } else ink
-                drawRoundRect(track, Offset(left, top), Size(segW, h), corner)
-                if (f > 0f) {
-                    // Continuous fill inside the segment: no stepping, smooth at any frame rate.
-                    clipRect(left, top, left + segW * f, top + h) {
-                        drawRoundRect(color, Offset(left, top), Size(segW, h), corner)
-                    }
-                }
+        Canvas(Modifier.fillMaxWidth().height(38.dp)) { drawProgressBars(NpGaugeIn(done, total, fill.asState(), celebration.asState(), glow.asState(), npStill, false, ink, accent, Muted, track, Bg)) }
+    }
+}
+
+/** Draw part of [ProgressBars], also used to render the home screen widgets. */
+internal fun DrawScope.drawProgressBars(gauge: NpGaugeIn) {
+    with(gauge) {
+    val completed = complete
+    val n = total.coerceAtLeast(1)
+    val gap = (if (n > 10) 4.dp else 6.dp).toPx()
+    val h = 10.dp.toPx()
+    val segW = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+    val top = (size.height - h) / 2f
+    val corner = CornerRadius(minOf(h, segW) / 2f)
+    val lit = if (total == 0) n.toFloat() else fill.value
+    val c = celebration.value
+    val g = glow.value
+    repeat(n) { i ->
+        val left = i * (segW + gap)
+        if (g < 1f && i == done - 1) {
+            // Soft halo around the segment that was just filled.
+            val grow = 2.dp.toPx() + 6.dp.toPx() * g
+            drawRoundRect(ink.copy(alpha = (1f - g) * .28f), Offset(left - grow, top - grow),
+                Size(segW + grow * 2, h + grow * 2), CornerRadius(minOf(h, segW) / 2f + grow))
+        }
+        val f = (lit - i).coerceIn(0f, 1f)
+        val color = if (completed && c < .88f) {
+            val phase = ((c * 8f - i * .46f) % 2f + 2f) % 2f
+            androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
+        } else ink
+        drawRoundRect(track, Offset(left, top), Size(segW, h), corner)
+        if (f > 0f) {
+            // Continuous fill inside the segment: no stepping, smooth at any frame rate.
+            clipRect(left, top, left + segW * f, top + h) {
+                drawRoundRect(color, Offset(left, top), Size(segW, h), corner)
             }
-            if (completed && c < .82f) {
-                val burst = ((c - .18f) / .58f).coerceIn(0f, 1f)
-                repeat(20) { i ->
-                    val base = (i + .5f) / 20f
-                    val stagger = (i % 5) * .04f
-                    val q = ((burst - stagger) / (1f - stagger)).coerceIn(0f, 1f)
-                    if (q > 0f && q < 1f) {
-                        val dir = if (i % 2 == 0) -1f else 1f
-                        val x = size.width * base + sin(i * 2.1).toFloat() * q * 8.dp.toPx()
-                        val y = size.height / 2 + dir * (5.dp.toPx() + q * 14.dp.toPx())
-                        if (i % 4 == 0) drawRoundRect(accent.copy(alpha = 1f - q), Offset(x - 3.dp.toPx(), y), Size(6.dp.toPx(), 2.dp.toPx()), CornerRadius(1.dp.toPx()))
-                        else drawCircle(ink.copy(alpha = 1f - q), if (i % 3 == 0) 1.8.dp.toPx() else 1.1.dp.toPx(), Offset(x, y))
-                    }
-                }
+        }
+    }
+    if (completed && c < .82f) {
+        val burst = ((c - .18f) / .58f).coerceIn(0f, 1f)
+        repeat(20) { i ->
+            val base = (i + .5f) / 20f
+            val stagger = (i % 5) * .04f
+            val q = ((burst - stagger) / (1f - stagger)).coerceIn(0f, 1f)
+            if (q > 0f && q < 1f) {
+                val dir = if (i % 2 == 0) -1f else 1f
+                val x = size.width * base + sin(i * 2.1).toFloat() * q * 8.dp.toPx()
+                val y = size.height / 2 + dir * (5.dp.toPx() + q * 14.dp.toPx())
+                if (i % 4 == 0) drawRoundRect(accent.copy(alpha = 1f - q), Offset(x - 3.dp.toPx(), y), Size(6.dp.toPx(), 2.dp.toPx()), CornerRadius(1.dp.toPx()))
+                else drawCircle(ink.copy(alpha = 1f - q), if (i % 3 == 0) 1.8.dp.toPx() else 1.1.dp.toPx(), Offset(x, y))
             }
         }
     }
 }
+}
+
 /** Progress fill follows taps with a spring: a new tap mid-animation keeps the current speed instead of restarting. */
 internal val NpFollowSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
@@ -682,76 +692,82 @@ internal fun ProgressConstellation(done: Int, total: Int, ndot: FontFamily, anim
         GoalProgressHeader(done, total, ndot, animateCount)
         Text(npString(shape.name).uppercase(npLocale()), color = Muted, fontFamily = FontFamily.Default,
             fontSize = NpType.Caption, letterSpacing = 2.sp, modifier = Modifier.padding(top = 10.dp))
-        Canvas(Modifier.fillMaxWidth().height(112.dp).padding(top = 6.dp)) {
-            // Faint dot grid behind the stars, like a dot-matrix display.
-            val grid = 12.dp.toPx()
-            var gy = if (dotStyle) grid / 2f else size.height
-            while (gy < size.height) { var gx = grid / 2f; while (gx < size.width) { drawCircle(track.copy(alpha = .35f), .6.dp.toPx(), Offset(gx, gy)); gx += grid }; gy += grid }
-            val pad = 8.dp.toPx()
-            val bh = size.height - pad * 2
-            val bw = minOf(size.width - pad * 2, bh * 2.2f)
-            val left = (size.width - bw) / 2f
-            val pts = shape.stars.map { Offset(left + it.x * bw, pad + it.y * bh) }
-            val m = pts.size
-            // Goals map onto the stars by share, so any number of goals fills the whole figure.
-            val lit = if (total == 0) m.toFloat() else fill.value / total.coerceAtLeast(1) * m
-            fun on(i: Int) = (lit - i).coerceIn(0f, 1f)
-            val dot = .9.dp.toPx()
-            // Wide dot spacing: big figures (Eridanus has 30 stars) would otherwise turn into a cloud of dots.
-            val gap = 7.dp.toPx()
-            shape.lines.forEach { (a, b) ->
-                val lo = minOf(a, b); val hi = maxOf(a, b)
-                val f = if (on(lo) >= 1f) on(hi) else 0f
-                if (dotStyle) {
-                    dottedLine(track, pts[lo], pts[hi], dot * .8f, gap)
-                    if (f > 0f) dottedLine(ink, pts[lo], pts[hi], dot, gap, f)
-                } else {
-                    drawLine(track, pts[lo], pts[hi], .8.dp.toPx(), StrokeCap.Round)
-                    if (f > 0f) drawLine(ink, pts[lo], pts[lo] + (pts[hi] - pts[lo]) * f, 1.2.dp.toPx(), StrokeCap.Round)
-                }
-            }
-            val head = if (complete || total == 0) -1 else lit.toInt().coerceAtMost(m - 1)
-            val g = glow.value
-            val newest = (lit.toInt() - 1).coerceIn(0, m - 1)
-            if (g < 1f && done > 0) drawCircle(ink.copy(alpha = (1f - g) * .3f), (6f + 10f * g).dp.toPx(), pts[newest])
-            pts.forEachIndexed { i, p ->
-                val v = on(i)
-                // Star size follows its real brightness, so the main stars carry the figure and faint ones stay small.
-                val b = shape.brightness[i]
-                val r = ((1.2f + 2.6f * b) * (.75f + .25f * v)).dp.toPx()
-                // Everything fades instead of switching: unlit star (dot or ring) -> white star, next star red -> white.
-                if (v < 1f) {
-                    if (dotStyle) drawCircle(track.copy(alpha = 1f - v), (1f + 1.6f * b).dp.toPx(), p)
-                    else drawCircle(track.copy(alpha = 1f - v), (1.6f + 1.6f * b).dp.toPx(), p, style = Stroke(.9.dp.toPx()))
-                }
-                if (i == head) {
-                    drawCircle(androidx.compose.ui.graphics.lerp(accent, ink, v), maxOf(r, 3.dp.toPx()), p)
-                    drawCircle(accent.copy(alpha = .4f * (1f - v)), 7.dp.toPx(), p, style = Stroke(1.dp.toPx()))
-                } else if (v > 0f) {
-                    drawCircle(ink.copy(alpha = v), r, p)
-                }
-            }
-            val c = celebration.value
-            if (complete && c < 1f) {
-                // 1) a red spark runs from star to star, 2) every star pulses, 3) sparks leave the last star.
-                val run = (c / .45f).coerceIn(0f, 1f) * (m - 1)
-                val seg = run.toInt().coerceAtMost(m - 2)
-                if (c < .5f) drawCircle(accent, 4.dp.toPx(), pts[seg] + (pts[seg + 1] - pts[seg]) * (run - seg))
-                val pulse = ((c - .4f) / .35f).coerceIn(0f, 1f)
-                if (pulse > 0f && pulse < 1f) pts.forEachIndexed { i, p ->
-                    val q = ((pulse - i * .03f) / .7f).coerceIn(0f, 1f)
-                    if (q > 0f && q < 1f) drawCircle(ink.copy(alpha = 1f - q), (5f + 12f * q).dp.toPx(), p, style = Stroke(1.dp.toPx()))
-                }
-                val burst = ((c - .55f) / .45f).coerceIn(0f, 1f)
-                if (burst > 0f && burst < 1f) repeat(10) { k ->
-                    val a = k * (2f * Math.PI.toFloat() / 10f)
-                    drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - burst), 1.6.dp.toPx(),
-                        pts.last() + Offset(cos(a), sin(a)) * (6f + 26f * burst).dp.toPx())
-                }
-            }
+        Canvas(Modifier.fillMaxWidth().height(112.dp).padding(top = 6.dp)) { drawProgressConstellation(NpGaugeIn(done, total, fill.asState(), celebration.asState(), glow.asState(), npStill, dotStyle, ink, accent, Muted, track, Bg), shape) }
+    }
+}
+
+/** Draw part of [ProgressConstellation], also used to render the home screen widgets. */
+internal fun DrawScope.drawProgressConstellation(gauge: NpGaugeIn, shape: NpConstellation) {
+    with(gauge) {
+    // Faint dot grid behind the stars, like a dot-matrix display.
+    val grid = 12.dp.toPx()
+    var gy = if (dotStyle) grid / 2f else size.height
+    while (gy < size.height) { var gx = grid / 2f; while (gx < size.width) { drawCircle(track.copy(alpha = .35f), .6.dp.toPx(), Offset(gx, gy)); gx += grid }; gy += grid }
+    val pad = 8.dp.toPx()
+    val bh = size.height - pad * 2
+    val bw = minOf(size.width - pad * 2, bh * 2.2f)
+    val left = (size.width - bw) / 2f
+    val pts = shape.stars.map { Offset(left + it.x * bw, pad + it.y * bh) }
+    val m = pts.size
+    // Goals map onto the stars by share, so any number of goals fills the whole figure.
+    val lit = if (total == 0) m.toFloat() else fill.value / total.coerceAtLeast(1) * m
+    fun on(i: Int) = (lit - i).coerceIn(0f, 1f)
+    val dot = .9.dp.toPx()
+    // Wide dot spacing: big figures (Eridanus has 30 stars) would otherwise turn into a cloud of dots.
+    val gap = 7.dp.toPx()
+    shape.lines.forEach { (a, b) ->
+        val lo = minOf(a, b); val hi = maxOf(a, b)
+        val f = if (on(lo) >= 1f) on(hi) else 0f
+        if (dotStyle) {
+            dottedLine(track, pts[lo], pts[hi], dot * .8f, gap)
+            if (f > 0f) dottedLine(ink, pts[lo], pts[hi], dot, gap, f)
+        } else {
+            drawLine(track, pts[lo], pts[hi], .8.dp.toPx(), StrokeCap.Round)
+            if (f > 0f) drawLine(ink, pts[lo], pts[lo] + (pts[hi] - pts[lo]) * f, 1.2.dp.toPx(), StrokeCap.Round)
+        }
+    }
+    val head = if (complete || total == 0) -1 else lit.toInt().coerceAtMost(m - 1)
+    val g = glow.value
+    val newest = (lit.toInt() - 1).coerceIn(0, m - 1)
+    if (g < 1f && done > 0) drawCircle(ink.copy(alpha = (1f - g) * .3f), (6f + 10f * g).dp.toPx(), pts[newest])
+    pts.forEachIndexed { i, p ->
+        val v = on(i)
+        // Star size follows its real brightness, so the main stars carry the figure and faint ones stay small.
+        val b = shape.brightness[i]
+        val r = ((1.2f + 2.6f * b) * (.75f + .25f * v)).dp.toPx()
+        // Everything fades instead of switching: unlit star (dot or ring) -> white star, next star red -> white.
+        if (v < 1f) {
+            if (dotStyle) drawCircle(track.copy(alpha = 1f - v), (1f + 1.6f * b).dp.toPx(), p)
+            else drawCircle(track.copy(alpha = 1f - v), (1.6f + 1.6f * b).dp.toPx(), p, style = Stroke(.9.dp.toPx()))
+        }
+        if (i == head) {
+            drawCircle(androidx.compose.ui.graphics.lerp(accent, ink, v), maxOf(r, 3.dp.toPx()), p)
+            drawCircle(accent.copy(alpha = .4f * (1f - v)), 7.dp.toPx(), p, style = Stroke(1.dp.toPx()))
+        } else if (v > 0f) {
+            drawCircle(ink.copy(alpha = v), r, p)
+        }
+    }
+    val c = celebration.value
+    if (complete && c < 1f) {
+        // 1) a red spark runs from star to star, 2) every star pulses, 3) sparks leave the last star.
+        val run = (c / .45f).coerceIn(0f, 1f) * (m - 1)
+        val seg = run.toInt().coerceAtMost(m - 2)
+        if (c < .5f) drawCircle(accent, 4.dp.toPx(), pts[seg] + (pts[seg + 1] - pts[seg]) * (run - seg))
+        val pulse = ((c - .4f) / .35f).coerceIn(0f, 1f)
+        if (pulse > 0f && pulse < 1f) pts.forEachIndexed { i, p ->
+            val q = ((pulse - i * .03f) / .7f).coerceIn(0f, 1f)
+            if (q > 0f && q < 1f) drawCircle(ink.copy(alpha = 1f - q), (5f + 12f * q).dp.toPx(), p, style = Stroke(1.dp.toPx()))
+        }
+        val burst = ((c - .55f) / .45f).coerceIn(0f, 1f)
+        if (burst > 0f && burst < 1f) repeat(10) { k ->
+            val a = k * (2f * Math.PI.toFloat() / 10f)
+            drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - burst), 1.6.dp.toPx(),
+                pts.last() + Offset(cos(a), sin(a)) * (6f + 26f * burst).dp.toPx())
         }
     }
 }
+}
+
 
 /** Overshooting ease for the blooming flower. */
 internal fun easeOutBack(t: Float): Float { val x = t - 1f; return 1f + 2.70158f * x * x * x + 1.70158f * x * x }
@@ -772,7 +788,7 @@ internal fun flowerFor(date: LocalDate, offset: Int): Int = Math.floorMod(date.t
 
 /** Flower head at [head]; Ndot draws it from dots, NType with filled shapes. [bloom]/[inner] run 0..1 while opening. */
 internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFlowerHead(kind: Int, head: Offset, bloom: Float, inner: Float, sway: Float,
-    dotStyle: Boolean, ink: Color, accent: Color) {
+    dotStyle: Boolean, ink: Color, accent: Color, bg: Color = Bg) {
     val u = 1.dp.toPx()
     val turn = sway * .05f
     fun polar(a: Float, r: Float) = head + Offset(cos(a), sin(a)) * r
@@ -812,7 +828,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFlowerHead(kin
                 for (t in 1..2) drawCircle(ink.copy(alpha = .8f), .9f * u * bloom, a + (b - a) * (t / 3f))
             } else {
                 drawPath(Path().apply { moveTo(tips[0].x, tips[0].y); tips.drop(1).forEach { lineTo(it.x, it.y) }; close() }, ink)
-                drawCircle(Bg, 2.8f * u * inner, head)
+                drawCircle(bg, 2.8f * u * inner, head)
             }
             drawCircle(accent, 2f * u * inner, head)
         }
@@ -822,7 +838,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFlowerHead(kin
                 if (dotStyle) drawCircle(ink, 1.5f * u * bloom, polar(a, 10.5f * u * bloom))
                 else drawLine(ink, polar(a, 8f * u * bloom), polar(a, 12.5f * u * bloom), 2.6f * u * bloom, StrokeCap.Round)
             }
-            if (!dotStyle) drawCircle(Bg, 7f * u * inner, head)
+            if (!dotStyle) drawCircle(bg, 7f * u * inner, head)
             repeat(21) { k ->
                 // Golden-angle spiral, like real sunflower seeds.
                 val r = sqrt((k + .5f) / 21f) * 6f * u * inner
@@ -850,7 +866,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFlowerHead(kin
                 drawCircle(ink.copy(alpha = .7f), 1.4f * u * inner, polar(b, 5.5f * u * inner))
             } else {
                 repeat(6) { k -> drawCircle(ink, 4.2f * u * bloom, polar(k * (pi / 3f) + turn, 7f * u * bloom)) }
-                drawCircle(Bg, 3.6f * u * inner, head)
+                drawCircle(bg, 3.6f * u * inner, head)
             }
             drawCircle(accent, 2.8f * u, head)
         }
@@ -875,101 +891,107 @@ internal fun ProgressPlant(done: Int, total: Int, ndot: FontFamily, animateCount
     Column(Modifier.fillMaxWidth()) {
         GoalProgressHeader(done, total, ndot, animateCount)
         Spacer(Modifier.height(8.dp))
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            val n = total.coerceIn(1, 10)
-            val lit = if (total == 0) n.toFloat() else fill.value / total.coerceAtLeast(1) * n
-            val cx = size.width / 2f
-            val ground = size.height - 10.dp.toPx()
-            val maxH = size.height - 36.dp.toPx()
-            val step = 4.dp.toPx()
-            val sway = sin(breeze.value)
-            // Ground: dotted mound (Ndot) or a thin arc (NType).
-            if (dotStyle) for (k in -7..7) {
-                drawCircle(track, (if (k % 2 == 0) 1.1f else .8f).dp.toPx(), Offset(cx + k * 5.dp.toPx(), ground + (k * k) * .09f * 1.dp.toPx()))
-            } else drawArc(track, 200f, 140f, false, Offset(cx - 40.dp.toPx(), ground - 2.dp.toPx()), Size(80.dp.toPx(), 40.dp.toPx()),
-                style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
-            val grown = maxH * (.08f + .92f * (lit / n).coerceIn(0f, 1f))
-            fun stem(h: Float): Offset {
-                val t = h / maxH
-                return Offset(cx + sin(t * 3.2f) * design.curve.dp.toPx() + sway * t * t * 4.dp.toPx(), ground - h)
-            }
-            if (dotStyle) {
-                // Fixed dot spots; the tip dot fades in, so the stem grows smoothly instead of in jumps.
-                var h = 0f
-                while (h <= maxH) {
-                    val a = ((grown - h) / step + 1f).coerceIn(0f, 1f)
-                    if (a > 0f) drawCircle(ink.copy(alpha = a), (1.5f * (1f - h / maxH * .35f)).dp.toPx() * (.6f + .4f * a), stem(h))
-                    else drawCircle(track.copy(alpha = .45f), .7.dp.toPx(), stem(h))
-                    h += step
-                }
-            } else {
-                val rest = Path().apply { moveTo(stem(grown).x, stem(grown).y); var h = grown; while (h < maxH) { h += 3f; lineTo(stem(h).x, stem(h).y) } }
-                drawPath(rest, track.copy(alpha = .5f), style = Stroke(1.dp.toPx(), cap = StrokeCap.Round))
-                val body = Path().apply { moveTo(stem(0f).x, stem(0f).y); var h = 0f; while (h < grown) { h = minOf(h + 3f, grown); lineTo(stem(h).x, stem(h).y) } }
-                drawPath(body, ink, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
-            }
-            val g = glow.value
-            val newest = (lit.toInt() - 1).coerceAtLeast(0)
-            for (i in 0 until n) {
-                // Leaves stay in the lower 70 % of the stem, so the flower always opens above them.
-                val attach = maxH * (.08f + .62f * (i + .5f) / n)
-                val side = if (i % 2 == 0) -1f else 1f
-                val v = (lit - i).coerceIn(0f, 1f)
-                val base = stem(attach)
-                if (v <= 0f) { drawCircle(track, 1.dp.toPx(), base + Offset(side * 3.dp.toPx(), 0f)); continue }
-                // New leaf pops slightly bigger and settles; leaves sway a little with the breeze.
-                val pop = if (i == newest && g < 1f) 1f + .3f * sin(g * Math.PI.toFloat()) else 1f
-                val len = 18.dp.toPx() * v * pop * (1f - i / (n * 3f))
-                val tilt = .40f + sway * .08f * side
-                val dir = Offset(side * cos(tilt), -sin(tilt))
-                val normal = Offset(-dir.y, dir.x)
-                if (dotStyle) {
-                    // Leaf outline as dots: midrib plus two curved edges meeting at the tip.
-                    for (k in 0..5) {
-                        val t = k / 5f
-                        val mid = base + dir * (len * t)
-                        val width = sin(t * Math.PI.toFloat()) * len * design.leaf
-                        drawCircle(ink.copy(alpha = .55f), .8.dp.toPx(), mid)
-                        if (k in 1..4) {
-                            drawCircle(ink, 1.2.dp.toPx(), mid + normal * width)
-                            drawCircle(ink, 1.2.dp.toPx(), mid - normal * width)
-                        }
-                    }
-                    drawCircle(ink, 1.3.dp.toPx(), base + dir * len)
-                } else {
-                    val tip = base + dir * len
-                    val c1 = base + dir * (len * .5f) + normal * (len * design.leaf * 1.35f)
-                    val c2 = base + dir * (len * .5f) - normal * (len * design.leaf * 1.35f)
-                    val leaf = Path().apply { moveTo(base.x, base.y); quadraticTo(c1.x, c1.y, tip.x, tip.y); quadraticTo(c2.x, c2.y, base.x, base.y); close() }
-                    drawPath(leaf, ink)
+        Canvas(Modifier.fillMaxWidth().height(140.dp)) { drawProgressPlant(NpGaugeIn(done, total, fill.asState(), celebration.asState(), glow.asState(), breeze, dotStyle, ink, accent, Muted, track, Bg), design) }
+    }
+}
+
+/** Draw part of [ProgressPlant], also used to render the home screen widgets. */
+internal fun DrawScope.drawProgressPlant(gauge: NpGaugeIn, design: NpFlower) {
+    with(gauge) {
+    val n = total.coerceIn(1, 10)
+    val lit = if (total == 0) n.toFloat() else fill.value / total.coerceAtLeast(1) * n
+    val cx = size.width / 2f
+    val ground = size.height - 10.dp.toPx()
+    val maxH = size.height - 36.dp.toPx()
+    val step = 4.dp.toPx()
+    val sway = sin(breeze.value)
+    // Ground: dotted mound (Ndot) or a thin arc (NType).
+    if (dotStyle) for (k in -7..7) {
+        drawCircle(track, (if (k % 2 == 0) 1.1f else .8f).dp.toPx(), Offset(cx + k * 5.dp.toPx(), ground + (k * k) * .09f * 1.dp.toPx()))
+    } else drawArc(track, 200f, 140f, false, Offset(cx - 40.dp.toPx(), ground - 2.dp.toPx()), Size(80.dp.toPx(), 40.dp.toPx()),
+        style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
+    val grown = maxH * (.08f + .92f * (lit / n).coerceIn(0f, 1f))
+    fun stem(h: Float): Offset {
+        val t = h / maxH
+        return Offset(cx + sin(t * 3.2f) * design.curve.dp.toPx() + sway * t * t * 4.dp.toPx(), ground - h)
+    }
+    if (dotStyle) {
+        // Fixed dot spots; the tip dot fades in, so the stem grows smoothly instead of in jumps.
+        var h = 0f
+        while (h <= maxH) {
+            val a = ((grown - h) / step + 1f).coerceIn(0f, 1f)
+            if (a > 0f) drawCircle(ink.copy(alpha = a), (1.5f * (1f - h / maxH * .35f)).dp.toPx() * (.6f + .4f * a), stem(h))
+            else drawCircle(track.copy(alpha = .45f), .7.dp.toPx(), stem(h))
+            h += step
+        }
+    } else {
+        val rest = Path().apply { moveTo(stem(grown).x, stem(grown).y); var h = grown; while (h < maxH) { h += 3f; lineTo(stem(h).x, stem(h).y) } }
+        drawPath(rest, track.copy(alpha = .5f), style = Stroke(1.dp.toPx(), cap = StrokeCap.Round))
+        val body = Path().apply { moveTo(stem(0f).x, stem(0f).y); var h = 0f; while (h < grown) { h = minOf(h + 3f, grown); lineTo(stem(h).x, stem(h).y) } }
+        drawPath(body, ink, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+    }
+    val g = glow.value
+    val newest = (lit.toInt() - 1).coerceAtLeast(0)
+    for (i in 0 until n) {
+        // Leaves stay in the lower 70 % of the stem, so the flower always opens above them.
+        val attach = maxH * (.08f + .62f * (i + .5f) / n)
+        val side = if (i % 2 == 0) -1f else 1f
+        val v = (lit - i).coerceIn(0f, 1f)
+        val base = stem(attach)
+        if (v <= 0f) { drawCircle(track, 1.dp.toPx(), base + Offset(side * 3.dp.toPx(), 0f)); continue }
+        // New leaf pops slightly bigger and settles; leaves sway a little with the breeze.
+        val pop = if (i == newest && g < 1f) 1f + .3f * sin(g * Math.PI.toFloat()) else 1f
+        val len = 18.dp.toPx() * v * pop * (1f - i / (n * 3f))
+        val tilt = .40f + sway * .08f * side
+        val dir = Offset(side * cos(tilt), -sin(tilt))
+        val normal = Offset(-dir.y, dir.x)
+        if (dotStyle) {
+            // Leaf outline as dots: midrib plus two curved edges meeting at the tip.
+            for (k in 0..5) {
+                val t = k / 5f
+                val mid = base + dir * (len * t)
+                val width = sin(t * Math.PI.toFloat()) * len * design.leaf
+                drawCircle(ink.copy(alpha = .55f), .8.dp.toPx(), mid)
+                if (k in 1..4) {
+                    drawCircle(ink, 1.2.dp.toPx(), mid + normal * width)
+                    drawCircle(ink, 1.2.dp.toPx(), mid - normal * width)
                 }
             }
-            // Short bare neck between the last leaf and the bud/flower.
-            val top = stem(grown)
-            val c = celebration.value
-            if (!complete) {
-                // Red bud at the tip, breathing gently: the next goal.
-                if (total > 0) drawCircle(accent, (2.6f + .5f * sin(breeze.value * 2f)).dp.toPx(), top)
-            } else {
-                val bloom = if (c < 1f) easeOutBack((c / .45f).coerceIn(0f, 1f)) else 1f
-                val inner = if (c < 1f) easeOutBack(((c - .1f) / .45f).coerceIn(0f, 1f)) else 1f
-                // Flower sits on top of the stem, above every leaf.
-                val head = top - Offset(0f, 9.dp.toPx() * bloom.coerceIn(0f, 1f))
-                if (!dotStyle) drawLine(ink, top, head, 1.8.dp.toPx(), StrokeCap.Round)
-                drawFlowerHead(design.kind, head, bloom.coerceAtLeast(0f), inner.coerceAtLeast(0f), sway, dotStyle, ink, accent)
-                if (c < 1f) {
-                    // Pollen drifting up from the flower.
-                    val rise = ((c - .3f) / .7f).coerceIn(0f, 1f)
-                    if (rise > 0f && rise < 1f) repeat(10) { k ->
-                        val dx = (k - 4.5f) * 5.dp.toPx() + sin(rise * 6f + k) * 4.dp.toPx()
-                        drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - rise), 1.3.dp.toPx(),
-                            head + Offset(dx * rise, -(8f + 30f * rise + (k % 3) * 6f).dp.toPx() * rise))
-                    }
-                }
+            drawCircle(ink, 1.3.dp.toPx(), base + dir * len)
+        } else {
+            val tip = base + dir * len
+            val c1 = base + dir * (len * .5f) + normal * (len * design.leaf * 1.35f)
+            val c2 = base + dir * (len * .5f) - normal * (len * design.leaf * 1.35f)
+            val leaf = Path().apply { moveTo(base.x, base.y); quadraticTo(c1.x, c1.y, tip.x, tip.y); quadraticTo(c2.x, c2.y, base.x, base.y); close() }
+            drawPath(leaf, ink)
+        }
+    }
+    // Short bare neck between the last leaf and the bud/flower.
+    val top = stem(grown)
+    val c = celebration.value
+    if (!complete) {
+        // Red bud at the tip, breathing gently: the next goal.
+        if (total > 0) drawCircle(accent, (2.6f + .5f * sin(breeze.value * 2f)).dp.toPx(), top)
+    } else {
+        val bloom = if (c < 1f) easeOutBack((c / .45f).coerceIn(0f, 1f)) else 1f
+        val inner = if (c < 1f) easeOutBack(((c - .1f) / .45f).coerceIn(0f, 1f)) else 1f
+        // Flower sits on top of the stem, above every leaf.
+        val head = top - Offset(0f, 9.dp.toPx() * bloom.coerceIn(0f, 1f))
+        if (!dotStyle) drawLine(ink, top, head, 1.8.dp.toPx(), StrokeCap.Round)
+        drawFlowerHead(design.kind, head, bloom.coerceAtLeast(0f), inner.coerceAtLeast(0f), sway, dotStyle, ink, accent, bg)
+        if (c < 1f) {
+            // Pollen drifting up from the flower.
+            val rise = ((c - .3f) / .7f).coerceIn(0f, 1f)
+            if (rise > 0f && rise < 1f) repeat(10) { k ->
+                val dx = (k - 4.5f) * 5.dp.toPx() + sin(rise * 6f + k) * 4.dp.toPx()
+                drawCircle((if (k % 3 == 0) accent else ink).copy(alpha = 1f - rise), 1.3.dp.toPx(),
+                    head + Offset(dx * rise, -(8f + 30f * rise + (k % 3) * 6f).dp.toPx() * rise))
             }
         }
     }
 }
+}
+
 
 /** Empty state: small dim dot-matrix mark plus text. */
 @Composable
@@ -1022,62 +1044,7 @@ internal fun ProgressOrbit(done: Int, total: Int, status: String, ndot: FontFami
     )
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(156.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val p = progress.value.coerceIn(0f, 1f)
-                val c = celebration.value
-                val celebrating = complete && c < .88f
-                // Bezel of radial ticks: done ticks grow and turn white, the current one is red.
-                val ticks = 60
-                val outer = size.minDimension / 2f - 1.dp.toPx()
-                val tickStroke = 2.2.dp.toPx()
-                val shortTick = 6.dp.toPx()
-                val longTick = 11.dp.toPx()
-                val lit = p * ticks
-                val head = if (complete) -1 else lit.toInt().coerceAtMost(ticks - 1)
-                // Goal boundaries (2–12 goals) get a tiny gap marker, so the ring still reads per goal.
-                val boundaries = if (total in 2..12) (0 until total).map { (it * ticks.toFloat() / total).roundToInt() }.toSet() else emptySet()
-                repeat(ticks) { i ->
-                    val f = (lit - i).coerceIn(0f, 1f)
-                    val color = when {
-                        i == head -> accent
-                        celebrating -> {
-                            val phase = ((c * 8f - i * .12f) % 2f + 2f) % 2f
-                            androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
-                        }
-                        else -> androidx.compose.ui.graphics.lerp(track, ink, f)
-                    }
-                    val len = if (i == head) longTick + 3.dp.toPx() else shortTick + (longTick - shortTick) * f
-                    val a = Math.toRadians(-90.0 + i * 360.0 / ticks)
-                    val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
-                    if (i in boundaries && i != head) {
-                        drawCircle(if (f > 0f || celebrating) color else track, tickStroke * .6f, center + dir * (outer - longTick - 6.dp.toPx()))
-                    }
-                    if (useDot) {
-                        // Ndot: the bezel becomes a dot matrix; lit ticks get a second dot, the current one a third.
-                        val r = tickStroke * .62f
-                        drawCircle(color, r, center + dir * (outer - r))
-                        if (len > shortTick + 1f) drawCircle(color, r, center + dir * (outer - r - len * .55f))
-                        if (i == head) drawCircle(color, r, center + dir * (outer - r - len))
-                    } else drawLine(color, center + dir * outer, center + dir * (outer - len), tickStroke, StrokeCap.Round)
-                }
-                if (celebrating) {
-                    // The glyph stays in place. Only the individual dots light up.
-                    val pattern = listOf(
-                        -5 to 0, -4 to 1, -3 to 2, -2 to 3, -1 to 4,
-                        0 to 3, 1 to 2, 2 to 1, 3 to 0, 4 to -1, 5 to -2, 6 to -3
-                    )
-                    val step = size.minDimension * .045f
-                    val fade = ((.88f - c) / .12f).coerceIn(0f, 1f)
-                    pattern.forEachIndexed { index, (x, y) ->
-                        val lighting = ((c - index * .035f) / .10f).coerceIn(0f, 1f)
-                        if (lighting > 0f) {
-                            val tip = ((1f - lighting) * 1.4f).coerceIn(0f, 1f)
-                            drawCircle(androidx.compose.ui.graphics.lerp(ink, accent, tip), step * .37f,
-                                Offset(center.x + (x - .5f) * step, center.y + (y - .5f) * step), alpha = lighting * fade)
-                        }
-                    }
-                }
-            }
+            Canvas(Modifier.fillMaxSize()) { drawProgressOrbit(NpGaugeIn(done, total, npStill, celebration.asState(), npStill, npStill, useDot, ink, accent, Muted, track, Bg), progress.asState()) }
             // Hidden while the completion glyph plays; read in the layer, so no recomposition per frame.
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1109,6 +1076,68 @@ internal fun ProgressOrbit(done: Int, total: Int, status: String, ndot: FontFami
         }
     }
 }
+
+/** Draw part of [ProgressOrbit], also used to render the home screen widgets. */
+internal fun DrawScope.drawProgressOrbit(gauge: NpGaugeIn, progress: State<Float>) {
+    with(gauge) {
+    val useDot = dotStyle
+    val p = progress.value.coerceIn(0f, 1f)
+    val c = celebration.value
+    val celebrating = complete && c < .88f
+    // Bezel of radial ticks: done ticks grow and turn white, the current one is red.
+    val ticks = 60
+    val outer = size.minDimension / 2f - 1.dp.toPx()
+    val tickStroke = 2.2.dp.toPx()
+    val shortTick = 6.dp.toPx()
+    val longTick = 11.dp.toPx()
+    val lit = p * ticks
+    val head = if (complete) -1 else lit.toInt().coerceAtMost(ticks - 1)
+    // Goal boundaries (2–12 goals) get a tiny gap marker, so the ring still reads per goal.
+    val boundaries = if (total in 2..12) (0 until total).map { (it * ticks.toFloat() / total).roundToInt() }.toSet() else emptySet()
+    repeat(ticks) { i ->
+        val f = (lit - i).coerceIn(0f, 1f)
+        val color = when {
+            i == head -> accent
+            celebrating -> {
+                val phase = ((c * 8f - i * .12f) % 2f + 2f) % 2f
+                androidx.compose.ui.graphics.lerp(ink, accent, if (phase < 1f) phase else 2f - phase)
+            }
+            else -> androidx.compose.ui.graphics.lerp(track, ink, f)
+        }
+        val len = if (i == head) longTick + 3.dp.toPx() else shortTick + (longTick - shortTick) * f
+        val a = Math.toRadians(-90.0 + i * 360.0 / ticks)
+        val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
+        if (i in boundaries && i != head) {
+            drawCircle(if (f > 0f || celebrating) color else track, tickStroke * .6f, center + dir * (outer - longTick - 6.dp.toPx()))
+        }
+        if (useDot) {
+            // Ndot: the bezel becomes a dot matrix; lit ticks get a second dot, the current one a third.
+            val r = tickStroke * .62f
+            drawCircle(color, r, center + dir * (outer - r))
+            if (len > shortTick + 1f) drawCircle(color, r, center + dir * (outer - r - len * .55f))
+            if (i == head) drawCircle(color, r, center + dir * (outer - r - len))
+        } else drawLine(color, center + dir * outer, center + dir * (outer - len), tickStroke, StrokeCap.Round)
+    }
+    if (celebrating) {
+        // The glyph stays in place. Only the individual dots light up.
+        val pattern = listOf(
+            -5 to 0, -4 to 1, -3 to 2, -2 to 3, -1 to 4,
+            0 to 3, 1 to 2, 2 to 1, 3 to 0, 4 to -1, 5 to -2, 6 to -3
+        )
+        val step = size.minDimension * .045f
+        val fade = ((.88f - c) / .12f).coerceIn(0f, 1f)
+        pattern.forEachIndexed { index, (x, y) ->
+            val lighting = ((c - index * .035f) / .10f).coerceIn(0f, 1f)
+            if (lighting > 0f) {
+                val tip = ((1f - lighting) * 1.4f).coerceIn(0f, 1f)
+                drawCircle(androidx.compose.ui.graphics.lerp(ink, accent, tip), step * .37f,
+                    Offset(center.x + (x - .5f) * step, center.y + (y - .5f) * step), alpha = lighting * fade)
+            }
+        }
+    }
+}
+}
+
 
 @Composable
 internal fun CheckCircle(checked: Boolean, optional: Boolean = false) {

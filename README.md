@@ -44,6 +44,12 @@ The current version is set in `app/build.gradle.kts` (`versionName`) and in `Mai
 - Glass buttons with blur, matching the navigation bar
 - Seasonal snow from December to February (Auto, On or Off)
 
+### Home screen widgets
+- Five widgets: daily progress, today's tasks, next task, history and training
+- Each one is freely resizable from 1x1 up and lays itself out for its size
+- Tasks are ticked off in the widget with the same logic as in the app; training starts live or as a log right from the widget
+- Headings and figures follow the font setting (Ndot or NType/Literata variant)
+
 ### Backup
 - Backup to Google Drive in the hidden app data folder (`drive.appdata`)
 - Contents: Room database and app settings as a ZIP
@@ -69,6 +75,9 @@ app/src/main/
 │   ├── NPlannerConstellations.kt    # Data for the 88 IAU constellations
 │   ├── NPlannerChime.kt             # Check-off sounds
 │   ├── NPlannerUpdater.kt           # Update from GitHub Releases
+│   ├── NPlannerDayLogic.kt          # Today's goals and ticking off (app and widgets)
+│   ├── NPlannerWidgets.kt           # Home screen widgets (Jetpack Glance)
+│   ├── NPlannerWidgetData.kt        # Widget data and pictures
 │   └── NPlannerMuscleLabels.kt      # Muscle names
 ├── res/font/                        # ndot_47.ttf, ntype_82.ttf, literata_light.ttf
 ├── res/values*/nplanner_strings.xml # Strings (default = German, -en = English)
@@ -111,7 +120,6 @@ Required secrets: `NPLANNER_KEYSTORE_BASE64`, `NPLANNER_KEYSTORE_PASSWORD`, `NPL
 
 ## Ideas for later
 - Wear OS companion app (on hold)
-- Widgets for daily tasks or training
 
 ## License
 

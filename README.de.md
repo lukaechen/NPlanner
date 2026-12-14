@@ -44,6 +44,12 @@ Die aktuelle Version steht in `app/build.gradle.kts` (`versionName`) und in `Mai
 - Glas-Buttons mit Blur, angelehnt an die Navigationsleiste
 - Saisonaler Schnee von Dezember bis Februar (Auto, An oder Aus)
 
+### Homescreen-Widgets
+- Fünf Widgets: Tagesfortschritt, Aufgaben heute, Nächste Aufgabe, Verlauf und Training
+- Jedes lässt sich frei von 1×1 bis groß skalieren und passt sein Layout an die Größe an
+- Aufgaben werden im Widget mit derselben Logik wie in der App abgehakt; Training startet direkt live oder als Protokoll
+- Überschriften und Grafiken folgen der Schrift-Einstellung (Ndot- oder NType/Literata-Variante)
+
 ### Backup
 - Sicherung nach Google Drive in den versteckten App-Datenordner (`drive.appdata`)
 - Inhalt: Room-Datenbank und App-Einstellungen als ZIP
@@ -69,6 +75,9 @@ app/src/main/
 │   ├── NPlannerConstellations.kt    # Daten der 88 IAU-Sternbilder
 │   ├── NPlannerChime.kt             # Töne beim Abhaken
 │   ├── NPlannerUpdater.kt           # Update aus GitHub Releases
+│   ├── NPlannerDayLogic.kt          # Ziele von heute und Abhaken (App und Widgets)
+│   ├── NPlannerWidgets.kt           # Homescreen-Widgets (Jetpack Glance)
+│   ├── NPlannerWidgetData.kt        # Widget-Daten und -Grafiken
 │   └── NPlannerMuscleLabels.kt      # Muskelbezeichnungen
 ├── res/font/                        # ndot_47.ttf, ntype_82.ttf, literata_light.ttf
 ├── res/values*/nplanner_strings.xml # Texte (Standard = Deutsch, -en = Englisch)
@@ -111,7 +120,6 @@ Benötigte Secrets: `NPLANNER_KEYSTORE_BASE64`, `NPLANNER_KEYSTORE_PASSWORD`, `N
 
 ## Ideen für später
 - Wear-OS-Begleit-App (zurückgestellt)
-- Widgets für Tagesaufgaben oder Training
 
 ## Lizenz
 
