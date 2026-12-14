@@ -87,7 +87,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -160,7 +159,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.99.8"
+private const val NPLANNER_VERSION = "0.99.9"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -6306,35 +6305,8 @@ private val LocalFrostedBackdrop = compositionLocalOf<Pair<GraphicsLayer?, () ->
 private fun FrostedActionBar(backdrop: GraphicsLayer?, backdropOrigin: () -> Offset, modifier: Modifier,
     content: @Composable RowScope.() -> Unit) {
     CompositionLocalProvider(LocalFrostedBackdrop provides (backdrop to backdropOrigin)) {
-        Box(modifier.widthIn(max = 380.dp).fillMaxWidth().height(56.dp)) {
-            // Frosted zone behind the whole bar: content that pokes out around the pills (e.g. a chip that is
-            // wider than a pill or has smaller corners) is blurred too instead of staying sharp next to them.
-            if (backdrop != null) {
-                var origin by remember { mutableStateOf(Offset.Zero) }
-                Box(Modifier.matchParentSize()
-                    .layout { measurable, constraints ->
-                        val side = 64.dp.roundToPx(); val top = 28.dp.roundToPx(); val bottom = 32.dp.roundToPx()
-                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(
-                            constraints.maxWidth + side * 2, constraints.maxHeight + top + bottom))
-                        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-side, -top) }
-                    }
-                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        // Soft top edge: fade the frosted zone in over the 28 dp above the pills.
-                        val fade = 28.dp.toPx() / size.height
-                        drawRect(Brush.verticalGradient(0f to Color.Transparent, fade to Color.Black),
-                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                    }) {
-                    Canvas(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }.blur(16.dp)) {
-                        val offset = origin - backdropOrigin()
-                        translate(left = -offset.x, top = -offset.y) { drawLayer(backdrop) }
-                    }
-                    Box(Modifier.fillMaxSize().background(Bg.copy(alpha = .35f)))
-                }
-            }
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
-        }
+        Row(modifier.widthIn(max = 380.dp).fillMaxWidth().height(56.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
@@ -6357,6 +6329,9 @@ private fun RowScope.FrostedBarAction(label: String, symbol: String, primary: Bo
                 if (backdrop != null) {
                     var origin by remember { mutableStateOf(Offset.Zero) }
                     Canvas(Modifier.matchParentSize().onGloballyPositioned { origin = it.positionInRoot() }.blur(16.dp)) {
+                        // Opaque base like the nav bar's recorded Bg: the editors record their content without a
+                        // background, so without it the sharp content below shows through the semi-transparent tint.
+                        drawRect(Bg)
                         val offset = origin - backdropOrigin()
                         translate(left = -offset.x, top = -offset.y) { drawLayer(backdrop) }
                     }
