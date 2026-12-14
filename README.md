@@ -10,7 +10,8 @@ NPlanner ist eine native Android-App für Tagesaufgaben, Wochenziele und Trainin
 | **Sprache / UI** | Kotlin, Jetpack Compose, Material 3 mit eigenen Komponenten |
 | **Daten** | Room-Datenbank (lokal) |
 | **Backup** | Google Drive (App-Datenordner) |
-| **Build** | GitHub Actions, signierte Release-APK |
+| **Build** | GitHub Actions, signierte Release-APK, GitHub Release pro Version |
+| **Updates** | In-App-Update aus GitHub Releases |
 | **Oberfläche** | Deutsch und Englisch, Hell / Dunkel / Auto |
 
 Die aktuelle Version steht in `app/build.gradle.kts` (`versionName`) und in `MainActivity.kt` (`NPLANNER_VERSION`).
@@ -46,6 +47,10 @@ Die aktuelle Version steht in `app/build.gradle.kts` (`versionName`) und in `Mai
 - Inhalt: Room-Datenbank und App-Einstellungen als ZIP
 - Automatisch alle 24 Stunden über WorkManager oder manuell
 
+### Updates
+- Prüft beim Start (höchstens stündlich, abschaltbar) oder per Knopf, ob auf GitHub eine neuere Version liegt
+- Lädt die APK und übergibt sie dem Android-Installer; Daten bleiben erhalten
+
 ---
 
 ## Projektstruktur
@@ -59,6 +64,7 @@ app/src/main/
 │   ├── NPlannerAppearance.kt        # Farben, Schriftgrößen, Theme und Sprache
 │   ├── NPlannerConstellations.kt    # Daten der 88 IAU-Sternbilder
 │   ├── NPlannerChime.kt             # Töne beim Abhaken
+│   ├── NPlannerUpdater.kt           # Update aus GitHub Releases
 │   └── NPlannerMuscleLabels.kt      # Muskelbezeichnungen
 ├── res/font/                        # ndot_47.ttf, ntype_82.ttf
 ├── res/values*/nplanner_strings.xml # Texte (Standard = Deutsch, -en = Englisch)
@@ -79,10 +85,14 @@ Es gibt keinen lokalen Gradle-Wrapper. Gebaut wird über GitHub Actions bei jede
 2. Signierschlüssel aus den Repository-Secrets wiederherstellen
 3. `gradle :app:assembleRelease` ausführen
 4. Signatur prüfen und die APK als Artefakt **NPlanner-Signed-APK** hochladen
+5. Nur auf `main`: GitHub Release `v<versionName>` mit `NPlanner.apk` anlegen, falls es für diese Version noch keines gibt
 
 Benötigte Secrets: `NPLANNER_KEYSTORE_BASE64`, `NPLANNER_KEYSTORE_PASSWORD`, `NPLANNER_KEY_ALIAS`, `NPLANNER_KEY_PASSWORD`.
 
 `versionCode` entspricht der Nummer des Workflow-Laufs.
+
+### In-App-Update
+`NPlannerUpdater.kt` fragt `releases/latest` der GitHub-API ab (Repo ist öffentlich, kein Token nötig), vergleicht den Tag mit `NPLANNER_VERSION` und installiert die APK über den `PackageInstaller`. Android verlangt beim ersten Mal die Erlaubnis „Unbekannte Apps installieren“ und in der Regel eine Bestätigung pro Update. Ein Update gibt es nur, wenn `versionName` angehoben wurde. Die APK muss mit demselben Schlüssel signiert sein.
 
 ---
 
