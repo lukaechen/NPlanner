@@ -49,64 +49,6 @@ private fun DrawScope.dotsAlong(points: List<Offset>, gap: Float, radius: Float,
 private fun ellipsePoints(center: Offset, rx: Float, ry: Float, from: Float, to: Float, steps: Int = 60): List<Offset> =
     List(steps + 1) { k -> val a = from + (to - from) * k / steps; center + Offset(cos(a) * rx, sin(a) * ry) }
 
-/**
- * Fills a shape with concentric dotted contours (outer contour first, then smaller copies, then a centre dot),
- * so round shapes stay round in the dot style. [contour] gives the outline at a scale (1 = full size) in local
- * coordinates; [colorAt] picks a colour per dot (local position, ring index) or null for a gap.
- */
-private fun DrawScope.ringFill(center: Offset, degrees: Float, contour: (Float) -> List<Offset>, rings: Int, gap: Float,
-    radius: Float, colorAt: (Offset, Int) -> Color?, hide: ((Offset) -> Boolean)? = null) {
-    val angle = degrees / 57.29578f
-    val c = cos(angle)
-    val s = sin(angle)
-    fun place(local: Offset, ring: Int) {
-        val world = center + Offset(local.x * c - local.y * s, local.x * s + local.y * c)
-        if (hide?.invoke(world) == true) return
-        colorAt(local, ring)?.let { drawCircle(it, radius, world) }
-    }
-    for (ring in 0 until rings) {
-        val pts = contour(1f - ring.toFloat() / rings)
-        var length = 0f
-        for (k in 0 until pts.size - 1) length += (pts[k + 1] - pts[k]).getDistance()
-        val count = (length / gap).toInt().coerceAtLeast(1)
-        var walked = 0f
-        var index = 0
-        for (k in 0 until pts.size - 1) {
-            val a = pts[k]
-            val b = pts[k + 1]
-            val len = (b - a).getDistance()
-            if (len == 0f) continue
-            while (index < count && index * length / count <= walked + len) {
-                place(a + (b - a) * ((index * length / count - walked) / len), ring)
-                index++
-            }
-            walked += len
-        }
-    }
-    place(Offset.Zero, rings)
-}
-
-/** Egg in local coordinates: a little narrower at the top. */
-private fun eggContains(local: Offset, rx: Float, ry: Float): Boolean {
-    val v = local.y / ry
-    val u = local.x / (rx * (.9f + .1f * v))
-    return u * u + v * v <= 1f
-}
-
-private fun eggContour(rx: Float, ry: Float): (Float) -> List<Offset> = { s ->
-    List(49) { k ->
-        val a = k / 48f * 2f * PI_G
-        val v = -cos(a)
-        Offset(sin(a) * (.9f + .1f * v) * rx * s, v * ry * s)
-    }
-}
-
-private fun toLocal(p: Offset, center: Offset, degrees: Float): Offset {
-    val angle = -degrees / 57.29578f
-    val d = p - center
-    return Offset(d.x * cos(angle) - d.y * sin(angle), d.x * sin(angle) + d.y * cos(angle))
-}
-
 /** Egg outline for the NType variant. */
 private fun eggPath(c: Offset, rx: Float, ry: Float) = Path().apply {
     moveTo(c.x, c.y - ry)
@@ -184,74 +126,7 @@ internal fun ProgressEasterBasket(done: Int, total: Int, ndot: FontFamily, anima
             val loop = 6f * u * bloom
 
             if (dotStyle) {
-                // Handle: two dotted strands.
-                dotsAlong(ellipsePoints(Offset(cx, rim), hx, hy, PI_G, 2f * PI_G, 80), 3f * u, 1.15f * u, ink)
-                dotsAlong(ellipsePoints(Offset(cx, rim), hx - 3.5f * u, hy - 3.5f * u, PI_G, 2f * PI_G, 80), 3f * u, .8f * u, ink.copy(alpha = .45f))
-                fun coveredByFront(i: Int, p: Offset, margin: Float): Boolean = (0 until i).any { j ->
-                    val e = eggs[j]
-                    e.v > 0f && eggContains(toLocal(p, e.center, e.tilt), e.rx + margin, e.ry + margin)
-                }
-                for (i in n - 1 downTo 0) {
-                    val e = eggs[i]
-                    if (e.v <= 0f) {
-                        val ghost = eggContour(10f * u, 13f * u)(1f).map { p ->
-                            val a = e.tilt / 57.29578f
-                            e.home + Offset(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a))
-                        }
-                        dotsAlong(ghost, 3.2f * u, .8f * u, track) { coveredByFront(i, it, u) }
-                        continue
-                    }
-                    val (base, band) = look(i)
-                    ringFill(e.center, e.tilt, eggContour(e.rx, e.ry), 3, 2.7f * u, u, { p, ring ->
-                        val isBand = when (i % 4) {
-                            0 -> abs(p.y + e.ry * .05f) < 1.9f * u
-                            1 -> abs(abs(p.y - e.ry * .05f) - e.ry * .3f) < 1.6f * u
-                            2 -> ring == 0 && p.y < e.ry * .3f
-                            else -> abs(p.y - p.x * .5f) < 1.8f * u
-                        }
-                        (if (isBand) band else base).copy(alpha = e.v * (if (isBand || ring == 0) 1f else .6f))
-                    }) { coveredByFront(i, it, 1.4f * u) }
-                }
-                // Straw: three dots per blade.
-                for (k in 0 until 22) {
-                    val x = cx - hw + 4f * u + k * (2f * hw - 8f * u) / 21f
-                    val h = (5f + ((k * 7) % 5) * 1.3f) * u
-                    val lean = ((k % 3) - 1) * 2.5f * u
-                    for (s in 1..3) { val t = s / 3f; drawCircle(ink.copy(alpha = .55f), .75f * u, Offset(x + lean * t * t, rim - 2f * u - h * t)) }
-                }
-                drawPath(bowl, bg)
-                dotsAlong(bottomPts, 3f * u, 1.15f * u, ink)
-                // Wicker: four curved rows plus short over-under strokes.
-                for (r in 0 until 4) {
-                    val y0 = rim + 3f * u + r * (depth - 3f * u) / 4f
-                    val y1 = y0 + (depth - 3f * u) / 4f
-                    val row = List(31) { k -> val x = cx - hw + 2f * hw * k / 30; val t = (x - cx) / hw; Offset(x, y1 + 4f * u * (1f - t * t)) }
-                        .filter { it.y < bowlBottom(it.x) - 2f * u }
-                    dotsAlong(row, 3f * u, .8f * u, ink.copy(alpha = .5f))
-                    for (j in 0 until 9) {
-                        if ((j + r) % 2 == 1) continue
-                        val xa = cx - hw + (j + .3f) * 2f * hw / 9f
-                        val xb = cx - hw + (j + .7f) * 2f * hw / 9f
-                        val ym = (y0 + y1) / 2f + u
-                        if (ym > bowlBottom(xa) - 3f * u || ym > bowlBottom(xb) - 3f * u) continue
-                        for (s in 0..2) drawCircle(ink.copy(alpha = .5f), .8f * u, Offset(xa + (xb - xa) * s / 2f, ym + if (s == 1) 1.2f * u else 0f))
-                    }
-                }
-                // Rim: two dotted lines with a dimmer rope between.
-                drawRect(bg, Offset(cx - hw - 3f * u, rim - 3.5f * u), Size(2f * hw + 6f * u, 7f * u))
-                for (dy in floatArrayOf(-3.2f, 3.2f)) dotsAlong(listOf(Offset(cx - hw - 2f * u, rim + dy * u), Offset(cx + hw + 2f * u, rim + dy * u)), 3f * u, 1.1f * u, ink)
-                dotsAlong(listOf(Offset(cx - hw, rim), Offset(cx + hw, rim)), 3f * u, .8f * u, ink.copy(alpha = .5f))
-                if (complete) {
-                    for (side in floatArrayOf(-1f, 1f)) {
-                        val a = side * 20f / 57.29578f
-                        val o = knot + Offset(side * loop, 0f)
-                        dotsAlong(ellipsePoints(Offset.Zero, loop, loop * .62f, 0f, 2f * PI_G, 30).map { p ->
-                            o + Offset(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a))
-                        }, 2.6f * u, .95f * u, accent)
-                        dotsAlong(listOf(knot, knot + Offset(side * loop * .7f, loop * 1.6f)), 2.6f * u, .95f * u, accent)
-                    }
-                    drawCircle(accent, 2.3f * u * bloom, knot)
-                }
+                drawDotBasket(n, lit, complete, ink, accent, track)
             } else {
                 // Handle: wicker with two strands.
                 drawArc(ink, 180f, 180f, false, Offset(cx - hx, rim - hy), Size(hx * 2f, hy * 2f), style = Stroke(1.6f * u, cap = StrokeCap.Round))
@@ -362,7 +237,10 @@ internal fun ProgressSundae(done: Int, total: Int, ndot: FontFamily, animateCoun
         GoalProgressHeader(done, total, ndot, animateCount)
         Spacer(Modifier.height(8.dp))
         Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            if (dotStyle) drawDotSundae(total, fill.value, celebration.value, glow.value, complete, ink, muted, accent, bg, track)
+            if (dotStyle) {
+                drawDotSundae(total, fill.value, complete, ink, muted, accent, track)
+                if (complete && celebration.value < 1f) celebrationSparks(Offset(size.width / 2f, size.height - 110.dp.toPx()), celebration.value, ink, accent)
+            }
             else drawLineSundae(total, fill.value, celebration.value, glow.value, complete, ink, muted, accent, bg, track)
         }
     }
@@ -429,84 +307,89 @@ private fun DrawScope.drawLineSundae(total: Int, fill: Float, c: Float, g: Float
     }
 }
 
-/** Scoop outline in local coordinates: round on top, scalloped drips underneath. */
-private fun scoopContour(r: Float): (Float) -> List<Offset> = { s ->
-    List(61) { k ->
-        val a = -PI_G / 2f + k / 60f * 2f * PI_G
-        val y = sin(a)
-        val rr = r * s * (if (y > .2f) 1f + .09f * abs(cos(a * 4f)) * y else 1f)
-        Offset(cos(a) * rr, y * rr)
+/** Coarse dot matrix like the Nothing Glyph displays: fixed grid, uniform dots, centred on [cx]. */
+private inline fun DrawScope.dotMatrix(pitch: Float, radius: Float, cx: Float, fromX: Float, toX: Float, colorAt: (Float, Float) -> Color?) {
+    val x0 = cx - kotlin.math.floor((cx - fromX) / pitch) * pitch
+    var y = pitch / 2f
+    while (y < size.height) {
+        var x = x0
+        while (x <= toX) {
+            colorAt(x, y)?.let { drawCircle(it, radius, Offset(x, y)) }
+            x += pitch
+        }
+        y += pitch
     }
 }
 
-/** Ndot sundae: scoops as concentric dot rings in a dotted coupe glass. */
-private fun DrawScope.drawDotSundae(total: Int, fill: Float, c: Float, g: Float, complete: Boolean,
-    ink: Color, muted: Color, accent: Color, bg: Color, track: Color) {
+/** Ndot sundae: solid dot silhouettes, a striped-free bowl, round scoops and a red cherry. */
+private fun DrawScope.drawDotSundae(total: Int, fill: Float, complete: Boolean, ink: Color, muted: Color, accent: Color, track: Color) {
     val u = 1.dp.toPx()
+    val pitch = 4f * u
     val n = total.coerceIn(1, 6)
     val lit = if (total == 0) n.toFloat() else fill / total.coerceAtLeast(1) * n
     val cx = size.width / 2f
-    val foot = size.height - 4f * u
-    val stemTop = size.height - 22f * u
-    val rim = size.height - 52f * u
-    val hw = 48f * u
-    val r = 12.5f * u
-    val slots = listOf(Offset(cx, rim - 5f * u), Offset(cx - 27f * u, rim - 4f * u), Offset(cx + 27f * u, rim - 4f * u),
-        Offset(cx - 13.5f * u, rim - 25f * u), Offset(cx + 13.5f * u, rim - 25f * u), Offset(cx, rim - 46f * u))
-    val newest = (lit.toInt() - 1).coerceAtLeast(0)
-    val centers = List(n) { i -> slots[i] - Offset(0f, (1f - easeOutBack((lit - i).coerceIn(0f, 1f))) * 28f * u) }
-    val radii = List(n) { i -> r * (if (i == newest && g < 1f) 1f + .2f * sin(g * PI_G) else 1f) }
-    fun litOf(i: Int) = (lit - i).coerceIn(0f, 1f)
-    fun inScoop(i: Int, p: Offset, margin: Float): Boolean {
-        val d = p - centers[i]
-        val rr = radii[i]
-        if (d.x * d.x + d.y * d.y <= (rr + margin) * (rr + margin)) return true
-        return d.y > 0f && abs(d.x) < rr * .95f + margin && d.y < rr * (.95f + .12f * cos(d.x / rr * 7.5f)) + margin
-    }
-    fun bowlPoint(s: Float, side: Float): Offset {
-        val p0 = Offset(cx + side * hw, rim)
-        val p1 = Offset(cx + side * (hw - 2f * u), rim + 24f * u)
-        val p2 = Offset(cx + side * 18f * u, stemTop)
-        val p3 = Offset(cx, stemTop)
-        val q = 1f - s
-        return p0 * (q * q * q) + p1 * (3f * q * q * s) + p2 * (3f * q * s * s) + p3 * (s * s * s)
-    }
-    val left = List(41) { bowlPoint(it / 40f, -1f) }
-    fun scoop(i: Int, bottomRow: Boolean) {
-        val hidden: (Offset) -> Boolean = { p -> (bottomRow && p.y > rim + u) || (i + 1 until n).any { j -> litOf(j) > 0f && inScoop(j, p, 1.4f * u) } }
-        if (litOf(i) <= 0f) {
-            dotsAlong(ellipsePoints(slots[i], r, r, 0f, 2f * PI_G, 40), 3.2f * u, .8f * u, track, hidden)
-            return
-        }
-        val flavour = if (i % 2 == 0) ink else muted
-        ringFill(centers[i], 0f, scoopContour(radii[i]), 4, 2.7f * u, u, { _, ring -> flavour.copy(alpha = litOf(i) * (if (ring == 0) 1f else .7f)) }, hidden)
-    }
-    for (i in 0 until minOf(n, 3)) scoop(i, true)
-    // Glass: dotted rim and bowl, faint dots for the glass below the scoops, then stem and foot.
-    dotsAlong(left + List(41) { bowlPoint(1f - it / 40f, 1f) }, 3f * u, 1.15f * u, ink)
-    dotsAlong(listOf(Offset(cx - hw, rim), Offset(cx + hw, rim)), 3f * u, 1.15f * u, ink)
-    var y = rim + 3f * u
-    while (y < stemTop - u) {
-        // Half width of the bowl at this height, read off the left curve.
-        val half = left.zipWithNext().firstOrNull { (a, b) -> y in a.y..b.y }?.let { (a, b) ->
-            val t = (y - a.y) / (b.y - a.y).coerceAtLeast(.001f)
-            cx - (a.x + (b.x - a.x) * t)
-        } ?: 0f
-        var x = -half + 3f * u
-        while (x < half - 2f * u) { drawCircle(ink.copy(alpha = .14f), .7f * u, Offset(cx + x, y)); x += 3f * u }
-        y += 3f * u
-    }
-    dotsAlong(listOf(Offset(cx, stemTop), Offset(cx, foot)), 3f * u, 1.15f * u, ink)
-    dotsAlong(listOf(Offset(cx - 16f * u, foot), Offset(cx + 16f * u, foot)), 3f * u, 1.15f * u, ink)
-    for (i in 3 until n) scoop(i, false)
-    if (complete) {
+    val rim = size.height - 38f * u
+    val hw = 44f * u
+    val bowlDepth = 20f * u
+    val sr = 10.5f * u
+    val slots = listOf(Offset(cx, rim - 16f * u), Offset(cx - 27f * u, rim - 16f * u), Offset(cx + 27f * u, rim - 16f * u),
+        Offset(cx - 13.5f * u, rim - 40f * u), Offset(cx + 13.5f * u, rim - 40f * u), Offset(cx, rim - 64f * u))
+    val values = List(n) { i -> (lit - i).coerceIn(0f, 1f) }
+    val centers = List(n) { i -> slots[i] - Offset(0f, (1f - easeOutBack(values[i])) * 24f * u) }
+    val cherry = if (!complete) null else {
         val top = slots.take(n).minWithOrNull(compareBy<Offset> { it.y }.thenBy { abs(it.x - cx) }) ?: slots[0]
-        val land = if (c < 1f) easeOutBack((c / .45f).coerceIn(0f, 1f)) else 1f
-        val cherry = top - Offset(0f, r + 4f * u + (1f - land) * 40f * u)
-        ringFill(cherry, 0f, { s -> ellipsePoints(Offset.Zero, 5f * u * s, 5f * u * s, -PI_G / 2f, 1.5f * PI_G, 30) }, 2, 2.4f * u, .95f * u,
-            { _, _ -> accent })
-        dotsAlong(List(11) { k -> val t = k / 10f; cherry + Offset(5f * u * t * t, -5f * u - 9f * u * t) }, 2.4f * u, .8f * u, ink)
-        if (c < 1f) celebrationSparks(cherry, c, ink, accent)
+        top - Offset(0f, sr + 5f * u)
+    }
+    dotMatrix(pitch, 1.45f * u, cx, cx - hw - pitch, cx + hw + pitch) { x, y ->
+        val dx = x - cx
+        val bowlHalf = if (y >= rim - pitch / 2f) hw * kotlin.math.sqrt((1f - ((y - rim) / bowlDepth).let { it * it }).coerceAtLeast(0f)) else -1f
+        when {
+            cherry != null && (Offset(x, y) - cherry).getDistance() <= 4f * u -> accent
+            bowlHalf >= 0f && abs(dx) <= bowlHalf + .1f * u -> ink
+            abs(dx) < pitch / 2f && y > rim + bowlDepth && y < size.height - pitch -> ink
+            y > size.height - pitch && abs(dx) <= 15f * u -> ink
+            else -> (n - 1 downTo 0).firstOrNull { i -> values[i] > 0f && (Offset(x, y) - centers[i]).getDistance() <= sr }
+                ?.let { i -> (if (i % 2 == 0) ink else muted).copy(alpha = values[i]) }
+                ?: if ((0 until n).any { i -> values[i] <= 0f && (Offset(x, y) - slots[i]).getDistance() <= sr }) track else null
+        }
+    }
+}
+
+/** Ndot basket: striped bowl, round handle and eggs as small dot ovals; a red bow tops the handle at 100 %. */
+private fun DrawScope.drawDotBasket(n: Int, lit: Float, complete: Boolean, ink: Color, accent: Color, track: Color) {
+    val u = 1.dp.toPx()
+    val pitch = 4f * u
+    val cx = size.width / 2f
+    val rim = 96f * u
+    val hw = 60f * u
+    val depth = 36f * u
+    val rx = 8f * u
+    val ry = 10.5f * u
+    val homes = listOf(0f, -1f, 1f, -2f, 2f).map { Offset(cx + it * 21f * u, rim - 9f * u) } +
+        listOf(-.5f, .5f, -1.5f, 1.5f).map { Offset(cx + it * 21f * u, rim - 29f * u) } +
+        listOf(0f, -1f, 1f).map { Offset(cx + it * 21f * u, rim - 49f * u) }
+    val values = List(n) { i -> (lit - i).coerceIn(0f, 1f) }
+    val centers = List(n) { i -> homes[i] - Offset(0f, (1f - easeOutBack(values[i])) * 24f * u) }
+    fun inEgg(p: Offset, c: Offset): Boolean { val a = (p.x - c.x) / rx; val b = (p.y - c.y) / ry; return a * a + b * b <= 1f }
+    val handleRx = hw - 6f * u
+    val handleRy = rim - pitch / 2f
+    dotMatrix(pitch, 1.45f * u, cx, cx - hw - pitch, cx + hw + pitch) { x, y ->
+        val dx = x - cx
+        val p = Offset(x, y)
+        val bowlHalf = if (y >= rim - pitch / 2f) hw * kotlin.math.sqrt((1f - ((y - rim) / depth).let { it * it }).coerceAtLeast(0f)) else -1f
+        when {
+            complete && y < pitch && abs(dx) <= pitch + .1f * u -> accent
+            bowlHalf >= 0f && abs(dx) <= bowlHalf + .1f * u -> {
+                // Every other row is solid, the rows between keep only the edge: a simple wicker stripe.
+                val row = ((y - rim) / pitch).let { kotlin.math.round(it).toInt() }
+                if (row % 2 == 0 || abs(abs(dx) - bowlHalf) < pitch) ink else null
+            }
+            else -> (0 until n).firstOrNull { i -> values[i] > 0f && inEgg(p, centers[i]) }
+                ?.let { i -> (if (i % 3 == 1) accent else ink).copy(alpha = values[i]) }
+                ?: if ((0 until n).any { i -> values[i] <= 0f && inEgg(p, homes[i]) }) track
+                else if (y < rim && abs(kotlin.math.hypot(dx / handleRx, (y - rim) / handleRy) - 1f) * handleRy < pitch * .55f) ink
+                else null
+        }
     }
 }
 
