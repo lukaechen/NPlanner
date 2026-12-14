@@ -382,17 +382,30 @@ internal fun npRenderProgress(context: Context, data: NpWidgetData, wDp: Float, 
                 npCount(done, total, face, tx, mid + countH * .35f, tw, countH)
                 val captionY = mid + countH * .35f + 18f * u
                 if (captionY <= H - pad / 2f) npCaption(caption, tx, captionY, tw, ellipsize = false)
-                data.figureName()?.takeIf { innerH > 60f * u }?.let { npCaption(it, tx, mid - countH * .65f - 6f * u, tw, NpWidgetColors.dim) }
+                data.figureName()?.takeIf { innerH > 60f * u }?.let { npCaption(it, tx, mid - countH * .65f - 6f * u, tw, NpWidgetColors.dim, ellipsize = false) }
             }
         }
         // Square and tall: count and caption on top, the figure fills the rest, status line at the bottom when there is room.
         else -> {
-            val countH = min(innerH * .2f, 56f * u).coerceAtLeast(14f * u)
-            val countW = npCount(done, total, face, pad, pad + countH, innerW * .62f, countH)
-            npCaption(caption, W - pad, pad + countH, innerW - countW - 8f * u, align = Paint.Align.RIGHT, ellipsize = false)
-            var top = pad + countH + 6f * u
-            data.figureName()?.takeIf { innerH > 120f * u }?.let {
-                npCaption(it, pad, top + 11f * u, innerW, NpWidgetColors.dim, ellipsize = false); top += 18f * u
+            // Narrow and tall (1x2, 1x3): everything centred, count as wide as the widget allows.
+            val narrow = innerW < innerH * .75f
+            var top: Float
+            if (narrow) {
+                val countH = min(innerH * .22f, 64f * u).coerceAtLeast(14f * u)
+                npCount(done, total, face, W / 2f, pad + countH, innerW, countH, Paint.Align.CENTER)
+                npCaption(caption, W / 2f, pad + countH + 16f * u, innerW, align = Paint.Align.CENTER, ellipsize = false)
+                top = pad + countH + 26f * u
+                data.figureName()?.takeIf { innerH > 120f * u }?.let {
+                    npCaption(it, W / 2f, top + 11f * u, innerW, NpWidgetColors.dim, Paint.Align.CENTER, ellipsize = false); top += 18f * u
+                }
+            } else {
+                val countH = min(innerH * .2f, 56f * u).coerceAtLeast(14f * u)
+                val countW = npCount(done, total, face, pad, pad + countH, innerW * .62f, countH)
+                npCaption(caption, W - pad, pad + countH, innerW - countW - 8f * u, align = Paint.Align.RIGHT, ellipsize = false)
+                top = pad + countH + 6f * u
+                data.figureName()?.takeIf { innerH > 120f * u }?.let {
+                    npCaption(it, pad, top + 11f * u, innerW, NpWidgetColors.dim, ellipsize = false); top += 18f * u
+                }
             }
             var bottom = H - pad
             if (hDp >= 170f) {
