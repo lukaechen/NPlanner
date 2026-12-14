@@ -296,6 +296,23 @@ internal fun DrawScope.npDrawGauge(data: NpWidgetData, left: Float, top: Float, 
     }
 }
 
+/** Breaks [text] at spaces into at most [maxLines] lines no wider than [maxW]; null when it does not fit. */
+internal fun npWrap(text: String, paint: Paint, maxW: Float, maxLines: Int): List<String>? {
+    val lines = mutableListOf<String>()
+    var cur = ""
+    for (word in text.split(' ')) {
+        val next = if (cur.isEmpty()) word else "$cur $word"
+        if (paint.measureText(next) <= maxW) cur = next
+        else {
+            if (cur.isEmpty() || lines.size + 1 >= maxLines) return null
+            lines += cur; cur = word
+            if (paint.measureText(cur) > maxW) return null
+        }
+    }
+    if (cur.isNotEmpty()) lines += cur
+    return lines
+}
+
 /** Percent in the middle of the ring, in the heading font. */
 private fun DrawScope.npOrbitPercent(data: NpWidgetData, left: Float, top: Float, w: Float, h: Float) {
     val total = data.progress.total
@@ -375,15 +392,18 @@ internal fun npRenderProgress(context: Context, data: NpWidgetData, wDp: Float, 
             npCaption(caption, W - pad, pad + countH, innerW - countW - 8f * u, align = Paint.Align.RIGHT, ellipsize = false)
             var top = pad + countH + 6f * u
             data.figureName()?.takeIf { innerH > 120f * u }?.let {
-                npCaption(it, pad, top + 11f * u, innerW, NpWidgetColors.dim); top += 18f * u
+                npCaption(it, pad, top + 11f * u, innerW, NpWidgetColors.dim, ellipsize = false); top += 18f * u
             }
             var bottom = H - pad
-            if (hDp >= 190f) {
+            if (hDp >= 170f) {
+                // Status line wraps onto up to two lines; when it still does not fit (narrow widget) it is left out, never cut.
                 val p = npPaint(Typeface.DEFAULT, 13f * u, NpWidgetColors.muted)
-                var t = data.status
-                while (t.isNotEmpty() && p.measureText(t) > innerW) t = t.dropLast(2).trimEnd() + "…"
-                npText(t, pad, bottom, p)
-                bottom -= 24f * u
+                val lines = npWrap(data.status, p, innerW, 2)
+                if (lines != null) {
+                    val lineH = 17f * u
+                    lines.forEachIndexed { i, l -> npText(l, pad, bottom - (lines.size - 1 - i) * lineH, p) }
+                    bottom -= lines.size * lineH + 8f * u
+                }
             }
             gauge(pad, top, innerW, bottom - top)
         }
