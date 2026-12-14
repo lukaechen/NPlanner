@@ -1,4 +1,4 @@
-# NPlanner
+# NPlanner 📝
 
 **English** | [Deutsch](README.de.md)
 
