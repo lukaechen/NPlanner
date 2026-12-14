@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -273,13 +276,47 @@ private fun DrawScope.drawPetals(t: Float, dots: Boolean, ink: Color, accent: Co
             // Dot-matrix sprites: every third one a whole blossom, the rest single petals that flip.
             if (index % 3 == 0) drawDotSprite(NP_BLOSSOM, at, 1.3.dp.toPx(), .6.dp.toPx(), ink.copy(alpha = fade * alpha), turn * .3f)
             else drawDotSprite(NP_PETAL, at, 1.5.dp.toPx(), .65.dp.toPx(), color, turn, width / (len * .62f))
-        } else rotate(degrees = turn, pivot = at) {
-            drawOval(color, topLeft = at - Offset(width, len), size = Size(width * 2f, len * 2f))
+        } else {
+            // Line style: notched sakura petals that flip, every third a five-petal blossom.
+            val unit = 1.dp.toPx()
+            withTransform({ translate(at.x, at.y); rotate(turn, Offset.Zero); scale(unit, unit, Offset.Zero) }) {
+                if (index % 3 == 0) {
+                    val blossom = ink.copy(alpha = fade * alpha * .8f)
+                    repeat(5) { k -> rotate(k * 72f, Offset.Zero) { translate(0f, -3.2f) { drawPath(NP_PETAL_SMALL, blossom) } } }
+                } else scale(width / (len * .62f), 1f, Offset.Zero) { drawPath(NP_PETAL_PATH, color) }
+            }
         }
     }
 }
 
-/** Autumn: a few leaves drifting wide, outline and midrib only. */
+/** Sakura petal with the notch at the tip, [l] long and [w] wide, in dp units around the origin. */
+private fun petalPath(l: Float, w: Float) = Path().apply {
+    moveTo(0f, l)
+    cubicTo(-w * .9f, l * .55f, -w * 1.1f, -l * .35f, -w * .45f, -l)
+    lineTo(0f, -l * .68f)
+    lineTo(w * .45f, -l)
+    cubicTo(w * 1.1f, -l * .35f, w * .9f, l * .55f, 0f, l)
+    close()
+}
+private val NP_PETAL_PATH = petalPath(3.6f, 2.6f)
+private val NP_PETAL_SMALL = petalPath(2.6f, 1.9f)
+
+/** Maple leaf (right half mirrored) and a lanceolate leaf, in dp units around the origin. */
+private val NP_MAPLE_PATH = Path().apply {
+    val half = listOf(0f to -1f, .13f to -.6f, .36f to -.76f, .3f to -.42f, .8f to -.52f, .6f to -.24f,
+        .86f to -.06f, .5f to .02f, .58f to .3f, .2f to .2f, .06f to .42f)
+    val points = half + half.drop(1).reversed().map { (x, y) -> -x to y }
+    points.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x * 8f, y * 8f) else lineTo(x * 8f, y * 8f) }
+    close()
+}
+private val NP_LEAF_PATH = Path().apply {
+    moveTo(0f, -7f)
+    cubicTo(4.32f, -3.5f, 3.96f, 3.5f, 0f, 5.25f)
+    cubicTo(-3.96f, 3.5f, -4.32f, -3.5f, 0f, -7f)
+    close()
+}
+
+/** Autumn: a few leaves drifting wide, maple and lanceolate silhouettes with veins. */
 private fun DrawScope.drawLeaves(t: Float, dots: Boolean, ink: Color, accent: Color, alpha: Float) {
     drifting(t, 9, floatArrayOf(15f, 20f, 24f, 30f), 15f) { index, at, fade, wave ->
         val color = (if (index % 3 == 2) accent else ink).copy(alpha = fade * alpha)
@@ -289,20 +326,19 @@ private fun DrawScope.drawLeaves(t: Float, dots: Boolean, ink: Color, accent: Co
             drawDotSprite(NP_LEAVES[index % NP_LEAVES.size], at, 1.5.dp.toPx(), .65.dp.toPx(), color, tumble)
             return@drifting
         }
-        rotate(degrees = tumble, pivot = at) {
-            val base = at - Offset(len, 0f)
-            val tip = at + Offset(len, 0f)
-            val upper = at + Offset(0f, -len * .75f)
-            val lower = at + Offset(0f, len * .75f)
-            run {
-                val leaf = Path().apply {
-                    moveTo(base.x, base.y)
-                    quadraticTo(upper.x, upper.y, tip.x, tip.y)
-                    quadraticTo(lower.x, lower.y, base.x, base.y)
-                    close()
-                }
-                drawPath(leaf, color, style = Stroke(.9.dp.toPx(), join = StrokeJoin.Round))
-                drawLine(color, base - Offset(len * .35f, 0f), tip, .8.dp.toPx(), StrokeCap.Round)
+        // Line style: filled silhouettes with darker veins, maple and lanceolate leaves alternating.
+        val unit = len / 6f
+        val veinWidth = .6f / unit * 1.dp.toPx()
+        withTransform({ translate(at.x, at.y); rotate(tumble, Offset.Zero); scale(unit, unit, Offset.Zero) }) {
+            drawPath(if (index % 2 == 0) NP_MAPLE_PATH else NP_LEAF_PATH, color.copy(alpha = color.alpha * .55f))
+            fun vein(x0: Float, y0: Float, x1: Float, y1: Float) =
+                drawLine(color, Offset(x0, y0), Offset(x1, y1), veinWidth, StrokeCap.Round)
+            if (index % 2 == 0) {
+                vein(0f, 7f, 0f, -5f)
+                for (side in floatArrayOf(-1f, 1f)) { vein(0f, 0f, side * 4.5f, -3f); vein(0f, 1.5f, side * 3.6f, 1.6f) }
+            } else {
+                vein(0f, 8f, 0f, -5.5f)
+                for (y in floatArrayOf(-2.5f, .5f, 3.5f)) for (side in floatArrayOf(-1f, 1f)) vein(0f, y + 1.5f, side * 2.4f, y - .3f)
             }
         }
     }
