@@ -21,7 +21,10 @@ Teile stammen von Dritten und behalten ihre eigene Lizenz.
 - `ndot_47.ttf`: „NDOT 47 (inspired by NOTHING)“, Copyright Interactivate 2021,
   erstellt mit FontStruct,
   https://fontstruct.com/fontstructions/show/2047444/ndot-45-inspired-by-nothing-1.
-  Laut Schriftdatei unter der SIL Open Font License.
+  Laut FontStruct-Seite und Schriftdatei unter der SIL Open Font License 1.1,
+  Lizenztext: [licenses/OFL-1.1-ndot_47.txt](licenses/OFL-1.1-ndot_47.txt).
+  Der Autor weist auf der Seite selbst darauf hin, dass einzelne Buchstaben
+  möglicherweise unter Urheberrechtsansprüche von Nothing fallen könnten.
 - `ntype_82.ttf`: „NType 82“, Copyright © Nothing, Colophon Foundry. Alle Rechte
   bei Nothing. Die Schrift ist **nicht** Teil der Lizenz dieses Projekts. Laut
   Lizenzhinweis in der Datei darf sie nur für Nothing-Markenmaterial genutzt und
