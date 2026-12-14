@@ -159,7 +159,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.14"
+internal const val NPLANNER_VERSION = "0.99.15"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -1799,6 +1799,8 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
+
+            NPlannerUpdatePrompt()
 
             if (addDialog || editingRule != null) NewTaskDialog(
                 ndot = ndot,
