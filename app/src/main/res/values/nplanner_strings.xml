@@ -675,5 +675,22 @@
     <string name="np_season_effects_title" formatted="false">"Effekte"</string>
     <string name="np_season_effects_desc" formatted="false">"Auto folgt dem Datum. Mehrere Effekte können gleichzeitig laufen."</string>
     <string name="np_season_auto" formatted="false">"Auto"</string>
+    <string name="np_update_section" formatted="false">"App-Update"</string>
+    <string name="np_update_title" formatted="false">"NEUE VERSION"</string>
+    <string name="np_update_installed" formatted="false">"Installiert: %1$s"</string>
+    <string name="np_update_idle" formatted="false">"Noch nicht geprüft."</string>
+    <string name="np_update_checking" formatted="false">"Suche nach Updates …"</string>
+    <string name="np_update_up_to_date" formatted="false">"Du hast die neueste Version."</string>
+    <string name="np_update_available" formatted="false">"Version %1$s ist verfügbar."</string>
+    <string name="np_update_downloading" formatted="false">"Lädt herunter … %1$d %%"</string>
+    <string name="np_update_installing" formatted="false">"Android installiert das Update. Bitte bestätigen, falls gefragt."</string>
+    <string name="np_update_failed" formatted="false">"Update fehlgeschlagen: %1$s"</string>
+    <string name="np_update_auto" formatted="false">"Automatisch prüfen"</string>
+    <string name="np_update_auto_desc" formatted="false">"Beim Start der App, höchstens einmal pro Stunde."</string>
+    <string name="np_update_check" formatted="false">"Prüfen"</string>
+    <string name="np_update_install" formatted="false">"Installieren"</string>
+    <string name="np_update_later" formatted="false">"Später"</string>
+    <string name="np_update_dialog_text" formatted="false">"NPlanner %1$s steht auf GitHub bereit. Installiert ist %2$s. Deine Daten bleiben erhalten."</string>
+    <string name="np_update_permission_hint" formatted="false">"Android fragt beim ersten Mal, ob NPlanner Apps installieren darf. Erlauben, zurückkehren und erneut auf Installieren tippen."</string>
     <string name="np_spacegrotesk" formatted="false">"Grotesk"</string>
 </resources>

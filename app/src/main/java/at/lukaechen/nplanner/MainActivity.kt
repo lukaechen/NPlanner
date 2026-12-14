@@ -1808,6 +1808,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
+            NPlannerUpdatePrompt()
+
             if (addDialog || editingRule != null) NewTaskDialog(
                 ndot = ndot,
                 initialRule = editingRule,

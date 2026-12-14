@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -85,3 +85,22 @@ jobs:
           path: NPlanner.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub release (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)"
+          test -n "$VERSION" || { echo "versionName nicht gefunden"; exit 1; }
+          TAG="v$VERSION"
+          # One release per version: a push to main without a version bump publishes nothing.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG existiert bereits"
+            exit 0
+          fi
+          gh release create "$TAG" NPlanner.apk \
+            --target "$GITHUB_SHA" \
+            --title "NPlanner $VERSION" \
+            --generate-notes
