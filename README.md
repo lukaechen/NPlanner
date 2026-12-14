@@ -1,122 +1,124 @@
 # NPlanner
 
-**Routinen planen. Training dokumentieren. Fortschritt sehen.**
+**English** | [Deutsch](README.de.md)
 
-NPlanner ist eine native Android-App für Tagesaufgaben, Wochenziele und Training. Das Design ist an Nothing OS angelehnt: dunkle oder helle Flächen, Punktschrift, klare Symbole, wenig Text und kurze Wege.
+**Plan routines. Log training. See progress.**
+
+NPlanner is a native Android app for daily tasks, weekly goals and training. The design is inspired by Nothing OS: dark or light surfaces, dot-matrix type, clear icons, little text and short paths.
 
 | | |
 |---|---|
-| **Plattform** | Android 8.0+ (minSdk 26, targetSdk 35) |
-| **Sprache / UI** | Kotlin, Jetpack Compose, Material 3 mit eigenen Komponenten |
-| **Daten** | Room-Datenbank (lokal) |
-| **Backup** | Google Drive (App-Datenordner) |
-| **Build** | GitHub Actions, signierte Release-APK, GitHub Release pro Version |
-| **Updates** | In-App-Update aus GitHub Releases |
-| **Oberfläche** | Deutsch und Englisch, Hell / Dunkel / Auto |
+| **Platform** | Android 8.0+ (minSdk 26, targetSdk 35) |
+| **Language / UI** | Kotlin, Jetpack Compose, Material 3 with custom components |
+| **Data** | Room database (local) |
+| **Backup** | Google Drive (app data folder) |
+| **Build** | GitHub Actions, signed release APK, one GitHub Release per version |
+| **Updates** | In-app update from GitHub Releases |
+| **Interface** | German and English, Light / Dark / Auto |
 
-Die aktuelle Version steht in `app/build.gradle.kts` (`versionName`) und in `MainActivity.kt` (`NPLANNER_VERSION`).
+The current version is set in `app/build.gradle.kts` (`versionName`) and in `MainActivity.kt` (`NPLANNER_VERSION`).
 
 ---
 
-## Funktionen
+## Features
 
-### Heute & Verlauf
-- Aufgaben mit fester Uhrzeit, im Zeitabstand (von/bis), ganztägig oder einmalig
-- Flexible Wochenziele (1 bis 14 Mal pro Woche), Pflicht- und optionale Aufgaben
-- Tagesfortschritt in vier Stilen: **Balken**, **Kreis**, **Sternbild** und **Blume**
-  - Sternbild: täglich eines der 88 offiziellen IAU-Sternbilder
-  - Blume: täglich eine andere Form
-- Kurze mechanische Töne und Haptik beim Abhaken (abschaltbar, nur bei hörbarer Medienlautstärke)
-- Verlauf vergangener Tage auf Basis gespeicherter Tagesstände
+### Today & history
+- Tasks with a fixed time, at intervals (from/to), all-day or one-time
+- Flexible weekly goals (1 to 14 times per week), required and optional tasks
+- Daily progress in four styles: **bars**, **ring**, **constellation** and **flower**
+  - Constellation: one of the 88 official IAU constellations, changing daily
+  - Flower: a different shape every day
+- Short mechanical sounds and haptics when checking off a task (can be turned off, only when media volume is audible)
+- History of past days based on saved daily snapshots
 
 ### Training
-- Übungsbibliothek: Gewicht, Körpergewicht, Zeit, Cardio und AMRAP, gefiltert nach Muskelgruppe
-- Übungen mit Muskel-Karte, Beschreibung, Schritten und Medien
-- Übungen per KI anlegen (Prompt erzeugen, JSON importieren)
-- Workouts als Klassisch, AMRAP, For Time oder EMOM
-- Zwei Startarten: **Protokoll** (schnell nachtragen) und **Live-Training** (geführter Ablauf mit Satz und Pause)
-- Rekorde pro Übung mit Bestwert, Datum und Steigerung
+- Exercise library: weight, bodyweight, timed, cardio and AMRAP, filterable by muscle group
+- Exercises with muscle map, description, steps and media
+- Create exercises with AI (generate a prompt, import JSON)
+- Workouts as Classic, AMRAP, For Time or EMOM
+- Two ways to start: **Log** (quick entry) and **Live training** (guided flow with sets and rest)
+- Records per exercise with best value, date and improvement
 
-### Darstellung
-- Überschriften wahlweise in **Ndot 47**, **NType 82** oder **Space Grotesk**, Fließtext in Systemschrift
-- Glas-Buttons mit Blur, angelehnt an die Navigationsleiste
-- Saisonaler Schnee von Dezember bis Februar (Auto, An oder Aus)
+### Appearance
+- Headings in **Ndot 47**, **NType 82** or **Space Grotesk**, body text in the system font
+- Glass buttons with blur, matching the navigation bar
+- Seasonal snow from December to February (Auto, On or Off)
 
 ### Backup
-- Sicherung nach Google Drive in den versteckten App-Datenordner (`drive.appdata`)
-- Inhalt: Room-Datenbank und App-Einstellungen als ZIP
-- Automatisch alle 24 Stunden über WorkManager oder manuell
-- Voraussetzung: OAuth-Client vom Typ Android in der Google Cloud Console mit Paketname `at.lukaechen.nplanner` und SHA-1 des Release-Signaturschlüssels. Wer die App mit eigenem Schlüssel oder Paketnamen baut, braucht einen eigenen OAuth-Client.
-- Solange der OAuth-Zustimmungsbildschirm im Status „Testing“ ist, können sich nur eingetragene Testnutzer anmelden (max. 100), und die Freigabe läuft nach 7 Tagen ab ([Google-Hilfe](https://support.google.com/cloud/answer/15549945)). Danach schlägt das automatische Backup fehl, bis man sich in der App erneut verbindet.
+- Backup to Google Drive in the hidden app data folder (`drive.appdata`)
+- Contents: Room database and app settings as a ZIP
+- Automatically every 24 hours via WorkManager, or manually
+- Requirement: an OAuth client of type Android in the Google Cloud Console with package name `at.lukaechen.nplanner` and the SHA-1 of the release signing key. If you build the app with your own key or package name, you need your own OAuth client.
+- While the OAuth consent screen is in "Testing" status, only listed test users can sign in (max. 100), and the authorization expires after 7 days ([Google help](https://support.google.com/cloud/answer/15549945)). After that, the automatic backup fails until you reconnect in the app.
 
 ### Updates
-- Prüft beim Start (höchstens stündlich, abschaltbar) oder per Knopf, ob auf GitHub eine neuere Version liegt
-- Lädt die APK und übergibt sie dem Android-Installer; Daten bleiben erhalten
+- Checks on launch (at most once per hour, can be turned off) or on request whether a newer version is on GitHub
+- Downloads the APK and hands it to the Android installer; data is kept
 
 ---
 
-## Projektstruktur
+## Project structure
 
 ```
 app/src/main/
 ├── java/at/lukaechen/nplanner/
-│   ├── MainActivity.kt              # Oberfläche, Navigation und Großteil der Logik
-│   ├── NPlannerDatabase.kt          # Room-Datenbank und Zugriffsschicht
-│   ├── NPlannerDriveBackup.kt       # Google-Drive-Backup und Wiederherstellung
-│   ├── NPlannerAppearance.kt        # Farben, Schriftgrößen, Theme und Sprache
-│   ├── NPlannerConstellations.kt    # Daten der 88 IAU-Sternbilder
-│   ├── NPlannerChime.kt             # Töne beim Abhaken
-│   ├── NPlannerUpdater.kt           # Update aus GitHub Releases
-│   └── NPlannerMuscleLabels.kt      # Muskelbezeichnungen
+│   ├── MainActivity.kt              # UI, navigation and most of the logic
+│   ├── NPlannerDatabase.kt          # Room database and access layer
+│   ├── NPlannerDriveBackup.kt       # Google Drive backup and restore
+│   ├── NPlannerAppearance.kt        # Colors, type sizes, theme and language
+│   ├── NPlannerConstellations.kt    # Data for the 88 IAU constellations
+│   ├── NPlannerChime.kt             # Check-off sounds
+│   ├── NPlannerUpdater.kt           # Update from GitHub Releases
+│   └── NPlannerMuscleLabels.kt      # Muscle names
 ├── res/font/                        # ndot_47.ttf, ntype_82.ttf, space_grotesk.ttf
-├── res/values*/nplanner_strings.xml # Texte (Standard = Deutsch, -en = Englisch)
+├── res/values*/nplanner_strings.xml # Strings (default = German, -en = English)
 └── AndroidManifest.xml
-.github/workflows/android.yml        # Build der signierten APK
+.github/workflows/android.yml        # Build of the signed APK
 ```
 
-### Datenhaltung
-Alle Nutzerdaten liegen in der Room-Datenbank `nplanner_room_v1.db` (Aufgaben, Übungen, Workouts, Sätze, Tagesstände, Einstellungen). Die Klasse `NPlannerPreferences` stellt die Datenbank über die bekannte `SharedPreferences`-Schnittstelle bereit, damit der bestehende UI-Code unverändert bleibt. Das Drive-Backup speichert eigene Statuswerte separat in klassischen SharedPreferences.
+### Data storage
+All user data lives in the Room database `nplanner_room_v1.db` (tasks, exercises, workouts, sets, daily snapshots, settings). The class `NPlannerPreferences` exposes the database through the familiar `SharedPreferences` interface, so the existing UI code stays unchanged. The Drive backup keeps its own status values separately in regular SharedPreferences.
 
 ---
 
 ## Build
 
-Es gibt keinen lokalen Gradle-Wrapper. Gebaut wird über GitHub Actions bei jedem Push und manuell per *Run workflow*:
+There is no local Gradle wrapper. Builds run on GitHub Actions on every push and manually via *Run workflow*:
 
-1. Java 17, Android SDK 35 und Gradle 8.11.1 einrichten
-2. Signierschlüssel aus den Repository-Secrets wiederherstellen
-3. `gradle :app:assembleRelease` ausführen
-4. Signatur prüfen und die APK als Artefakt **NPlanner-Signed-APK** hochladen
-5. Nur auf `main`: GitHub Release `v<versionName>` mit `NPlanner.apk` anlegen, falls es für diese Version noch keines gibt
+1. Set up Java 17, Android SDK 35 and Gradle 8.11.1
+2. Restore the signing key from the repository secrets
+3. Run `gradle :app:assembleRelease`
+4. Verify the signature and upload the APK as artifact **NPlanner-Signed-APK**
+5. Only on `main`: create GitHub Release `v<versionName>` with `NPlanner.apk` if none exists for this version yet
 
-Benötigte Secrets: `NPLANNER_KEYSTORE_BASE64`, `NPLANNER_KEYSTORE_PASSWORD`, `NPLANNER_KEY_ALIAS`, `NPLANNER_KEY_PASSWORD`.
+Required secrets: `NPLANNER_KEYSTORE_BASE64`, `NPLANNER_KEYSTORE_PASSWORD`, `NPLANNER_KEY_ALIAS`, `NPLANNER_KEY_PASSWORD`.
 
-`versionCode` wird aus `versionName` berechnet (`1.2.3` = `1002003`). Builds derselben Version haben denselben Code, eine höhere Version immer einen höheren. Deshalb gibt es keinen Downgrade-Fehler, egal von welchem Branch eine installierte APK stammt.
+`versionCode` is derived from `versionName` (`1.2.3` = `1002003`). Builds of the same version get the same code, and a higher version always gets a higher one. So there is no downgrade error, no matter which branch an installed APK came from.
 
-### In-App-Update
-`NPlannerUpdater.kt` fragt `releases/latest` der GitHub-API ab (Repo ist öffentlich, kein Token nötig), vergleicht den Tag mit `NPLANNER_VERSION` und installiert die APK über den `PackageInstaller`. Android verlangt beim ersten Mal die Erlaubnis „Unbekannte Apps installieren“ und in der Regel eine Bestätigung pro Update. Ein Update gibt es nur, wenn `versionName` angehoben wurde. Die APK muss mit demselben Schlüssel signiert sein.
+### In-app update
+`NPlannerUpdater.kt` queries `releases/latest` from the GitHub API (the repo is public, no token needed), compares the tag with `NPLANNER_VERSION` and installs the APK via the `PackageInstaller`. The first time, Android asks for the "Install unknown apps" permission, and usually for a confirmation per update. An update is only offered if `versionName` was raised. The APK must be signed with the same key.
 
 ---
 
-## Hinweise für Änderungen
+## Notes for changes
 
-- Bei jeder App-Änderung `versionName` und `NPLANNER_VERSION` gemeinsam anheben.
-- Neue Texte immer als String-Ressource in Deutsch und Englisch anlegen.
-- Hell- und Dunkelmodus sowie beide Überschrift-Schriften berücksichtigen.
-- Ndot 47 enthält kein Ä und kein ß. Titel in dieser Schrift entsprechend formulieren.
-- Bestehende IDs, Datenfelder und Einstellungsschlüssel erhalten oder migrieren.
-- Lieber vorhandene Komponenten nutzen als neue Material-Standardbausteine.
+- Raise `versionName` and `NPLANNER_VERSION` together with every app change.
+- Always add new texts as string resources in German and English.
+- Consider light and dark mode and all heading fonts.
+- Ndot 47 has no Ä and no ß. Word titles in this font accordingly.
+- Keep or migrate existing IDs, data fields and setting keys.
+- Prefer existing components over new Material default components.
 
-## Ideen für später
-- Wear-OS-Begleit-App (zurückgestellt)
-- Widgets für Tagesaufgaben oder Training
+## Ideas for later
+- Wear OS companion app (on hold)
+- Widgets for daily tasks or training
 
-## Lizenz
+## License
 
-NPlanner steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE), Copyright (c) 2026 Luke (GitHub: [lukaechen](https://github.com/lukaechen)). Kurz gesagt:
+NPlanner is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE), Copyright (c) 2026 Luke (GitHub: [lukaechen](https://github.com/lukaechen)). In short:
 
-- Ansehen, nutzen, anpassen und nicht-kommerziell weitergeben ist erlaubt, mit Lizenztext und Copyright-Hinweis.
-- Kommerzielle Nutzung ist nicht erlaubt, zum Beispiel ein Verkauf der App, etwa auf Google Play.
-- Die Software kommt ohne Gewährleistung und Haftung („as is“), soweit gesetzlich zulässig.
+- Viewing, using, modifying and non-commercial sharing are allowed, with the license text and copyright notice.
+- Commercial use is not allowed, for example selling the app, such as on Google Play.
+- The software comes without warranty or liability ("as is"), to the extent permitted by law.
 
-Der Code ist damit öffentlich einsehbar („Source Available“), aber keine Open-Source-Lizenz im Sinne der OSI. Fremdinhalte wie Sternbild-Daten und Schriften haben eigene Lizenzen, siehe [NOTICE.md](NOTICE.md). Diese Zusammenfassung ist keine Rechtsberatung, verbindlich ist der Text in [LICENSE](LICENSE).
+The code is publicly viewable ("source available"), but this is not an open source license as defined by the OSI. Third-party content such as constellation data and fonts has its own licenses, see [NOTICE.md](NOTICE.md). This summary is not legal advice; the text in [LICENSE](LICENSE) is binding.
