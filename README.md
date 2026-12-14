@@ -46,6 +46,8 @@ Die aktuelle Version steht in `app/build.gradle.kts` (`versionName`) und in `Mai
 - Sicherung nach Google Drive in den versteckten App-Datenordner (`drive.appdata`)
 - Inhalt: Room-Datenbank und App-Einstellungen als ZIP
 - Automatisch alle 24 Stunden über WorkManager oder manuell
+- Voraussetzung: OAuth-Client vom Typ Android in der Google Cloud Console mit Paketname `at.lukaechen.nplanner` und SHA-1 des Release-Signaturschlüssels. Wer die App mit eigenem Schlüssel oder Paketnamen baut, braucht einen eigenen OAuth-Client.
+- Solange der OAuth-Zustimmungsbildschirm im Status „Testing“ ist, können sich nur eingetragene Testnutzer anmelden (max. 100), und die Freigabe läuft nach 7 Tagen ab ([Google-Hilfe](https://support.google.com/cloud/answer/15549945)). Danach schlägt das automatische Backup fehl, bis man sich in der App erneut verbindet.
 
 ### Updates
 - Prüft beim Start (höchstens stündlich, abschaltbar) oder per Knopf, ob auf GitHub eine neuere Version liegt
@@ -111,7 +113,7 @@ Benötigte Secrets: `NPLANNER_KEYSTORE_BASE64`, `NPLANNER_KEYSTORE_PASSWORD`, `N
 
 ## Lizenz
 
-NPlanner steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE). Kurz gesagt:
+NPlanner steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE), Copyright (c) 2026 Luke (GitHub: [lukaechen](https://github.com/lukaechen)). Kurz gesagt:
 
 - Ansehen, nutzen, anpassen und nicht-kommerziell weitergeben ist erlaubt, mit Lizenztext und Copyright-Hinweis.
 - Kommerzielle Nutzung ist nicht erlaubt, zum Beispiel ein Verkauf der App, etwa auf Google Play.
