@@ -14,7 +14,12 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import org.json.JSONArray
 import org.json.JSONObject
+import android.util.Log
+import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 @Entity(tableName = "tasks")
 data class DbTask(@PrimaryKey val id: String, val name: String, val kind: String, val timeMin: Int, val everyMin: Int, val fromMin: Int, val toMin: Int, val weeklyTarget: Int, val createdDate: String, val oneTimeDate: String, val archived: Boolean, val optional: Boolean, val sortOrder: Int)
@@ -92,41 +97,58 @@ abstract class NPlannerDatabase: RoomDatabase() {
         @Volatile private var instance: NPlannerDatabase?=null
         fun get(context: Context)=instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext,NPlannerDatabase::class.java,"nplanner_room_v1.db")
-                .allowMainThreadQueries().build().also{instance=it}
+                .build().also{instance=it}
         }
         fun closeInstance() = synchronized(this) { instance?.close(); instance = null }
     }
 }
 
 /** Room is the only persistent store for NPlanner user data. JSON is generated only in memory
- * to keep the established UI code compatible; large arrays are never stored as JSON blobs. */
+ * to keep the established UI code compatible; large arrays are never stored as JSON blobs.
+ *
+ * Like Android's SharedPreferences, all rows are mirrored in memory: reads never touch Room on the
+ * calling thread, and writes update the mirror at once and reach Room in order on one writer thread.
+ * commit() waits for its write, apply() does not; flush() waits for everything queued so far. */
 class NPlannerPreferences private constructor(private val dao: NPlannerDao): SharedPreferences {
     private val listeners=CopyOnWriteArraySet<SharedPreferences.OnSharedPreferenceChangeListener>()
-    override fun getAll(): MutableMap<String, *> = mutableMapOf<String,Any>().apply {
-        dao.settings().forEach { put(it.key, decode(it)) }; dao.taskValues().forEach { put(it.key, when { it.stringValue.isNotEmpty()->it.stringValue; it.boolValue->true; else->it.intValue }) }; dao.records().forEach{put(it.key,it.payload)}
+    /** In-memory copy of every table, kept in the same order Room's queries return. */
+    private class Mem(dao:NPlannerDao){
+        val settings=LinkedHashMap<String,DbSetting>().apply{dao.settings().forEach{put(it.key,it)}}
+        val taskValues=LinkedHashMap<String,DbTaskValue>().apply{dao.taskValues().forEach{put(it.key,it)}}
+        val records=LinkedHashMap<String,DbRecord>().apply{dao.records().forEach{put(it.key,it)}}
+        var tasks=dao.tasks(); var taskDays=dao.taskDays(); var exercises=dao.exercises()
+        var workouts=dao.workouts(); var workoutExercises=dao.workoutExercises(); var sets=dao.sets()
+        fun wipe(){settings.clear();taskValues.clear();records.clear();tasks=emptyList();taskDays=emptyList();exercises=emptyList();workouts=emptyList();workoutExercises=emptyList();sets=emptyList()}
+    }
+    private val loading=writer.submit(Callable{Mem(dao)})
+    private val m:Mem get()=try{loading.get()}catch(e:ExecutionException){throw e.cause?:e}
+    private val lock=Any()
+    private inline fun <T> read(block:Mem.()->T):T=synchronized(lock){m.block()}
+
+    override fun getAll(): MutableMap<String, *> = read{ mutableMapOf<String,Any>().apply {
+        settings.values.forEach { put(it.key, decode(it)) }; taskValues.values.forEach { put(it.key, when { it.stringValue.isNotEmpty()->it.stringValue; it.boolValue->true; else->it.intValue }) }; records.values.forEach{put(it.key,it.payload)}
         put("rules",rulesJson());put("exercises_v1",exercisesJson());put("workouts_v1",workoutsJson());put("exercise_logs_v1",setsJson())
-    }
+    }}
     private fun decode(s:DbSetting):Any=when(s.type){"b"->s.value.toBoolean();"i"->s.value.toInt();"l"->s.value.toLong();"f"->s.value.toFloat();"ss"->if(s.value.isBlank()) emptySet<String>() else s.value.split('\u001f').toSet();else->s.value}
-    private fun special(key:String)=key in setOf("rules","exercises_v1","workouts_v1","exercise_logs_v1")
-    override fun getString(key:String,def:String?):String?=when(key){
-        "rules" -> if (dao.tasks().isEmpty()) def else rulesJson()
-        "exercises_v1" -> if (dao.exercises().isEmpty()) def else exercisesJson()
-        "workouts_v1" -> if (dao.workouts().isNotEmpty() || dao.setting("workouts_initialized")?.value == "true") workoutsJson() else def
-        "exercise_logs_v1" -> if (dao.sets().isEmpty()) def else setsJson()
-        else -> dao.record(key)?.payload ?: dao.setting(key)?.value ?: dao.taskValue(key)?.stringValue?.takeIf{it.isNotEmpty()} ?: def
-    }
-    override fun getStringSet(key:String,def:Set<String>?):Set<String>?=(dao.setting(key)?.takeIf{it.type=="ss"}?.let{ if(it.value.isBlank()) mutableSetOf() else it.value.split('\u001f').toMutableSet() }?:def)
-    override fun getInt(key:String,def:Int)=dao.taskValue(key)?.intValue?:dao.setting(key)?.value?.toIntOrNull()?:def
-    override fun getLong(key:String,def:Long)=dao.setting(key)?.value?.toLongOrNull()?:def
-    override fun getFloat(key:String,def:Float)=dao.setting(key)?.value?.toFloatOrNull()?:def
-    override fun getBoolean(key:String,def:Boolean)=dao.taskValue(key)?.let{it.boolValue||it.intValue>0}?:dao.setting(key)?.value?.toBooleanStrictOrNull()?:def
-    override fun contains(key:String)=when(key){
-        "rules" -> dao.tasks().isNotEmpty()
-        "exercises_v1" -> dao.exercises().isNotEmpty()
-        "workouts_v1" -> dao.workouts().isNotEmpty() || dao.setting("workouts_initialized")?.value == "true"
-        "exercise_logs_v1" -> dao.sets().isNotEmpty()
-        else -> dao.setting(key)!=null || dao.taskValue(key)!=null || dao.record(key)!=null
-    }
+    override fun getString(key:String,def:String?):String?=read{when(key){
+        "rules" -> if (tasks.isEmpty()) def else rulesJson()
+        "exercises_v1" -> if (exercises.isEmpty()) def else exercisesJson()
+        "workouts_v1" -> if (workouts.isNotEmpty() || settings["workouts_initialized"]?.value == "true") workoutsJson() else def
+        "exercise_logs_v1" -> if (sets.isEmpty()) def else setsJson()
+        else -> records[key]?.payload ?: settings[key]?.value ?: taskValues[key]?.stringValue?.takeIf{it.isNotEmpty()} ?: def
+    }}
+    override fun getStringSet(key:String,def:Set<String>?):Set<String>?=read{settings[key]?.takeIf{it.type=="ss"}?.let{ if(it.value.isBlank()) mutableSetOf() else it.value.split('\u001f').toMutableSet() }?:def}
+    override fun getInt(key:String,def:Int)=read{taskValues[key]?.intValue?:settings[key]?.value?.toIntOrNull()?:def}
+    override fun getLong(key:String,def:Long)=read{settings[key]?.value?.toLongOrNull()?:def}
+    override fun getFloat(key:String,def:Float)=read{settings[key]?.value?.toFloatOrNull()?:def}
+    override fun getBoolean(key:String,def:Boolean)=read{taskValues[key]?.let{it.boolValue||it.intValue>0}?:settings[key]?.value?.toBooleanStrictOrNull()?:def}
+    override fun contains(key:String)=read{when(key){
+        "rules" -> tasks.isNotEmpty()
+        "exercises_v1" -> exercises.isNotEmpty()
+        "workouts_v1" -> workouts.isNotEmpty() || settings["workouts_initialized"]?.value == "true"
+        "exercise_logs_v1" -> sets.isNotEmpty()
+        else -> settings.containsKey(key) || taskValues.containsKey(key) || records.containsKey(key)
+    }}
     override fun edit():SharedPreferences.Editor=EditorImpl()
     override fun registerOnSharedPreferenceChangeListener(l:SharedPreferences.OnSharedPreferenceChangeListener){listeners+=l}
     override fun unregisterOnSharedPreferenceChangeListener(l:SharedPreferences.OnSharedPreferenceChangeListener){listeners-=l}
@@ -136,28 +158,59 @@ class NPlannerPreferences private constructor(private val dao: NPlannerDao): Sha
         private val values=linkedMapOf<String,Any?>();private var clear=false
         override fun putString(k:String,v:String?)=apply{values[k]=v}; override fun putStringSet(k:String,v:Set<String>?)=apply{values[k]=v}
         override fun putInt(k:String,v:Int)=apply{values[k]=v};override fun putLong(k:String,v:Long)=apply{values[k]=v};override fun putFloat(k:String,v:Float)=apply{values[k]=v};override fun putBoolean(k:String,v:Boolean)=apply{values[k]=v};override fun remove(k:String)=apply{values[k]=null};override fun clear()=apply{clear=true}
-        override fun commit():Boolean=runCatching{applyNow();true}.getOrDefault(false);override fun apply(){applyNow()}
-        private fun applyNow(){if(clear)dao.wipeAll();values.forEach{(k,v)->if(v==null){dao.removeSetting(k);dao.removeTaskValue(k);dao.removeRecord(k)}else when(k){"rules"->writeRules(v.toString());"exercises_v1"->writeExercises(v.toString());"workouts_v1"->writeWorkouts(v.toString());"exercise_logs_v1"->writeSets(v.toString());else->writeValue(k,v)}};values.keys.forEach(::notifyKey)}
+        override fun commit():Boolean=runCatching{applyNow().get();true}.getOrElse{Log.e(TAG,"commit failed",it);false};override fun apply(){applyNow()}
+        /** Updates the mirror now and queues the same changes for Room, in call order. */
+        private fun applyNow():Future<*>{
+            val ops=mutableListOf<(NPlannerDao)->Unit>()
+            synchronized(lock){val mem=m
+                if(clear){mem.wipe();ops.add{it.wipeAll()}}
+                values.forEach{(k,v)->if(v==null){mem.settings.remove(k);mem.taskValues.remove(k);mem.records.remove(k);ops.add{it.removeSetting(k);it.removeTaskValue(k);it.removeRecord(k)}}else ops.add(when(k){"rules"->mem.writeRules(v.toString());"exercises_v1"->mem.writeExercises(v.toString());"workouts_v1"->mem.writeWorkouts(v.toString());"exercise_logs_v1"->mem.writeSets(v.toString());else->mem.writeValue(k,v)})}
+            }
+            val job=writer.submit(Runnable{try{ops.forEach{op->op(dao)}}catch(e:Exception){Log.e(TAG,"Room write failed",e);throw e}})
+            values.keys.forEach(::notifyKey);return job
+        }
     }
-    private fun writeValue(k:String,v:Any){when{ k.startsWith("done:")||k.startsWith("cnt:")||k.startsWith("wk:")||k.startsWith("wk_cnt:")||k.startsWith("one_time_done_date:")->dao.putTaskValue(DbTaskValue(k,(v as? Number)?.toInt()?:0,v as? Boolean?:false,v as? String?:"")); k.startsWith("snap:")||k.startsWith("workout_session:")||k.startsWith("amrap_session:")||k.startsWith("workout_template:")->dao.putRecord(DbRecord(k,v.toString()));else->{val (t,x)=when(v){is Boolean->"b" to v.toString();is Int->"i" to v.toString();is Long->"l" to v.toString();is Float->"f" to v.toString();is Set<*>->"ss" to v.joinToString("\u001f");else->"s" to v.toString()};dao.putSetting(DbSetting(k,t,x))}}}
 
-    private fun writeRules(raw:String){val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val t=mutableListOf<DbTask>();val d=mutableListOf<DbTaskDay>();for(i in 0 until a.length()){val o=a.optJSONObject(i)?:continue;val id=o.optString("id");if(id.isBlank())continue;t+=DbTask(id,o.optString("name"),o.optString("kind","ALLDAY"),o.optInt("time",480),o.optInt("every",120),o.optInt("from",480),o.optInt("to",1200),o.optInt("weeklyTarget",1),o.optString("createdDate"),o.optString("oneTimeDate"),o.optBoolean("archived"),o.optBoolean("optional"),i);val x=o.optJSONArray("days")?:JSONArray();for(j in 0 until x.length())x.optInt(j).takeIf{it in 1..7}?.let{d+=DbTaskDay(id,it)}};dao.replaceTasks(t,d)}
-    private fun rulesJson():String{val days=dao.taskDays().groupBy{it.taskId};return JSONArray().also{a->dao.tasks().forEach{r->a.put(JSONObject().put("id",r.id).put("name",r.name).put("days",JSONArray(days[r.id].orEmpty().map{it.day})).put("kind",r.kind).put("time",r.timeMin).put("every",r.everyMin).put("from",r.fromMin).put("to",r.toMin).put("weeklyTarget",r.weeklyTarget).put("createdDate",r.createdDate).put("oneTimeDate",r.oneTimeDate).put("archived",r.archived).put("optional",r.optional))}}.toString()}
-    private fun writeExercises(raw:String){val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};dao.replaceExercises((0 until a.length()).mapNotNull{i->val o=a.optJSONObject(i)?:return@mapNotNull null;val id=o.optString("id");if(id.isBlank())null else DbExercise(id,o.optString("name"),o.optString("muscle"),o.optString("primaryMuscleId"),(o.optJSONArray("secondaryMuscleIds")?:JSONArray()).toString(),o.optString("kind","WEIGHT"),o.optString("description"),(o.optJSONArray("steps")?:JSONArray()).toString(),o.optString("mediaPath"),o.optBoolean("mediaIsVideo"),o.optDouble("targetWeightKg"),o.optInt("targetReps"),o.optInt("targetSeconds"))})}
-    private fun exercisesJson()=JSONArray().also{a->dao.exercises().forEach{e->a.put(JSONObject().put("id",e.id).put("name",e.name).put("muscle",e.muscle).put("primaryMuscleId",e.primaryMuscleId).put("secondaryMuscleIds",JSONArray(e.secondaryJson)).put("kind",e.kind).put("description",e.description).put("steps",JSONArray(e.stepsJson)).put("mediaPath",e.mediaPath).put("mediaIsVideo",e.mediaIsVideo).put("targetWeightKg",e.targetWeightKg).put("targetReps",e.targetReps).put("targetSeconds",e.targetSeconds))}}.toString()
-    private fun writeWorkouts(raw:String){val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val w=mutableListOf<DbWorkout>();val x=mutableListOf<DbWorkoutExercise>();for(i in 0 until a.length()){val o=a.optJSONObject(i)?:continue;val id=o.optString("id");if(id.isBlank())continue;w+=DbWorkout(id,o.optString("name"),o.optString("note"),o.optString("kind","CLASSIC"),o.optInt("durationSeconds"),(o.optJSONObject("amrapTargets")?:JSONObject()).toString(),(o.optJSONObject("targetWeights")?:JSONObject()).toString(),i);val ids=o.optJSONArray("exerciseIds")?:JSONArray();for(j in 0 until ids.length())x+=DbWorkoutExercise(id,ids.optString(j),j)};dao.replaceWorkouts(w,x);dao.putSetting(DbSetting("workouts_initialized","b","true"))}
-    private fun workoutsJson():String{val links=dao.workoutExercises().groupBy{it.workoutId};return JSONArray().also{a->dao.workouts().forEach{w->a.put(JSONObject().put("id",w.id).put("name",w.name).put("note",w.note).put("exerciseIds",JSONArray(links[w.id].orEmpty().sortedBy{it.position}.map{it.exerciseId})).put("kind",w.kind).put("durationSeconds",w.durationSeconds).put("amrapTargets",JSONObject(w.amrapTargetsJson)).put("targetWeights",JSONObject(w.targetWeightsJson)))}}.toString()}
-    private fun writeSets(raw:String){val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};dao.replaceSets((0 until a.length()).mapNotNull{i->val o=a.optJSONObject(i)?:return@mapNotNull null;val id=o.optString("id");if(id.isBlank())null else DbExerciseSet(id,o.optString("exerciseId"),o.optString("date"),o.optDouble("weightKg"),o.optInt("reps"),o.optInt("seconds"),o.optString("workoutId"),o.optDouble("distanceKm"),o.optString("sessionId"))})}
-    private fun setsJson()=JSONArray().also{a->dao.sets().forEach{s->a.put(JSONObject().put("id",s.id).put("exerciseId",s.exerciseId).put("date",s.date).put("weightKg",s.weightKg).put("reps",s.reps).put("seconds",s.seconds).put("workoutId",s.workoutId).put("distanceKm",s.distanceKm).put("sessionId",s.sessionId))}}.toString()
+    private fun Mem.writeValue(k:String,v:Any):(NPlannerDao)->Unit=when{ k.startsWith("done:")||k.startsWith("cnt:")||k.startsWith("wk:")||k.startsWith("wk_cnt:")||k.startsWith("one_time_done_date:")->DbTaskValue(k,(v as? Number)?.toInt()?:0,v as? Boolean?:false,v as? String?:"").let{row->taskValues[k]=row;{d:NPlannerDao->d.putTaskValue(row)}}; k.startsWith("snap:")||k.startsWith("workout_session:")||k.startsWith("amrap_session:")||k.startsWith("workout_template:")->DbRecord(k,v.toString()).let{row->records[k]=row;{d:NPlannerDao->d.putRecord(row)}};else->{val (t,x)=when(v){is Boolean->"b" to v.toString();is Int->"i" to v.toString();is Long->"l" to v.toString();is Float->"f" to v.toString();is Set<*>->"ss" to v.joinToString("\u001f");else->"s" to v.toString()};DbSetting(k,t,x).let{row->settings[k]=row;{d:NPlannerDao->d.putSetting(row)}}}}
+
+    private fun Mem.writeRules(raw:String):(NPlannerDao)->Unit{val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val t=mutableListOf<DbTask>();val d=mutableListOf<DbTaskDay>();for(i in 0 until a.length()){val o=a.optJSONObject(i)?:continue;val id=o.optString("id");if(id.isBlank())continue;t+=DbTask(id,o.optString("name"),o.optString("kind","ALLDAY"),o.optInt("time",480),o.optInt("every",120),o.optInt("from",480),o.optInt("to",1200),o.optInt("weeklyTarget",1),o.optString("createdDate"),o.optString("oneTimeDate"),o.optBoolean("archived"),o.optBoolean("optional"),i);val x=o.optJSONArray("days")?:JSONArray();for(j in 0 until x.length())x.optInt(j).takeIf{it in 1..7}?.let{d+=DbTaskDay(id,it)}}
+        tasks=t.replaced{it.id}.sortedBy{it.sortOrder};taskDays=d.replaced{it.taskId to it.day};return{it.replaceTasks(t,d)}}
+    private fun Mem.rulesJson():String{val days=taskDays.groupBy{it.taskId};return JSONArray().also{a->tasks.forEach{r->a.put(JSONObject().put("id",r.id).put("name",r.name).put("days",JSONArray(days[r.id].orEmpty().map{it.day})).put("kind",r.kind).put("time",r.timeMin).put("every",r.everyMin).put("from",r.fromMin).put("to",r.toMin).put("weeklyTarget",r.weeklyTarget).put("createdDate",r.createdDate).put("oneTimeDate",r.oneTimeDate).put("archived",r.archived).put("optional",r.optional))}}.toString()}
+    private fun Mem.writeExercises(raw:String):(NPlannerDao)->Unit{val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val v=(0 until a.length()).mapNotNull{i->val o=a.optJSONObject(i)?:return@mapNotNull null;val id=o.optString("id");if(id.isBlank())null else DbExercise(id,o.optString("name"),o.optString("muscle"),o.optString("primaryMuscleId"),(o.optJSONArray("secondaryMuscleIds")?:JSONArray()).toString(),o.optString("kind","WEIGHT"),o.optString("description"),(o.optJSONArray("steps")?:JSONArray()).toString(),o.optString("mediaPath"),o.optBoolean("mediaIsVideo"),o.optDouble("targetWeightKg").sqlReal(),o.optInt("targetReps"),o.optInt("targetSeconds"))}
+        exercises=v.replaced{it.id}.sortedWith{x,y->sqlNoCase(x.name,y.name)};return{it.replaceExercises(v)}}
+    private fun Mem.exercisesJson()=JSONArray().also{a->exercises.forEach{e->a.put(JSONObject().put("id",e.id).put("name",e.name).put("muscle",e.muscle).put("primaryMuscleId",e.primaryMuscleId).put("secondaryMuscleIds",JSONArray(e.secondaryJson)).put("kind",e.kind).put("description",e.description).put("steps",JSONArray(e.stepsJson)).put("mediaPath",e.mediaPath).put("mediaIsVideo",e.mediaIsVideo).put("targetWeightKg",e.targetWeightKg).put("targetReps",e.targetReps).put("targetSeconds",e.targetSeconds))}}.toString()
+    private fun Mem.writeWorkouts(raw:String):(NPlannerDao)->Unit{val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val w=mutableListOf<DbWorkout>();val x=mutableListOf<DbWorkoutExercise>();for(i in 0 until a.length()){val o=a.optJSONObject(i)?:continue;val id=o.optString("id");if(id.isBlank())continue;w+=DbWorkout(id,o.optString("name"),o.optString("note"),o.optString("kind","CLASSIC"),o.optInt("durationSeconds"),(o.optJSONObject("amrapTargets")?:JSONObject()).toString(),(o.optJSONObject("targetWeights")?:JSONObject()).toString(),i);val ids=o.optJSONArray("exerciseIds")?:JSONArray();for(j in 0 until ids.length())x+=DbWorkoutExercise(id,ids.optString(j),j)}
+        val flag=DbSetting("workouts_initialized","b","true");workouts=w.replaced{it.id}.sortedBy{it.sortOrder};workoutExercises=x.replaced{it.workoutId to it.exerciseId}.sortedBy{it.position};settings[flag.key]=flag;return{it.replaceWorkouts(w,x);it.putSetting(flag)}}
+    private fun Mem.workoutsJson():String{val links=workoutExercises.groupBy{it.workoutId};return JSONArray().also{a->workouts.forEach{w->a.put(JSONObject().put("id",w.id).put("name",w.name).put("note",w.note).put("exerciseIds",JSONArray(links[w.id].orEmpty().sortedBy{it.position}.map{it.exerciseId})).put("kind",w.kind).put("durationSeconds",w.durationSeconds).put("amrapTargets",JSONObject(w.amrapTargetsJson)).put("targetWeights",JSONObject(w.targetWeightsJson)))}}.toString()}
+    private fun Mem.writeSets(raw:String):(NPlannerDao)->Unit{val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val v=(0 until a.length()).mapNotNull{i->val o=a.optJSONObject(i)?:return@mapNotNull null;val id=o.optString("id");if(id.isBlank())null else DbExerciseSet(id,o.optString("exerciseId"),o.optString("date"),o.optDouble("weightKg").sqlReal(),o.optInt("reps"),o.optInt("seconds"),o.optString("workoutId"),o.optDouble("distanceKm").sqlReal(),o.optString("sessionId"))}
+        sets=v.replaced{it.id}.sortedWith(compareBy<DbExerciseSet>{it.date}.thenBy{it.id});return{it.replaceSets(v)}}
+    private fun Mem.setsJson()=JSONArray().also{a->sets.forEach{s->a.put(JSONObject().put("id",s.id).put("exerciseId",s.exerciseId).put("date",s.date).put("weightKg",s.weightKg).put("reps",s.reps).put("seconds",s.seconds).put("workoutId",s.workoutId).put("distanceKm",s.distanceKm).put("sessionId",s.sessionId))}}.toString()
 
     companion object{
+        private const val TAG="NPlannerPreferences"
+        /** One thread for every Room access of the facade, so writes land in call order. */
+        private val writer=Executors.newSingleThreadExecutor{r->Thread(r,"nplanner-room").apply{isDaemon=true}}
         @Volatile private var instance:NPlannerPreferences?=null
         fun get(context:Context)=instance?:synchronized(this){instance?:NPlannerPreferences(NPlannerDatabase.get(context).dao()).also{instance=it}}
         fun reset() = synchronized(this) { instance = null }
+        /** Blocks until every write queued so far has reached Room. */
+        fun flush(){writer.submit(Runnable{}).get()}
     }
+}
+
+/** Mirrors OnConflictStrategy.REPLACE: a later row with the same key replaces the earlier one and moves to the end. */
+private inline fun <T,K> List<T>.replaced(key:(T)->K):List<T> {val m=LinkedHashMap<K,T>();forEach{val k=key(it);m.remove(k);m[k]=it};return m.values.toList()}
+/** SQLite stores NaN as NULL, which Room reads back as 0.0. */
+private fun Double.sqlReal()=if(isNaN()) 0.0 else this
+/** SQLite COLLATE NOCASE: only ASCII A-Z fold, everything else compares by code point. */
+private fun sqlNoCase(a:String,b:String):Int{
+    var i=0;var j=0
+    while(i<a.length&&j<b.length){var x=a.codePointAt(i);var y=b.codePointAt(j);if(x in 65..90)x+=32;if(y in 65..90)y+=32;if(x!=y)return x.compareTo(y);i+=Character.charCount(x);j+=Character.charCount(y)}
+    return (a.length-i).compareTo(b.length-j)
 }
 
 object NPlannerStore {
     fun get(context:Context):SharedPreferences=NPlannerPreferences.get(context)
     fun reset()=NPlannerPreferences.reset()
+    fun flush()=NPlannerPreferences.flush()
 }

@@ -23,14 +23,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.work.*
-import com.google.android.gms.auth.GoogleAuthUtil
-import com.google.android.gms.auth.UserRecoverableAuthException
+import androidx.activity.result.IntentSenderRequest
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.Scopes
-import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,6 +52,8 @@ private const val PREFS="nplanner-drive-backup"
 private const val KEY_ENABLED="enabled"
 private const val KEY_LAST_SYNC="last_sync"
 private const val KEY_LAST_ERROR="last_error"
+private const val KEY_ACCOUNT="account"
+private const val KEY_LEGACY_CHECKED="legacy_checked"
 private const val PERIODIC_WORK="nplanner-drive-periodic-backup"
 private const val DB_NAME="nplanner_room_v1.db"
 
@@ -68,13 +70,35 @@ data class DriveBackupState(val account:String="",val enabled:Boolean=false,val 
 object NPlannerDriveBackup {
     fun state(context:Context):DriveBackupState {
         val p=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
-        return DriveBackupState(GoogleSignIn.getLastSignedInAccount(context)?.email.orEmpty(),p.getBoolean(KEY_ENABLED,false),p.getLong(KEY_LAST_SYNC,0),p.getString(KEY_LAST_ERROR,"").orEmpty())
+        return DriveBackupState(account(context).orEmpty(),p.getBoolean(KEY_ENABLED,false),p.getLong(KEY_LAST_SYNC,0),p.getString(KEY_LAST_ERROR,"").orEmpty())
     }
-    fun signInIntent(context:Context):Intent {
-        val options=GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestEmail().requestScopes(Scope(DRIVE_SCOPE)).build()
-        return GoogleSignIn.getClient(context,options).signInIntent
+    /** E-mail of the connected Google account, or null. */
+    private fun account(context:Context):String?{
+        val p=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+        if(!p.getBoolean(KEY_LEGACY_CHECKED,false)){
+            // One-time takeover of an account connected with the old Google Sign-In, so existing users stay connected.
+            // shortcut: uses the deprecated GoogleSignIn once; delete these lines when play-services-auth drops it.
+            @Suppress("DEPRECATION") val legacy=GoogleSignIn.getLastSignedInAccount(context)?.email
+            p.edit().putBoolean(KEY_LEGACY_CHECKED,true).apply{if(!legacy.isNullOrBlank())putString(KEY_ACCOUNT,legacy)}.apply()
+        }
+        return p.getString(KEY_ACCOUNT,null)?.takeIf{it.isNotBlank()}
     }
+    private fun authorizationRequest(email:String?)=AuthorizationRequest.builder()
+        .setRequestedScopes(listOf(Scope(DRIVE_SCOPE),Scope(Scopes.EMAIL)))
+        .apply{if(email!=null)setAccount(Account(email,"com.google"))}.build()
+    /** Asks Google for Drive access. If the result has a resolution, the user still has to pick an account / agree. */
+    suspend fun authorize(context:Context):AuthorizationResult=withContext(Dispatchers.IO){
+        Tasks.await(Identity.getAuthorizationClient(context).authorize(authorizationRequest(null)))
+    }
+    fun resultFromIntent(context:Context,data:Intent?):AuthorizationResult=Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
+    /** Stores the account that granted access; returns its e-mail. */
+    suspend fun completeConnect(context:Context,result:AuthorizationResult):Result<String> = withContext(Dispatchers.IO){runCatching{
+        val token=result.accessToken?:error("Kein Zugriff auf Google Drive erhalten")
+        val email=JSONObject(String(request("https://www.googleapis.com/oauth2/v3/userinfo","GET",token))).optString("email")
+        require(email.isNotBlank()){"Google-Konto ohne E-Mail-Adresse"}
+        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(KEY_LEGACY_CHECKED,true).putString(KEY_ACCOUNT,email).remove(KEY_LAST_ERROR).apply()
+        email
+    }}
     fun setEnabled(context:Context,enabled:Boolean){
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED,enabled).apply()
         if(enabled) schedule(context) else WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK)
@@ -90,10 +114,9 @@ object NPlannerDriveBackup {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
         WorkManager.getInstance(context).enqueueUniqueWork("nplanner-drive-manual",ExistingWorkPolicy.REPLACE,request)
     }
-    suspend fun backup(context:Context,account:GoogleSignInAccount?=GoogleSignIn.getLastSignedInAccount(context)):Result<String> = withContext(Dispatchers.IO){
+    suspend fun backup(context:Context):Result<String> = withContext(Dispatchers.IO){
         runCatching{
-            val a=account?.account?:error("Kein Google-Konto verbunden")
-            val token=token(context,a)
+            val token=token(context)
             val zip=createBackup(context)
             val existing=findBackup(token)
             if(existing==null) createRemote(token,zip) else updateRemote(token,existing,zip)
@@ -103,8 +126,7 @@ object NPlannerDriveBackup {
         }.onFailure{context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(KEY_LAST_ERROR,it.message?:it.javaClass.simpleName).apply()}
     }
     suspend fun restore(context:Context):Result<Unit> = withContext(Dispatchers.IO){runCatching{
-        val account=GoogleSignIn.getLastSignedInAccount(context)?.account?:error("Kein Google-Konto verbunden")
-        val token=token(context,account);val id=findBackup(token)?:error("Kein Backup in Google Drive gefunden")
+        val token=token(context);val id=findBackup(token)?:error("Kein Backup in Google Drive gefunden")
         val response=request("https://www.googleapis.com/drive/v3/files/$id?alt=media","GET",token)
         val zip=File(context.cacheDir,"restore-download.zip").apply{writeBytes(response)}
         val target=File(context.filesDir,"nplanner-restore").apply{mkdirs()};target.listFiles()?.forEach{it.delete()}
@@ -126,7 +148,7 @@ object NPlannerDriveBackup {
     }}
     fun applyPendingRestore(context:Context):Boolean{
         val pending=File(context.filesDir,"pending-nplanner-restore.db");if(!pending.exists())return false
-        NPlannerDatabase.closeInstance();NPlannerStore.reset()
+        NPlannerStore.flush();NPlannerDatabase.closeInstance();NPlannerStore.reset()
         val target=context.getDatabasePath(DB_NAME);target.parentFile?.mkdirs();listOf(target,File(target.path+"-wal"),File(target.path+"-shm")).forEach{it.delete()};pending.copyTo(target,true);pending.delete()
         val pendingPrefs=File(context.filesDir,"pending-shared-prefs");if(pendingPrefs.isDirectory){val targetPrefs=File(context.applicationInfo.dataDir,"shared_prefs");targetPrefs.mkdirs();pendingPrefs.listFiles()?.forEach{it.copyTo(File(targetPrefs,it.name),true)};pendingPrefs.deleteRecursively()}
         // Restore the persisted workout lifecycle exactly as it existed in the backup.
@@ -136,9 +158,16 @@ object NPlannerDriveBackup {
         NPlannerStore.reset()
         return true
     }
-    fun restart(context:Context){val i=context.packageManager.getLaunchIntentForPackage(context.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK);if(i!=null)context.startActivity(i);Process.killProcess(Process.myPid())}
-    fun disconnect(context:Context,onDone:()->Unit){GoogleSignIn.getClient(context,GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().requestScopes(Scope(DRIVE_SCOPE)).build()).signOut().addOnCompleteListener{setEnabled(context,false);context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().clear().apply();onDone()}}
-    private fun token(context:Context,account:Account)=GoogleAuthUtil.getToken(context,account,"oauth2:$DRIVE_SCOPE")
+    fun restart(context:Context){NPlannerStore.flush();val i=context.packageManager.getLaunchIntentForPackage(context.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK);if(i!=null)context.startActivity(i);Process.killProcess(Process.myPid())}
+    /** Forgets the account locally (like the old signOut); the Drive grant itself stays with Google. */
+    fun disconnect(context:Context,onDone:()->Unit){setEnabled(context,false);context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().clear().putBoolean(KEY_LEGACY_CHECKED,true).apply();onDone()}
+    /** Blocking; call off the main thread. Works without UI as long as the user granted access before. */
+    private fun token(context:Context):String{
+        val email=account(context)?:error("Kein Google-Konto verbunden")
+        val result=Tasks.await(Identity.getAuthorizationClient(context).authorize(authorizationRequest(email)))
+        if(result.hasResolution())error("Google-Drive-Zugriff abgelaufen, bitte Konto neu verbinden")
+        return result.accessToken?:error("Kein Zugriff auf Google Drive erhalten")
+    }
     private fun createBackup(context:Context):File{
         // SharedPreferences.apply() updates memory immediately but writes XML asynchronously.
         // A manual backup can start before those pending writes reach disk. Force a real
@@ -167,15 +196,18 @@ class NPlannerDriveBackupWorker(context:Context,params:WorkerParameters):Corouti
 @Composable
 fun NPlannerDriveBackupSettings(){
     val context=LocalContext.current;val scope=rememberCoroutineScope();var state by remember{mutableStateOf(NPlannerDriveBackup.state(context))};var busy by remember{mutableStateOf(false)};var message by remember{mutableStateOf("")};var messageError by remember{mutableStateOf(false)};var confirmRestore by remember{mutableStateOf(false)}
-    val launcher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
-        if(result.resultCode==Activity.RESULT_OK)runCatching{GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)}.onSuccess{state=NPlannerDriveBackup.state(context);message=npString(R.string.np_d4c095f2c5f5);messageError=false}.onFailure{message=npString(R.string.np_532b4ce76727,it.message);messageError=true}
+    fun connected(r:Result<String>){r.onSuccess{state=NPlannerDriveBackup.state(context);message=npString(R.string.np_d4c095f2c5f5);messageError=false}.onFailure{message=npString(R.string.np_532b4ce76727,it.message);messageError=true};busy=false}
+    val launcher=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){result->
+        if(result.resultCode==Activity.RESULT_OK)scope.launch{connected(runCatching{NPlannerDriveBackup.resultFromIntent(context,result.data)}.fold({NPlannerDriveBackup.completeConnect(context,it)},{Result.failure(it)}))} else busy=false
     }
+    // Google shows its own account picker / consent screen only when access was not granted yet.
+    val connect:()->Unit={busy=true;scope.launch{runCatching{NPlannerDriveBackup.authorize(context)}.fold({r->val pending=r.pendingIntent;if(r.hasResolution()&&pending!=null)launcher.launch(IntentSenderRequest.Builder(pending.intentSender).build()) else connected(NPlannerDriveBackup.completeConnect(context,r))},{connected(Result.failure(it))})}}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Surface(color=BackupPanel,shape=NpRadius.Medium,modifier=Modifier.fillMaxWidth()){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(8.dp).background(if(state.account.isNotBlank())BackupWhite else BackupMuted.copy(alpha=.45f),CircleShape));Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(if(state.account.isBlank())npString(R.string.np_abbedd33723c) else state.account,color=BackupWhite,fontSize=NpType.Body);Text(npString(R.string.np_da58ce1049c6),color=BackupMuted,fontSize=NpType.Caption)}}
-                if(state.account.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){NpDialogButton(onClick={launcher.launch(NPlannerDriveBackup.signInIntent(context))},kind=NpButtonKind.Primary,label=npString(R.string.np_e7e7c61f31fd))}
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(npString(R.string.np_e93ae2b7c3ad),color=BackupWhite,fontSize=NpType.Body);Text(npString(R.string.np_55d7ec1d936c),color=BackupMuted,fontSize=NpType.Caption)};Switch(checked=state.enabled,onCheckedChange={enabled->if(state.account.isBlank())launcher.launch(NPlannerDriveBackup.signInIntent(context))else{NPlannerDriveBackup.setEnabled(context,enabled);state=NPlannerDriveBackup.state(context)}})}
+                if(state.account.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){NpDialogButton(onClick=connect,kind=NpButtonKind.Primary,label=npString(R.string.np_e7e7c61f31fd),enabled=!busy)}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(npString(R.string.np_e93ae2b7c3ad),color=BackupWhite,fontSize=NpType.Body);Text(npString(R.string.np_55d7ec1d936c),color=BackupMuted,fontSize=NpType.Caption)};Switch(checked=state.enabled,onCheckedChange={enabled->if(state.account.isBlank()){if(!busy)connect()}else{NPlannerDriveBackup.setEnabled(context,enabled);state=NPlannerDriveBackup.state(context)}})}
                 val last=if(state.lastSync==0L)npString(R.string.np_b41d066fff41)else DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT,npLocale()).format(Date(state.lastSync));Text(npString(R.string.np_64970b3f9e69,last),color=BackupMuted,fontSize=NpType.Caption)
                 // Same pills as the app's dialogs: quiet frosted for secondary actions, white for the main one.
                 if(state.account.isNotBlank())FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalArrangement=Arrangement.spacedBy(8.dp)){
