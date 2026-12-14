@@ -159,7 +159,7 @@ private val White get() = NPlannerAppearance.palette.foreground
 private val Muted get() = NPlannerAppearance.palette.muted
 private val Red get() = NPlannerAppearance.palette.accent
 
-private const val NPLANNER_VERSION = "0.99.7"
+private const val NPLANNER_VERSION = "0.99.9"
 private const val FIRST_HISTORY_YEAR = 2026
 private const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -6329,6 +6329,9 @@ private fun RowScope.FrostedBarAction(label: String, symbol: String, primary: Bo
                 if (backdrop != null) {
                     var origin by remember { mutableStateOf(Offset.Zero) }
                     Canvas(Modifier.matchParentSize().onGloballyPositioned { origin = it.positionInRoot() }.blur(16.dp)) {
+                        // Opaque base like the nav bar's recorded Bg: the editors record their content without a
+                        // background, so without it the sharp content below shows through the semi-transparent tint.
+                        drawRect(Bg)
                         val offset = origin - backdropOrigin()
                         translate(left = -offset.x, top = -offset.y) { drawLayer(backdrop) }
                     }
