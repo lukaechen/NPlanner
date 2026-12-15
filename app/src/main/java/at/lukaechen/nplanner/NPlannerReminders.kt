@@ -33,7 +33,7 @@ internal fun reminderTimes(rule: Rule, date: LocalDate): List<LocalDateTime> {
     if (rule.archived) return emptyList()
     if (rule.kind == RuleKind.ONE_TIME)
         return if (rule.timed && rule.oneTimeDate == date.toString()) listOf(date.atStartOfDay().plusMinutes(rule.timeMin.toLong())) else emptyList()
-    if (date.dayOfWeek.value !in rule.days) return emptyList()
+    if (!rule.occursOn(date)) return emptyList()
     val minutes = when (rule.kind) {
         RuleKind.FIXED -> listOf(rule.timeMin)
         RuleKind.INTERVAL -> rule.slots()

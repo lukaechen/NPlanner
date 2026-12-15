@@ -180,3 +180,42 @@ class NPlannerOneTimeReminderTest {
         assertEquals(emptyList<Pair<LocalDateTime, Int>>(), leadTimes(Rule("i", "x", setOf(1, 2, 3, 4, 5, 6, 7), kind = RuleKind.INTERVAL), day))
     }
 }
+
+class NPlannerRepeatTest {
+    private val all = (1..7).toSet()
+    private fun rule(unit: String, every: Int, from: String, days: Set<Int> = all) =
+        Rule("r", "R", days, kind = RuleKind.ALLDAY, repeatUnit = unit, repeatEvery = every, repeatFrom = from)
+
+    @Test fun weeklyDefaultStillUsesTheWeekdays() {
+        assertEquals(true, Rule("r", "R", setOf(1)).occursOn(LocalDate.of(2026, 12, 14)))
+        assertEquals(false, Rule("r", "R", setOf(1)).occursOn(LocalDate.of(2026, 12, 15)))
+    }
+
+    @Test fun everyTwoWeeksSkipsTheWeekInBetween() {
+        val r = rule("WEEK", 2, "2026-12-14", setOf(1))
+        assertEquals(listOf(true, false, true), listOf(14, 21, 28).map { r.occursOn(LocalDate.of(2026, 12, it)) })
+        assertEquals(false, r.occursOn(LocalDate.of(2026, 11, 30)))
+    }
+
+    @Test fun monthlyUsesTheDayOfTheStartAndShortMonths() {
+        val r = rule("MONTH", 1, "2026-01-31")
+        assertEquals(true, r.occursOn(LocalDate.of(2026, 2, 28)))
+        assertEquals(true, r.occursOn(LocalDate.of(2026, 3, 31)))
+        assertEquals(false, r.occursOn(LocalDate.of(2026, 3, 30)))
+        assertEquals(false, r.occursOn(LocalDate.of(2025, 12, 31)))
+    }
+
+    @Test fun yearlyHitsTheSameDayEachYear() {
+        val r = rule("YEAR", 1, "2024-02-29")
+        assertEquals(true, r.occursOn(LocalDate.of(2027, 2, 28)))
+        assertEquals(true, r.occursOn(LocalDate.of(2028, 2, 29)))
+        assertEquals(false, r.occursOn(LocalDate.of(2027, 3, 1)))
+    }
+
+    @Test fun repeatSurvivesTheDatabase() {
+        val prefs = NPlannerPreferences(FakeDao())
+        prefs.edit().putString("rules", """[{"id":"r","name":"R","days":[1,2,3,4,5,6,7],"kind":"ALLDAY","repeatUnit":"MONTH","repeatEvery":1,"repeatFrom":"2026-12-15"}]""").commit()
+        val back = npParseRules(prefs.getString("rules", "[]")!!).single()
+        assertEquals("MONTH" to "2026-12-15", back.repeatUnit to back.repeatFrom)
+    }
+}
