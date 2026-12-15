@@ -745,5 +745,14 @@
     <string name="np_action_done">"Erledigt"</string>
     <string name="np_action_later">"Später"</string>
     <string name="np_snooze_text">"Erinnerung"</string>
+    <string name="np_repeat_title">"WIEDERHOLUNG"</string>
+    <string name="np_repeat_weekly">"Wöchentlich"</string>
+    <string name="np_repeat_2weeks">"2 Wochen"</string>
+    <string name="np_repeat_month">"Monatlich"</string>
+    <string name="np_repeat_year">"Jährlich"</string>
+    <string name="np_repeat_from">"Beginnt am"</string>
+    <string name="np_repeat_every_weeks" formatted="false">"Alle %1$d Wochen · %2$s"</string>
+    <string name="np_repeat_monthly" formatted="false">"Monatlich am %1$s"</string>
+    <string name="np_repeat_yearly" formatted="false">"Jährlich am %1$s"</string>
     <string name="np_reminder_text">"Jetzt fällig"</string>
 </resources>

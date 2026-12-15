@@ -26,8 +26,28 @@ data class Rule(
     val archived: Boolean = false,
     val optional: Boolean = false,
     /** One-time goals only: due at [timeMin] on [oneTimeDate] instead of all day. */
-    val timed: Boolean = false
+    val timed: Boolean = false,
+    /** "" = every week on [days]; "WEEK" every [repeatEvery] weeks on [days]; "MONTH"/"YEAR" on the day of [repeatFrom]. */
+    val repeatUnit: String = "",
+    val repeatEvery: Int = 1,
+    val repeatFrom: String = ""
 )
+
+/** Whether a recurring (non one-time) goal falls on [date]. Months and years use the day of [Rule.repeatFrom], clamped to short months. */
+internal fun Rule.occursOn(date: java.time.LocalDate): Boolean {
+    val from = runCatching { java.time.LocalDate.parse(repeatFrom) }.getOrNull()
+    if (repeatUnit.isBlank() || from == null) return date.dayOfWeek.value in days
+    if (date.isBefore(from)) return false
+    val n = repeatEvery.coerceAtLeast(1)
+    fun monday(d: java.time.LocalDate) = d.minusDays((d.dayOfWeek.value - 1).toLong())
+    val sameDay = date.dayOfMonth == minOf(from.dayOfMonth, date.lengthOfMonth())
+    return when (repeatUnit) {
+        "WEEK" -> date.dayOfWeek.value in days && java.time.temporal.ChronoUnit.WEEKS.between(monday(from), monday(date)) % n == 0L
+        "MONTH" -> sameDay && java.time.temporal.ChronoUnit.MONTHS.between(from.withDayOfMonth(1), date.withDayOfMonth(1)) % n == 0L
+        "YEAR" -> sameDay && date.monthValue == from.monthValue && (date.year - from.year) % n == 0
+        else -> date.dayOfWeek.value in days
+    }
+}
 
 internal data class MuscleOption(val id: String, private val rawLabel: String, val rawCategory: String) {
     val label: String get() = npMuscleLabel(rawLabel)

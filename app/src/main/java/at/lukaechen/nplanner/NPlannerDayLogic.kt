@@ -24,7 +24,10 @@ internal fun npParseRules(raw: String): List<Rule> = JSONArray(raw).let { a ->
             oneTimeDate = o.optString("oneTimeDate", ""),
             archived = o.optBoolean("archived", false),
             optional = o.optBoolean("optional", false),
-            timed = o.optBoolean("timed", false)
+            timed = o.optBoolean("timed", false),
+            repeatUnit = o.optString("repeatUnit", ""),
+            repeatEvery = o.optInt("repeatEvery", 1).coerceIn(1, 52),
+            repeatFrom = o.optString("repeatFrom", "")
         )
     }
 }
@@ -86,7 +89,7 @@ internal class NpDay(private val prefs: SharedPreferences, private val rules: Li
         rules.filter { rule ->
             if (rule.archived || rule.kind == RuleKind.WEEKLY) false
             else if (rule.kind == RuleKind.ONE_TIME) oneTimeDue(rule)?.let { !date.isBefore(it) } == true
-            else date.dayOfWeek.value in rule.days
+            else rule.occursOn(date)
         }.sortedWith(compareBy<Rule> { if (it.kind == RuleKind.ONE_TIME && oneTimeDue(it)?.isBefore(date) == true) 0 else 1 }.thenBy { sortKey(it) })
     }
 
@@ -108,7 +111,7 @@ internal class NpDay(private val prefs: SharedPreferences, private val rules: Li
                     val due = oneTimeDue(r)
                     val completedOn = oneTimeDoneOn(r)
                     due != null && !d.isBefore(due) && (completedOn == null || !d.isAfter(completedOn))
-                } else d.dayOfWeek.value in r.days) &&
+                } else r.occursOn(d)) &&
                 (r.createdDate.isBlank() || r.createdDate <= d.toString())
         }
         val mandatoryDailyForDay = allDailyForDay.filterNot { it.optional }
@@ -161,7 +164,7 @@ internal class NpDay(private val prefs: SharedPreferences, private val rules: Li
                     val due = oneTimeDue(rule)
                     val completedOn = oneTimeDoneOn(rule)
                     due != null && !d.isBefore(due) && (completedOn == null || !d.isAfter(completedOn))
-                } else d.dayOfWeek.value in rule.days
+                } else rule.occursOn(d)
                 if (!applies) continue
                 total++
                 if (doneCount(rule, d) >= totalOf(rule)) done++

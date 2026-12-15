@@ -55,7 +55,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.32"
+internal const val NPLANNER_VERSION = "0.99.33"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -143,9 +143,20 @@ internal fun sortKey(r: Rule): Int = when (r.kind) {
     else -> 100_000
 }
 
+/** Text for goals that repeat less often than weekly; null for the normal weekly pattern. */
+internal fun repeatLabel(r: Rule): String? {
+    val from = runCatching { LocalDate.parse(r.repeatFrom) }.getOrNull() ?: return null
+    return when {
+        r.repeatUnit == "WEEK" && r.repeatEvery > 1 -> npString(R.string.np_repeat_every_weeks, r.repeatEvery, dayLabel(r.days))
+        r.repeatUnit == "MONTH" -> npString(R.string.np_repeat_monthly, from.format(DateTimeFormatter.ofPattern("d.", npLocale())))
+        r.repeatUnit == "YEAR" -> npString(R.string.np_repeat_yearly, from.format(DateTimeFormatter.ofPattern("d. MMM", npLocale())))
+        else -> null
+    }
+}
+
 internal fun scheduleLabel(r: Rule): String {
     val base = when (r.kind) {
-        RuleKind.FIXED -> "${fmt(r.timeMin)} · ${dayLabel(r.days)}"
+        RuleKind.FIXED -> "${fmt(r.timeMin)} · ${repeatLabel(r) ?: dayLabel(r.days)}"
         RuleKind.INTERVAL -> npString(R.string.np_446996825c07 , everyLabel(r.everyMin), fmt(r.fromMin), fmt(r.toMin), dayLabel(r.days))
         RuleKind.WEEKLY -> npString(R.string.np_45a8510351ce , r.weeklyTarget.coerceIn(1, 14))
         RuleKind.ONE_TIME -> {
@@ -155,7 +166,7 @@ internal fun scheduleLabel(r: Rule): String {
                 prefix + due.format(DateTimeFormatter.ofPattern("EEE, d. MMM", npLocale())) + if (r.timed) " · ${fmt(r.timeMin)}" else ""
             } else npString(R.string.np_7ba1f7ddbcf7)
         }
-        RuleKind.ALLDAY -> dayLabel(r.days)
+        RuleKind.ALLDAY -> repeatLabel(r) ?: dayLabel(r.days)
     }
     return if (r.optional) npString(R.string.np_2eb32096eb64 , base) else base
 }
@@ -271,6 +282,7 @@ class MainActivity : ComponentActivity() {
                     .put("archived", r.archived)
                     .put("optional", r.optional)
                     .put("timed", r.timed)
+                    .put("repeatUnit", r.repeatUnit).put("repeatEvery", r.repeatEvery).put("repeatFrom", r.repeatFrom)
             )
         }
         prefs.edit().putString("rules", array.toString()).apply()

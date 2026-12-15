@@ -323,9 +323,18 @@ internal fun NewTaskDialog(
 
     var timePick by remember { mutableStateOf<Triple<String, Int, (Int) -> Unit>?>(null) }
     var datePick by remember { mutableStateOf(false) }
+    var repeatUnit by remember(initialRule?.id) { mutableStateOf(initialRule?.repeatUnit ?: "") }
+    var repeatEvery by remember(initialRule?.id) { mutableIntStateOf(initialRule?.repeatEvery ?: 1) }
+    var repeatFrom by remember(initialRule?.id) { mutableStateOf(initialRule?.repeatFrom?.takeIf { it.isNotBlank() } ?: LocalDate.now().toString()) }
+    var repeatPick by remember { mutableStateOf(false) }
     fun pick(title: String, initial: Int, set: (Int) -> Unit) { timePick = Triple(title, initial, set) }
     timePick?.let { (title, initial, set) ->
         NpTimePickerDialog(title, initial, ndot, onDismiss = { timePick = null }) { set(it); timePick = null }
+    }
+    if (repeatPick) {
+        NpDatePickerDialog(runCatching { LocalDate.parse(repeatFrom) }.getOrDefault(LocalDate.now()), LocalDate.now().minusYears(5), ndot, onDismiss = { repeatPick = false }) {
+            repeatFrom = it.toString(); repeatPick = false
+        }
     }
     if (datePick) {
         val initial = runCatching { LocalDate.parse(oneTimeDate) }.getOrDefault(LocalDate.now())
@@ -342,6 +351,7 @@ internal fun NewTaskDialog(
         (kind != RuleKind.WEEKLY || weeklyText.toIntOrNull() in 1..14) &&
         (kind == RuleKind.WEEKLY || kind == RuleKind.ONE_TIME || days.isNotEmpty())
     val slotCount = Rule("", "", days, kind = RuleKind.INTERVAL, everyMin = every, fromMin = startMin, toMin = endMin).slots().size
+    val repeatable = kind == RuleKind.FIXED || kind == RuleKind.ALLDAY
     fun tick() = triggerHaptic(context, haptic, HapticStyle.TICK)
 
     // Full screen like the exercise editor: heading-font name, only the fields of the chosen kind, frosted bar.
@@ -439,7 +449,29 @@ internal fun NewTaskDialog(
                         }
                     }
 
-                    if (kind != RuleKind.WEEKLY && kind != RuleKind.ONE_TIME) {
+                    if (repeatable) {
+                        SectionLabel(npString(R.string.np_repeat_title))
+                        val options = listOf(Triple("", 1, R.string.np_repeat_weekly), Triple("WEEK", 2, R.string.np_repeat_2weeks),
+                            Triple("MONTH", 1, R.string.np_repeat_month), Triple("YEAR", 1, R.string.np_repeat_year))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            options.forEach { (unit, every, label) ->
+                                ChoiceChip(npString(label), repeatUnit == unit && repeatEvery == every, Modifier.weight(1f)) {
+                                    repeatUnit = unit; repeatEvery = every; tick()
+                                }
+                            }
+                        }
+                        if (repeatUnit.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            val from = runCatching { LocalDate.parse(repeatFrom) }.getOrDefault(LocalDate.now())
+                            Surface(Modifier.fillMaxWidth().clickable(onClick = npHapticClick { repeatPick = true }), color = Panel, shape = NpRadius.Medium) {
+                                Column(Modifier.padding(horizontal = 19.dp, vertical = 14.dp)) {
+                                    Text(npString(R.string.np_repeat_from), color = Muted, fontSize = NpType.Caption)
+                                    DisplayTitle(from.format(DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", npLocale())), ndot, Modifier.padding(top = 4.dp), NpType.Headline)
+                                }
+                            }
+                        }
+                    }
+                    if (kind != RuleKind.WEEKLY && kind != RuleKind.ONE_TIME && repeatUnit != "MONTH" && repeatUnit != "YEAR") {
                         SectionLabel(npString(R.string.np_950c2621787f))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             listOf(npString(R.string.np_91e885d8e5af), npString(R.string.np_fe564f789dc6), npString(R.string.np_6b7439b40105), npString(R.string.np_22bdf47be3fd), npString(R.string.np_aa77f314fab0), npString(R.string.np_50cf95cee822), npString(R.string.np_26c0ca793e8f)).forEachIndexed { i, d ->
@@ -468,7 +500,7 @@ internal fun NewTaskDialog(
                             Rule(
                                 id = initialRule?.id ?: UUID.randomUUID().toString(),
                                 name = name.trim(),
-                                days = if (kind == RuleKind.WEEKLY) (1..7).toSet() else if (kind == RuleKind.ONE_TIME) emptySet() else days,
+                                days = if (kind == RuleKind.WEEKLY || (repeatable && (repeatUnit == "MONTH" || repeatUnit == "YEAR"))) (1..7).toSet() else if (kind == RuleKind.ONE_TIME) emptySet() else days,
                                 kind = kind,
                                 timeMin = timeMin,
                                 everyMin = every,
@@ -477,6 +509,9 @@ internal fun NewTaskDialog(
                                 weeklyTarget = if (kind == RuleKind.WEEKLY) weeklyTarget else 1,
                                 oneTimeDate = if (kind == RuleKind.ONE_TIME) oneTimeDate else "",
                                 timed = kind == RuleKind.ONE_TIME && timed,
+                                repeatUnit = if (repeatable) repeatUnit else "",
+                                repeatEvery = if (repeatable && repeatUnit.isNotEmpty()) repeatEvery else 1,
+                                repeatFrom = if (repeatable && repeatUnit.isNotEmpty()) repeatFrom else "",
                                 archived = initialRule?.archived ?: false,
                                 optional = optional,
                                 createdDate = initialRule?.createdDate.orEmpty()

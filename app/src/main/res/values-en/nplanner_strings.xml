@@ -745,5 +745,14 @@
     <string name="np_action_done">"Done"</string>
     <string name="np_action_later">"Later"</string>
     <string name="np_snooze_text">"Reminder"</string>
+    <string name="np_repeat_title">"REPEAT"</string>
+    <string name="np_repeat_weekly">"Weekly"</string>
+    <string name="np_repeat_2weeks">"2 weeks"</string>
+    <string name="np_repeat_month">"Monthly"</string>
+    <string name="np_repeat_year">"Yearly"</string>
+    <string name="np_repeat_from">"Starts on"</string>
+    <string name="np_repeat_every_weeks" formatted="false">"Every %1$d weeks · %2$s"</string>
+    <string name="np_repeat_monthly" formatted="false">"Monthly on the %1$s"</string>
+    <string name="np_repeat_yearly" formatted="false">"Yearly on %1$s"</string>
     <string name="np_reminder_text">"Due now"</string>
 </resources>
