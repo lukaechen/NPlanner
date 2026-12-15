@@ -79,6 +79,12 @@ internal fun dueAt(rules: List<Rule>, at: LocalDateTime, done: (Rule) -> Int): L
 internal object NPlannerReminders {
     const val KEY = "reminders"
     const val NUDGE_KEY = "nudges"
+    const val EXTRA_RULE = "rule"
+    const val EXTRA_ACTION = "action"
+    const val EXTRA_SNOOZE = "snooze"
+    const val ACTION_DONE = "done"
+    const val ACTION_LATER = "later"
+    private const val SNOOZE_MINUTES = 30
     const val EXTRA_AT = "at"
     private const val CHANNEL = "tasks"
     private const val NUDGE_ID = 1
@@ -106,6 +112,62 @@ internal object NPlannerReminders {
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
     }
 
+    private fun actionIntent(context: Context, rule: Rule, action: String): PendingIntent =
+        PendingIntent.getBroadcast(context, rule.id.hashCode() xor action.hashCode(),
+            Intent(context, NPlannerReminderActionReceiver::class.java).putExtra(EXTRA_RULE, rule.id).putExtra(EXTRA_ACTION, action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /** A goal notification with "Done" and "Later" buttons, so it can be handled without opening the app. */
+    private fun postRule(context: Context, manager: NotificationManager, open: PendingIntent, rule: Rule, text: String) {
+        @Suppress("DEPRECATION")
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
+        @Suppress("DEPRECATION")
+        fun action(label: Int, key: String) = Notification.Action.Builder(null, npString(label), actionIntent(context, rule, key)).build()
+        manager.notify(rule.id.hashCode(), builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(rule.name).setContentText(text).setContentIntent(open).setAutoCancel(true)
+            .addAction(action(R.string.np_action_done, ACTION_DONE)).addAction(action(R.string.np_action_later, ACTION_LATER)).build())
+    }
+
+    /** Remind again in [SNOOZE_MINUTES] about one goal. Separate alarm from the main schedule. */
+    fun snooze(context: Context, rule: Rule) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val pending = PendingIntent.getBroadcast(context, rule.id.hashCode(),
+            Intent(context, NPlannerReminderReceiver::class.java).putExtra(EXTRA_SNOOZE, rule.id),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val at = System.currentTimeMillis() + SNOOZE_MINUTES * 60_000L
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms())
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+    }
+
+    /** The snoozed goal is shown again, unless it was ticked off in the meantime. */
+    fun notifySnoozed(context: Context, ruleId: String) {
+        NPlannerAppearance.initialize(context)
+        val rule = rules(context).firstOrNull { it.id == ruleId && !it.archived } ?: return
+        if (NpDay(NPlannerStore.get(context), listOf(rule), LocalDate.now()).doneCount(rule) >= totalOf(rule)) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, npString(R.string.np_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        postRule(context, manager, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
+            rule, npString(R.string.np_snooze_text))
+    }
+
+    /** Handles a tap on "Done" or "Later" in a notification. */
+    fun handleAction(context: Context, ruleId: String, action: String) {
+        NPlannerAppearance.initialize(context)
+        context.getSystemService(NotificationManager::class.java).cancel(ruleId.hashCode())
+        val data = NpWidgetData(context)
+        val rule = data.rules.firstOrNull { it.id == ruleId } ?: return
+        when (action) {
+            ACTION_DONE -> if (data.day.doneCount(rule) < totalOf(rule)) {
+                data.day.toggle(rule, data.testMode)
+                NPlannerStore.flush()
+                NpWidgets.refreshAsync(context)
+            }
+            ACTION_LATER -> snooze(context, rule)
+        }
+    }
+
     fun notifyDue(context: Context, at: LocalDateTime) {
         NPlannerAppearance.initialize(context)
         val prefs = NPlannerStore.get(context)
@@ -119,13 +181,7 @@ internal object NPlannerReminders {
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val slot = NUDGE_MINUTES.indexOf(at.hour * 60 + at.minute)
         val ahead = leadDueAt(all, at) { day.doneCount(it) }
-        ahead.forEach { (rule, lead) ->
-            @Suppress("DEPRECATION")
-            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
-            manager.notify(rule.id.hashCode(), builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle(rule.name).setContentText(npString(if (lead >= 60) R.string.np_lead_hour else R.string.np_lead_quarter))
-                .setContentIntent(open).setAutoCancel(true).build())
-        }
+        ahead.forEach { (rule, lead) -> postRule(context, manager, open, rule, npString(if (lead >= 60) R.string.np_lead_hour else R.string.np_lead_quarter)) }
         if (due.isEmpty() && ahead.isEmpty() && slot >= 0 && prefs.getBoolean(NUDGE_KEY, true)) {
             val left = day.dailyRules.count { !it.optional && day.doneCount(it) < totalOf(it) }
             if (left > 0) {
@@ -138,20 +194,24 @@ internal object NPlannerReminders {
                     .setContentIntent(open).setAutoCancel(true).build())
             }
         }
-        due.forEach { rule ->
-            @Suppress("DEPRECATION")
-            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
-            manager.notify(rule.id.hashCode(), builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle(rule.name).setContentText(npString(R.string.np_reminder_text))
-                .setContentIntent(open).setAutoCancel(true).build())
-        }
+        due.forEach { rule -> postRule(context, manager, open, rule, npString(R.string.np_reminder_text)) }
     }
 }
 
 class NPlannerReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         intent.getStringExtra(NPlannerReminders.EXTRA_AT)?.let { NPlannerReminders.notifyDue(context, LocalDateTime.parse(it)) }
+        intent.getStringExtra(NPlannerReminders.EXTRA_SNOOZE)?.let { NPlannerReminders.notifySnoozed(context, it) }
         NPlannerReminders.schedule(context)
+    }
+}
+
+class NPlannerReminderActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val rule = intent.getStringExtra(NPlannerReminders.EXTRA_RULE) ?: return
+        val action = intent.getStringExtra(NPlannerReminders.EXTRA_ACTION) ?: return
+        val pending = goAsync()
+        Thread { try { NPlannerReminders.handleAction(context, rule, action) } finally { pending.finish() } }.start()
     }
 }
 
