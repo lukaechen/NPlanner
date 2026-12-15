@@ -6,6 +6,7 @@ plugins {
 }
 
 android {
+    testOptions { unitTests.isReturnDefaultValues = true }
     namespace = "at.lukaechen.nplanner"
     compileSdk = 35
 
@@ -13,7 +14,7 @@ android {
         applicationId = "at.lukaechen.nplanner"
         minSdk = 26
         targetSdk = 35
-        versionName = "0.99.36"
+        versionName = "0.99.37"
         // Derived from versionName (1.2.3 -> 1002003), so every build of one version has the same code and a
         // higher version always has a higher code, no matter which branch or workflow run built it.
         versionCode = versionName!!.split(".").map { it.toInt() }.let { (major, minor, patch) ->

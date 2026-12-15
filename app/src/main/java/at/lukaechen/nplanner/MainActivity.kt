@@ -55,7 +55,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.36"
+internal const val NPLANNER_VERSION = "0.99.37"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -555,6 +555,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val appContext = applicationContext
+        NPlannerPreferences.onWriteError = {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(appContext, appContext.getString(R.string.np_save_failed), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
         NPlannerDriveBackup.applyPendingRestore(this)
         super.onCreate(savedInstanceState)
         // A recreated activity (rotation) must not repeat a widget's request.
