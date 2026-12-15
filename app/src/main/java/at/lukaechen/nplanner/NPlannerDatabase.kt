@@ -90,7 +90,7 @@ interface NPlannerDao {
     @Transaction fun wipeAll() { wipeTaskDays(); wipeTasks(); wipeExercises(); wipeWorkoutExercises(); wipeWorkouts(); wipeSets(); wipeTaskValues(); wipeRecords(); wipeSettings() }
 }
 
-@Database(entities=[DbTask::class,DbTaskDay::class,DbExercise::class,DbWorkout::class,DbWorkoutExercise::class,DbExerciseSet::class,DbTaskValue::class,DbRecord::class,DbSetting::class], version=1, exportSchema=false)
+@Database(entities=[DbTask::class,DbTaskDay::class,DbExercise::class,DbWorkout::class,DbWorkoutExercise::class,DbExerciseSet::class,DbTaskValue::class,DbRecord::class,DbSetting::class], version=1, exportSchema=true)
 abstract class NPlannerDatabase: RoomDatabase() {
     abstract fun dao(): NPlannerDao
     companion object {

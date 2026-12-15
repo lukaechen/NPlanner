@@ -345,6 +345,7 @@ internal fun NewTaskDialog(
 
     // Full screen like the exercise editor: heading-font name, only the fields of the chosen kind, frosted bar.
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        NpDialogSystemBars()
         Surface(Modifier.fillMaxSize(), color = Bg) {
             val backdrop = rememberGraphicsLayer()
             val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated
@@ -541,3 +542,17 @@ internal fun NpDialogButton(onClick: () -> Unit, kind: NpButtonKind, label: Stri
 
 internal fun dayLabel(days: Set<Int>): String =
     if (days.size == 7) npString(R.string.np_3e286c337675) else days.sorted().joinToString(" · ") { listOf(npString(R.string.np_91e885d8e5af), npString(R.string.np_fe564f789dc6), npString(R.string.np_6b7439b40105), npString(R.string.np_22bdf47be3fd), npString(R.string.np_aa77f314fab0), npString(R.string.np_50cf95cee822), npString(R.string.np_26c0ca793e8f))[it - 1] }
+
+/** A full-screen dialog has its own window, so it needs its own status and navigation bar icon colours. */
+@Composable
+internal fun NpDialogSystemBars() {
+    val view = LocalView.current
+    val light = NPlannerAppearance.palette.background.luminance() > .36f
+    SideEffect {
+        val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
+    }
+}
