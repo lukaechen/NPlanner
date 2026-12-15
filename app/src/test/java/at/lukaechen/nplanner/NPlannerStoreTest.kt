@@ -266,3 +266,25 @@ class NPlannerWriteFailureTest {
         assertEquals("c", JSONArray(prefs.getString("exercise_logs_v1", null)).getJSONObject(0).getString("id"))
     }
 }
+
+class NPlannerUnzipTest {
+    private fun zipOf(vararg entries: Pair<String, String>) = java.io.File.createTempFile("backup", ".zip").also { f ->
+        java.util.zip.ZipOutputStream(f.outputStream()).use { z -> entries.forEach { (n, c) -> z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(c.toByteArray()); z.closeEntry() } }
+    }
+    private fun dir() = java.nio.file.Files.createTempDirectory("restore").toFile()
+
+    @Test fun unpacksFilesAndFolders() {
+        val target = dir()
+        unzipInto(zipOf("nplanner_room_v1.db" to "db", "shared_prefs/a.xml" to "<map/>"), target)
+        assertEquals("db", java.io.File(target, "nplanner_room_v1.db").readText())
+        assertEquals("<map/>", java.io.File(target, "shared_prefs/a.xml").readText())
+    }
+
+    @Test fun refusesAnEntryThatEscapesTheFolder() {
+        val target = dir()
+        val evil = java.io.File(target.parentFile, "evil-" + target.name + ".txt")
+        val failed = runCatching { unzipInto(zipOf("../" + evil.name to "x"), target) }.isFailure
+        assertEquals(true, failed)
+        assertEquals(false, evil.exists())
+    }
+}
