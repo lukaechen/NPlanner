@@ -237,6 +237,7 @@ internal fun SetNumberWheel(
     val scope = rememberCoroutineScope()
     val vibrator = remember(view) {
         val context = view.context
+        @Suppress("DEPRECATION") // no replacement for reading the user's haptics choice
         if (android.provider.Settings.System.getInt(context.contentResolver,
             android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0 ||
             context.checkSelfPermission(android.Manifest.permission.VIBRATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) null

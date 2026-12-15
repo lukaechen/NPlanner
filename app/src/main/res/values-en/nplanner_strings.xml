@@ -15,7 +15,7 @@
     <string name="np_08a05cd11652" formatted="false">"+ NEW WORKOUT"</string>
     <string name="np_09b952c164dd" formatted="false">"Skipped"</string>
     <string name="np_0a38b4f1511d" formatted="false">"History"</string>
-    <string name="np_0acd32441928" formatted="false">"Done today · %1$s× per week%2$s"</string>
+    <string name="np_0acd32441928" formatted="false">"Done today · %1$s× per week%2$s"</string>
     <string name="np_0aee3fb2b5a9" formatted="false">"Due on"</string>
     <string name="np_0afaa0e566a1" formatted="false">"To"</string>
     <string name="np_0afe28becc37" formatted="false">"Chest"</string>
@@ -62,7 +62,7 @@
     <string name="np_1f89f7c7384a" formatted="false">"Glutes"</string>
     <string name="np_204a119419ae" formatted="false">"Workout • %1$s %2$s"</string>
     <string name="np_209bcbdc731e" formatted="false">"Minimize"</string>
-    <string name="np_21199640e8ea" formatted="false">"Flexible weekly goal · %1$s× per week%2$s"</string>
+    <string name="np_21199640e8ea" formatted="false">"Flexible weekly goal · %1$s× per week%2$s"</string>
     <string name="np_223bca3610fc" formatted="false">"Backup saved successfully"</string>
     <string name="np_223dfb13b951" formatted="false">"Gluteus minimus"</string>
     <string name="np_2275b1bbdb2c" formatted="false">"SETS"</string>
@@ -143,7 +143,7 @@
     <string name="np_449486622154" formatted="false">"Side deltoids"</string>
     <string name="np_44e89254df74" formatted="false">"Required goal"</string>
     <string name="np_454a18545075" formatted="false">"Obliques"</string>
-    <string name="np_45a8510351ce" formatted="false">"%1$s× per week · flexible"</string>
+    <string name="np_45a8510351ce" formatted="false">"%1$s× per week · flexible"</string>
     <string name="np_4711c2206922" formatted="false">"WEEKLY GOALS TEST MODE"</string>
     <string name="np_471971647c2b" formatted="false">"Add exercise"</string>
     <string name="np_4760da9619a0" formatted="false">"Distance (km, optional)"</string>
@@ -484,7 +484,7 @@
     <string name="np_e3417b4e7753" formatted="false">"EDIT EXERCISE"</string>
     <string name="np_e35fa12ca640" formatted="false">"Display on the Today screen."</string>
     <string name="np_e36d2e63597b" formatted="false">"%1$s h"</string>
-    <string name="np_e4e95c845760" formatted="false">"Test mode active · %1$s× per week%2$s"</string>
+    <string name="np_e4e95c845760" formatted="false">"Test mode active · %1$s× per week%2$s"</string>
     <string name="np_e51bd6be1fe7" formatted="false">"Bar"</string>
     <string name="np_e5683279e563" formatted="false">"New"</string>
     <string name="np_e5721c734beb" formatted="false">"All day"</string>

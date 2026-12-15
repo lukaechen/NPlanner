@@ -1,0 +1,96 @@
+package at.lukaechen.nplanner
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** The Room tables as plain maps, counting the rows written to the set table. */
+private class FakeDao : NPlannerDao {
+    val setRows = linkedMapOf<String, DbExerciseSet>()
+    var rowsWritten = 0
+    val settingRows = linkedMapOf<String, DbSetting>()
+    val valueRows = linkedMapOf<String, DbTaskValue>()
+    val recordRows = linkedMapOf<String, DbRecord>()
+    override fun tasks() = emptyList<DbTask>()
+    override fun taskDays() = emptyList<DbTaskDay>()
+    override fun clearTaskDays() = Unit
+    override fun clearTasks() = Unit
+    override fun putTasks(v: List<DbTask>) = Unit
+    override fun putTaskDays(v: List<DbTaskDay>) = Unit
+    override fun exercises() = emptyList<DbExercise>()
+    override fun clearExercises() = Unit
+    override fun putExercises(v: List<DbExercise>) = Unit
+    override fun workouts() = emptyList<DbWorkout>()
+    override fun workoutExercises() = emptyList<DbWorkoutExercise>()
+    override fun clearWorkoutExercises() = Unit
+    override fun clearWorkouts() = Unit
+    override fun putWorkouts(v: List<DbWorkout>) = Unit
+    override fun putWorkoutExercises(v: List<DbWorkoutExercise>) = Unit
+    override fun sets() = setRows.values.toList()
+    override fun clearSets() = setRows.clear()
+    override fun putSets(v: List<DbExerciseSet>) { rowsWritten += v.size; v.forEach { setRows[it.id] = it } }
+    override fun deleteSets(ids: List<String>) { check(ids.size <= 999); ids.forEach { setRows.remove(it) } }
+    override fun taskValue(key: String) = valueRows[key]
+    override fun taskValues() = valueRows.values.toList()
+    override fun putTaskValue(v: DbTaskValue) { valueRows[v.key] = v }
+    override fun removeTaskValue(key: String) { valueRows.remove(key) }
+    override fun record(key: String) = recordRows[key]
+    override fun records() = recordRows.values.toList()
+    override fun putRecord(v: DbRecord) { recordRows[v.key] = v }
+    override fun removeRecord(key: String) { recordRows.remove(key) }
+    override fun setting(key: String) = settingRows[key]
+    override fun settings() = settingRows.values.toList()
+    override fun putSetting(v: DbSetting) { settingRows[v.key] = v }
+    override fun removeSetting(key: String) { settingRows.remove(key) }
+    override fun wipeTasks() = Unit
+    override fun wipeTaskDays() = Unit
+    override fun wipeExercises() = Unit
+    override fun wipeWorkouts() = Unit
+    override fun wipeWorkoutExercises() = Unit
+    override fun wipeSets() = setRows.clear()
+    override fun wipeTaskValues() = valueRows.clear()
+    override fun wipeRecords() = recordRows.clear()
+    override fun wipeSettings() = settingRows.clear()
+}
+
+class NPlannerStoreTest {
+    private val dao = FakeDao()
+    private val prefs = NPlannerPreferences(dao)
+
+    private fun write(vararg sets: Pair<String, Int>) {
+        val a = JSONArray()
+        sets.forEach { (id, reps) -> a.put(JSONObject().put("id", id).put("exerciseId", "e").put("date", "2026-12-15").put("reps", reps)) }
+        prefs.edit().putString("exercise_logs_v1", a.toString()).commit()
+    }
+
+    private fun stored() = dao.setRows.values.map { it.id to it.reps }.sortedBy { it.first }
+
+    @Test fun onlyChangedSetsAreWritten() {
+        write("a" to 1, "b" to 2)
+        dao.rowsWritten = 0
+        write("a" to 1, "b" to 2, "c" to 3)
+        assertEquals(1, dao.rowsWritten)
+        write("a" to 1, "c" to 9)
+        assertEquals(2, dao.rowsWritten)
+        assertEquals(listOf("a" to 1, "c" to 9), stored())
+        prefs.edit().clear().commit()
+        assertEquals(emptyList<Pair<String, Int>>(), stored())
+        write("a" to 1)
+        assertEquals(listOf("a" to 1), stored())
+    }
+
+    @Test fun deletingManySetsStaysBelowTheSqliteLimit() {
+        write(*Array(1500) { "s$it" to 1 })
+        write()
+        assertEquals(emptyList<Pair<String, Int>>(), stored())
+    }
+
+    @Test fun prefixReadMatchesAFilteredGetAll() {
+        prefs.edit().putString("workout_session:1", "{}").putString("workout_template:2", "t")
+            .putString("workout_template_archive:3", "old").putBoolean("done:2026-12-15:x", true).putInt("cnt:x", 2).commit()
+        for (prefix in listOf("workout_session:", "workout_template:", "workout_template_archive:", "done:", "cnt:", "none:")) {
+            assertEquals(prefs.all.filterKeys { it.startsWith(prefix) }, prefs.withPrefix(prefix))
+        }
+    }
+}

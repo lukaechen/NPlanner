@@ -141,12 +141,10 @@ internal class NpWidgetData(private val context: Context) {
             (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("id") }.toSet()
         }.getOrDefault(emptySet())
         val last = HashMap<String, Long>()
-        prefs.all.forEach { (key, value) ->
-            if (key.startsWith("workout_session:") || key.startsWith("amrap_session:")) {
-                val o = runCatching { JSONObject(value as String) }.getOrNull() ?: return@forEach
-                val id = o.optString("workoutId")
-                last[id] = max(last[id] ?: 0L, o.optLong("endedAt"))
-            }
+        (prefs.withPrefix("workout_session:").values + prefs.withPrefix("amrap_session:").values).forEach { value ->
+            val o = runCatching { JSONObject(value as String) }.getOrNull() ?: return@forEach
+            val id = o.optString("workoutId")
+            last[id] = max(last[id] ?: 0L, o.optLong("endedAt"))
         }
         runCatching {
             val a = JSONArray(prefs.getString("workouts_v1", "[]") ?: "[]")
