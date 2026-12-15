@@ -139,8 +139,7 @@ internal object NPlannerReminders {
 
     /** A goal notification with "Done" and "Later" buttons, so it can be handled without opening the app. */
     private fun postRule(context: Context, manager: NotificationManager, open: PendingIntent, rule: Rule, text: String) {
-        @Suppress("DEPRECATION")
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
+        val builder = Notification.Builder(context, CHANNEL)
         @Suppress("DEPRECATION")
         fun action(label: Int, key: String) = Notification.Action.Builder(null, npString(label), actionIntent(context, rule, key)).build()
         manager.notify(rule.id.hashCode(), builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
@@ -166,8 +165,7 @@ internal object NPlannerReminders {
         val rule = rules(context).firstOrNull { it.id == ruleId && !it.archived } ?: return
         if (NpDay(NPlannerStore.get(context), listOf(rule), LocalDate.now()).doneCount(rule) >= totalOf(rule)) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, npString(R.string.np_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, npString(R.string.np_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT))
         postRule(context, manager, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
             rule, npString(R.string.np_snooze_text))
     }
@@ -196,8 +194,7 @@ internal object NPlannerReminders {
         val day = NpDay(prefs, all, at.toLocalDate())
         val due = dueAt(all, at) { day.doneCount(it) }
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, npString(R.string.np_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, npString(R.string.np_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         if (at.dayOfWeek == java.time.DayOfWeek.SUNDAY && at.hour * 60 + at.minute == REVIEW_MINUTE && prefs.getBoolean(REVIEW_KEY, true)) {
             val monday = at.toLocalDate().minusDays(6)
@@ -208,8 +205,7 @@ internal object NPlannerReminders {
                 ended > 0L && !date.isBefore(monday) && !date.isAfter(at.toLocalDate())
             }
             weekSummary(week.sumOf { it.done }, week.sumOf { it.total }, day.streak(), sessions)?.let { text ->
-                @Suppress("DEPRECATION")
-                val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
+                val builder = Notification.Builder(context, CHANNEL)
                 manager.notify(REVIEW_ID, builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle(npString(R.string.np_review_title)).setContentText(text)
                     .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build())
@@ -222,8 +218,7 @@ internal object NPlannerReminders {
             val left = day.dailyRules.count { !it.optional && day.doneCount(it) < totalOf(it) }
             if (left > 0) {
                 val words = listOf(R.string.np_nudge_m1, R.string.np_nudge_m2, R.string.np_nudge_m3, R.string.np_nudge_m4)
-                @Suppress("DEPRECATION")
-                val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
+                val builder = Notification.Builder(context, CHANNEL)
                 manager.notify(NUDGE_ID, builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle(if (left == 1) npString(R.string.np_nudge_one) else npString(R.string.np_nudge_title, left))
                     .setContentText(npString(words[(at.dayOfYear + slot) % words.size]))

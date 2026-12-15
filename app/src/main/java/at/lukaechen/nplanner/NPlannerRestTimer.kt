@@ -40,10 +40,8 @@ internal object NPlannerRestTimer {
         }
         NPlannerAppearance.initialize(app)
         val end = System.currentTimeMillis() + remainingMs
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            manager.createNotificationChannel(NotificationChannel(RUNNING_CHANNEL, npString(R.string.np_rest_channel), NotificationManager.IMPORTANCE_LOW))
-        @Suppress("DEPRECATION")
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(app, RUNNING_CHANNEL) else Notification.Builder(app)
+        manager.createNotificationChannel(NotificationChannel(RUNNING_CHANNEL, npString(R.string.np_rest_channel), NotificationManager.IMPORTANCE_LOW))
+        val builder = Notification.Builder(app, RUNNING_CHANNEL)
         manager.notify(RUNNING_ID, builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(npString(R.string.np_rest_title)).setContentText(npString(R.string.np_rest_running))
             .setWhen(end).setUsesChronometer(true).setChronometerCountDown(true)
@@ -59,12 +57,10 @@ internal object NPlannerRestTimer {
         NPlannerAppearance.initialize(context)
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancel(RUNNING_ID)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            manager.createNotificationChannel(NotificationChannel(DONE_CHANNEL, npString(R.string.np_rest_done_channel), NotificationManager.IMPORTANCE_HIGH).apply {
+        manager.createNotificationChannel(NotificationChannel(DONE_CHANNEL, npString(R.string.np_rest_done_channel), NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true); vibrationPattern = longArrayOf(0, 300, 150, 300)
             })
-        @Suppress("DEPRECATION")
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, DONE_CHANNEL) else Notification.Builder(context)
+        val builder = Notification.Builder(context, DONE_CHANNEL)
         manager.notify(DONE_ID, builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(npString(R.string.np_rest_over)).setContentText(npString(R.string.np_rest_next))
             .setContentIntent(open(context)).setAutoCancel(true).setTimeoutAfter(120_000L)

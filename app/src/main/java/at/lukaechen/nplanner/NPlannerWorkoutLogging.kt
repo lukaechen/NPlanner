@@ -194,7 +194,7 @@ internal object SetWheelScrollBoundary : NestedScrollConnection {
 
 internal fun playSetWheelTick(view: android.view.View, vibrator: Vibrator?) {
     if (!view.isHapticFeedbackEnabled || !view.isAttachedToWindow || !view.hasWindowFocus()) return
-    if (vibrator != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    if (vibrator != null) {
         val played = runCatching {
             val effect = VibrationEffect.createOneShot(7L, 30)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -246,7 +246,7 @@ internal fun SetNumberWheel(
             val motor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                 (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
             else context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            motor?.takeIf { it.hasVibrator() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && it.hasAmplitudeControl() }
+            motor?.takeIf { it.hasVibrator() && it.hasAmplitudeControl() }
         }
     }
     LaunchedEffect(list, view, vibrator) {
