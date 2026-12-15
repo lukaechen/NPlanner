@@ -13,7 +13,7 @@ android {
         applicationId = "at.lukaechen.nplanner"
         minSdk = 26
         targetSdk = 35
-        versionName = "0.99.26"
+        versionName = "0.99.27"
         // Derived from versionName (1.2.3 -> 1002003), so every build of one version has the same code and a
         // higher version always has a higher code, no matter which branch or workflow run built it.
         versionCode = versionName!!.split(".").map { it.toInt() }.let { (major, minor, patch) ->
@@ -63,6 +63,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.4")
     implementation("com.google.android.gms:play-services-auth:21.2.0")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
+    // Installs the bundled baseline profiles (Compose ships its own) at first run, also for APKs not installed from Play.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // Home screen widgets
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.datastore:datastore-preferences-core:1.1.1")

@@ -1239,7 +1239,7 @@ internal fun ExerciseEditorPage(
     val isNew = initialExercise == null
     val canSave = name.isNotBlank() && (mediaUrl.isBlank() || validatedMediaUrl(mediaUrl) != null)
     val font = workoutNumberFont()
-        Surface(Modifier.fillMaxSize(), color = Bg) {
+    Surface(Modifier.fillMaxSize(), color = Bg) {
             val backdrop = rememberGraphicsLayer()
             val blurFooter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalView.current.isHardwareAccelerated
             var backdropPosition by remember { mutableStateOf(Offset.Zero) }

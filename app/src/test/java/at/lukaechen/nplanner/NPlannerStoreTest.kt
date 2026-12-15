@@ -94,3 +94,33 @@ class NPlannerStoreTest {
         }
     }
 }
+
+class NPlannerCacheAndFormatTest {
+    @Test fun setsJsonIsReusedUntilASetChanges() {
+        val prefs = NPlannerPreferences(FakeDao())
+        fun write(vararg ids: String) {
+            val a = JSONArray(); ids.forEach { a.put(JSONObject().put("id", it).put("exerciseId", "e").put("date", "2026-12-15")) }
+            prefs.edit().putString("exercise_logs_v1", a.toString()).commit()
+        }
+        write("a")
+        val first = prefs.getString("exercise_logs_v1", null)
+        assertEquals(true, first === prefs.getString("exercise_logs_v1", null))
+        write("a", "b")
+        assertEquals(2, JSONArray(prefs.getString("exercise_logs_v1", null)).length())
+    }
+
+    @Test fun exerciseExportCanBeImportedAgain() {
+        val exercises = listOf(
+            Exercise("1", "Kniebeuge", kind = ExerciseKind.WEIGHT, targetWeightKg = 60f, targetReps = 8),
+            Exercise("2", "Plank", kind = ExerciseKind.TIMED, targetSeconds = 90)
+        )
+        val back = parseNpefExercises(exportNpefJson(exercises)).getOrThrow()
+        assertEquals(exercises.map { it.name to it.kind }, back.map { it.name to it.kind })
+        assertEquals(60f, back[0].targetWeightKg)
+        assertEquals(90, back[1].targetSeconds)
+    }
+
+    @Test fun importRejectsOtherJson() {
+        assertEquals(true, parseNpefExercises("""{"format":"other"}""").isFailure)
+    }
+}

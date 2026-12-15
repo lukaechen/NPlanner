@@ -119,7 +119,7 @@ class NPlannerPreferences internal constructor(private val dao: NPlannerDao): Sh
         val taskValues=LinkedHashMap<String,DbTaskValue>().apply{dao.taskValues().forEach{put(it.key,it)}}
         val records=LinkedHashMap<String,DbRecord>().apply{dao.records().forEach{put(it.key,it)}}
         var tasks=dao.tasks(); var taskDays=dao.taskDays(); var exercises=dao.exercises()
-        var workouts=dao.workouts(); var workoutExercises=dao.workoutExercises(); var sets=dao.sets()
+        var workouts=dao.workouts(); var workoutExercises=dao.workoutExercises(); var sets=dao.sets(); var setsCache:Pair<List<DbExerciseSet>,String>?=null
         fun wipe(){settings.clear();taskValues.clear();records.clear();tasks=emptyList();taskDays=emptyList();exercises=emptyList();workouts=emptyList();workoutExercises=emptyList();sets=emptyList()}
     }
     private val loading=writer.submit(Callable{Mem(dao)})
@@ -195,7 +195,12 @@ class NPlannerPreferences internal constructor(private val dao: NPlannerDao): Sh
         // shortcut: a failed write is no longer repaired by the next full rewrite; reload the mirror if that ever shows up.
         val before=sets.associateBy{it.id};sets=v.replaced{it.id}.sortedWith(compareBy<DbExerciseSet>{it.date}.thenBy{it.id})
         val kept=sets.mapTo(HashSet()){it.id};val gone=before.keys.filter{it !in kept};val changed=sets.filter{before[it.id]!=it};return{it.updateSets(gone,changed)}}
-    private fun Mem.setsJson()=JSONArray().also{a->sets.forEach{s->a.put(JSONObject().put("id",s.id).put("exerciseId",s.exerciseId).put("date",s.date).put("weightKg",s.weightKg).put("reps",s.reps).put("seconds",s.seconds).put("workoutId",s.workoutId).put("distanceKm",s.distanceKm).put("sessionId",s.sessionId))}}.toString()
+    /** The set list is replaced, never edited in place, so the same list instance means the same JSON. */
+    private fun Mem.setsJson():String{
+        setsCache?.let{ if(it.first===sets) return it.second }
+        return buildSetsJson().also{ setsCache=sets to it }
+    }
+    private fun Mem.buildSetsJson()=JSONArray().also{a->sets.forEach{s->a.put(JSONObject().put("id",s.id).put("exerciseId",s.exerciseId).put("date",s.date).put("weightKg",s.weightKg).put("reps",s.reps).put("seconds",s.seconds).put("workoutId",s.workoutId).put("distanceKm",s.distanceKm).put("sessionId",s.sessionId))}}.toString()
 
     companion object{
         private const val TAG="NPlannerPreferences"

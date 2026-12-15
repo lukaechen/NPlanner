@@ -433,6 +433,7 @@ internal fun TodayScreen(
         Spacer(Modifier.height(8.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             if (doneToday == totalToday) {
+                @Suppress("UnusedContentLambdaTargetStateParameter") // the key only restarts the animation
                 AnimatedContent(targetState = completionAnimationKey, label = "day_complete_text") {
                     Column(Modifier.fillMaxWidth().padding(top = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
