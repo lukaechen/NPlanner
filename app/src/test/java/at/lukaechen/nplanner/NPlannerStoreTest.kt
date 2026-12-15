@@ -2,6 +2,8 @@ package at.lukaechen.nplanner
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -12,12 +14,14 @@ private class FakeDao : NPlannerDao {
     val settingRows = linkedMapOf<String, DbSetting>()
     val valueRows = linkedMapOf<String, DbTaskValue>()
     val recordRows = linkedMapOf<String, DbRecord>()
-    override fun tasks() = emptyList<DbTask>()
-    override fun taskDays() = emptyList<DbTaskDay>()
-    override fun clearTaskDays() = Unit
-    override fun clearTasks() = Unit
-    override fun putTasks(v: List<DbTask>) = Unit
-    override fun putTaskDays(v: List<DbTaskDay>) = Unit
+    val taskRows = mutableListOf<DbTask>()
+    val dayRows = mutableListOf<DbTaskDay>()
+    override fun tasks() = taskRows.toList()
+    override fun taskDays() = dayRows.toList()
+    override fun clearTaskDays() = dayRows.clear()
+    override fun clearTasks() = taskRows.clear()
+    override fun putTasks(v: List<DbTask>) { taskRows += v }
+    override fun putTaskDays(v: List<DbTaskDay>) { dayRows += v }
     override fun exercises() = emptyList<DbExercise>()
     override fun clearExercises() = Unit
     override fun putExercises(v: List<DbExercise>) = Unit
@@ -122,5 +126,57 @@ class NPlannerCacheAndFormatTest {
 
     @Test fun importRejectsOtherJson() {
         assertEquals(true, parseNpefExercises("""{"format":"other"}""").isFailure)
+    }
+}
+
+class NPlannerOneTimeReminderTest {
+    private val day = LocalDate.of(2026, 12, 20)
+    private fun oneTime(timed: Boolean, date: String = day.toString()) =
+        Rule("o", "Arzt", emptySet(), kind = RuleKind.ONE_TIME, timeMin = 14 * 60 + 30, oneTimeDate = date, timed = timed)
+
+    @Test fun timedOneTimeGoalRemindsOnItsDayAtItsTime() {
+        assertEquals(listOf(day.atTime(14, 30)), reminderTimes(oneTime(true), day))
+        assertEquals(emptyList<LocalDateTime>(), reminderTimes(oneTime(true), day.plusDays(1)))
+    }
+
+    @Test fun allDayOneTimeGoalHasNoReminder() {
+        assertEquals(emptyList<LocalDateTime>(), reminderTimes(oneTime(false), day))
+    }
+
+    @Test fun dueOnlyWhileOpen() {
+        val at = day.atTime(14, 30)
+        assertEquals(listOf("o"), dueAt(listOf(oneTime(true)), at) { 0 }.map { it.id })
+        assertEquals(emptyList<Rule>(), dueAt(listOf(oneTime(true)), at) { 1 })
+    }
+
+    @Test fun nudgesAreThreePerDay() {
+        assertEquals(day.atTime(9, 0), nextNudge(day.atTime(8, 0)))
+        assertEquals(day.atTime(17, 0), nextNudge(day.atTime(13, 0)))
+        assertEquals(day.plusDays(1).atTime(9, 0), nextNudge(day.atTime(17, 0)))
+    }
+
+    @Test fun timedFlagSurvivesTheDatabase() {
+        val prefs = NPlannerPreferences(FakeDao())
+        prefs.edit().putString("rules", """[{"id":"o","name":"Arzt","days":[],"kind":"ONE_TIME","time":870,"oneTimeDate":"2026-12-20","timed":true}]""").commit()
+        val back = npParseRules(prefs.getString("rules", "[]")!!)
+        assertEquals(true, back.single().timed)
+        assertEquals(870, back.single().timeMin)
+    }
+
+    @Test fun headsUpComesAnHourAndAQuarterBefore() {
+        val rule = oneTime(true)
+        assertEquals(listOf(day.atTime(13, 30) to 60, day.atTime(14, 15) to 15), leadTimes(rule, day))
+        assertEquals(listOf("o" to 15), leadDueAt(listOf(rule), day.atTime(14, 15)) { 0 }.map { it.first.id to it.second })
+        assertEquals(emptyList<Pair<Rule, Int>>(), leadDueAt(listOf(rule), day.atTime(14, 15)) { 1 })
+    }
+
+    @Test fun noHeadsUpBeforeSevenInTheMorning() {
+        val early = Rule("e", "Zug", setOf(1, 2, 3, 4, 5, 6, 7), kind = RuleKind.FIXED, timeMin = 7 * 60 + 20)
+        assertEquals(listOf(day.atTime(7, 5) to 15), leadTimes(early, day))
+    }
+
+    @Test fun untimedAndIntervalGoalsGetNoHeadsUp() {
+        assertEquals(emptyList<Pair<LocalDateTime, Int>>(), leadTimes(oneTime(false), day))
+        assertEquals(emptyList<Pair<LocalDateTime, Int>>(), leadTimes(Rule("i", "x", setOf(1, 2, 3, 4, 5, 6, 7), kind = RuleKind.INTERVAL), day))
     }
 }

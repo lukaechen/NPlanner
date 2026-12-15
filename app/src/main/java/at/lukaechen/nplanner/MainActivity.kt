@@ -55,7 +55,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.30"
+internal const val NPLANNER_VERSION = "0.99.31"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -139,6 +139,7 @@ internal fun nextTime(r: Rule, done: Int): Int? = when (r.kind) {
 internal fun sortKey(r: Rule): Int = when (r.kind) {
     RuleKind.FIXED -> r.timeMin
     RuleKind.INTERVAL -> r.fromMin
+    RuleKind.ONE_TIME -> if (r.timed) r.timeMin else 100_000
     else -> 100_000
 }
 
@@ -151,7 +152,7 @@ internal fun scheduleLabel(r: Rule): String {
             val due = runCatching { LocalDate.parse(r.oneTimeDate) }.getOrNull()
             if (due != null) {
                 val prefix = if (due.isBefore(LocalDate.now())) { npString(R.string.np_f490e44cfdd1) } else ""
-                prefix + due.format(DateTimeFormatter.ofPattern("EEE, d. MMM", npLocale()))
+                prefix + due.format(DateTimeFormatter.ofPattern("EEE, d. MMM", npLocale())) + if (r.timed) " · ${fmt(r.timeMin)}" else ""
             } else npString(R.string.np_7ba1f7ddbcf7)
         }
         RuleKind.ALLDAY -> dayLabel(r.days)
@@ -269,6 +270,7 @@ class MainActivity : ComponentActivity() {
                     .put("oneTimeDate", r.oneTimeDate)
                     .put("archived", r.archived)
                     .put("optional", r.optional)
+                    .put("timed", r.timed)
             )
         }
         prefs.edit().putString("rules", array.toString()).apply()

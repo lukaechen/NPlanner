@@ -728,7 +728,19 @@
     <string name="np_file_backup_confirm">"The file replaces all data in NPlanner. The app then restarts."</string>
     <string name="np_reminder_section">"REMINDERS"</string>
     <string name="np_reminder_title">"Remind me of tasks"</string>
-    <string name="np_reminder_desc">"For timed and interval tasks."</string>
+    <string name="np_reminder_desc">"For timed, interval and timed one-time tasks."</string>
     <string name="np_reminder_channel">"Tasks"</string>
+    <string name="np_onetime_allday">"All day"</string>
+    <string name="np_onetime_time">"Time of day"</string>
+    <string name="np_nudge_title" formatted="false">"You still have %1$d open tasks today"</string>
+    <string name="np_nudge_one">"One left"</string>
+    <string name="np_nudge_m1">"One small step is enough to get started."</string>
+    <string name="np_nudge_m2">"Done something today? The rest gets easier."</string>
+    <string name="np_nudge_m3">"Check the list quickly, then it is behind you."</string>
+    <string name="np_nudge_m4">"Staying at it pays off, today too."</string>
+    <string name="np_nudge_setting">"Nudge me in between"</string>
+    <string name="np_nudge_desc">"A few times a day, only while something is open."</string>
+    <string name="np_lead_hour">"In 1 hour"</string>
+    <string name="np_lead_quarter">"In 15 min"</string>
     <string name="np_reminder_text">"Due now"</string>
 </resources>
