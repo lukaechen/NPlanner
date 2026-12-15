@@ -2,142 +2,41 @@ package at.lukaechen.nplanner
 
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import androidx.compose.foundation.gestures.scrollBy
-import kotlinx.coroutines.flow.collect
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.foundation.gestures.ScrollScope
-import androidx.compose.foundation.gestures.FlingBehavior
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.toArgb
 import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.widget.MediaController
-import android.widget.Toast
-import android.widget.VideoView
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.core.view.WindowCompat
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -145,14 +44,9 @@ import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.Year
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 internal val Bg get() = NPlannerAppearance.palette.background
 internal val Panel get() = NPlannerAppearance.palette.panel
@@ -161,7 +55,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.26"
+internal const val NPLANNER_VERSION = "0.99.27"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -180,116 +74,6 @@ internal enum class WinterSnowMode {
 }
 
 /** FIXED = feste Uhrzeit, INTERVAL = Zeitabstand mit Von/Bis, ALLDAY = ohne Zeit, WEEKLY = Flexibles Wochenziel (1..14x pro Woche). */
-enum class RuleKind { FIXED, INTERVAL, ALLDAY, ONE_TIME, WEEKLY }
-
-enum class HapticStyle { TASK_DONE, DAY_COMPLETE, UNDO, TICK, CONFIRM, DELETE }
-
-/** Sport-Uebungstypen: WEIGHT = Gewicht x Wdh., BODYWEIGHT = Eigengewicht x Wdh., TIMED = Zeit / X Wdh. in Y Sek. */
-enum class ExerciseKind { WEIGHT, BODYWEIGHT, TIMED, CARDIO, AMRAP }
-
-data class Rule(
-    val id: String,
-    val name: String,
-    val days: Set<Int>,
-    val kind: RuleKind = RuleKind.ALLDAY,
-    val timeMin: Int = 8 * 60,
-    val everyMin: Int = 120,
-    val fromMin: Int = 8 * 60,
-    val toMin: Int = 20 * 60,
-    val weeklyTarget: Int = 1,
-    val createdDate: String = "",
-    val oneTimeDate: String = "",
-    val archived: Boolean = false,
-    val optional: Boolean = false
-)
-
-internal data class MuscleOption(val id: String, private val rawLabel: String, val rawCategory: String) {
-    val label: String get() = npMuscleLabel(rawLabel)
-    val category: String get() = npMuscleLabel(rawCategory)
-}
-
-internal val muscleCatalogue = listOf(
-    MuscleOption("chest", "Brust", "Brust"),
-    MuscleOption("back", "Rücken", "Rücken"),
-    MuscleOption("shoulders", "Schultern", "Schultern"),
-    MuscleOption("arms", "Arme", "Arme"),
-    MuscleOption("core", "Bauch & Core", "Bauch & Core"),
-    MuscleOption("legs", "Beine", "Beine"),
-    MuscleOption("glutes", "Gesäß", "Gesäß"),
-    MuscleOption("calves", "Waden", "Waden"),
-    MuscleOption("chest_upper", "Obere Brust", "Brust"),
-    MuscleOption("chest_middle", "Mittlere Brust", "Brust"),
-    MuscleOption("chest_lower", "Untere Brust", "Brust"),
-    MuscleOption("lats", "Latissimus", "Rücken"),
-    MuscleOption("traps", "Trapezmuskel", "Rücken"),
-    MuscleOption("rhomboids", "Rhomboiden", "Rücken"),
-    MuscleOption("lower_back", "Unterer Rücken", "Rücken"),
-    MuscleOption("front_delts", "Vordere Schulter", "Schultern"),
-    MuscleOption("side_delts", "Seitliche Schulter", "Schultern"),
-    MuscleOption("rear_delts", "Hintere Schulter", "Schultern"),
-    MuscleOption("biceps", "Bizeps", "Arme"),
-    MuscleOption("triceps", "Trizeps", "Arme"),
-    MuscleOption("brachialis", "Brachialis", "Arme"),
-    MuscleOption("forearms", "Unterarme", "Arme"),
-    MuscleOption("abs", "Gerader Bauchmuskel", "Bauch & Core"),
-    MuscleOption("obliques", "Seitliche Bauchmuskeln", "Bauch & Core"),
-    MuscleOption("deep_core", "Tiefe Bauchmuskulatur", "Bauch & Core"),
-    MuscleOption("quads", "Quadrizeps", "Beine"),
-    MuscleOption("hamstrings", "Beinbeuger", "Beine"),
-    MuscleOption("adductors", "Adduktoren", "Beine"),
-    MuscleOption("abductors", "Abduktoren", "Beine"),
-    MuscleOption("glutes_max", "Großer Gesäßmuskel", "Gesäß"),
-    MuscleOption("glutes_med", "Mittlerer Gesäßmuskel", "Gesäß"),
-    MuscleOption("glutes_min", "Kleiner Gesäßmuskel", "Gesäß"),
-    MuscleOption("gastrocnemius", "Gastrocnemius", "Waden"),
-    MuscleOption("soleus", "Soleus", "Waden"),
-    MuscleOption("neck", "Nackenmuskulatur", "Nacken"),
-    MuscleOption("full_body", "Ganzkörper", "Sonstiges")
-)
-
-internal fun muscleName(id: String): String = muscleCatalogue.firstOrNull { it.id == id }?.label ?: id
-
-data class Exercise(
-    val id: String,
-    val name: String,
-    val muscle: String = "Ganzkörper",
-    val primaryMuscleId: String = "",
-    val secondaryMuscleIds: List<String> = emptyList(),
-    val kind: ExerciseKind = ExerciseKind.WEIGHT,
-    val description: String = "",
-    val steps: List<String> = emptyList(),
-    val mediaPath: String = "",
-    val mediaIsVideo: Boolean = false,
-    val targetWeightKg: Float = 40f,
-    val targetReps: Int = 10,
-    val targetSeconds: Int = 45
-)
-
-data class ExerciseLog(
-    val id: String,
-    val exerciseId: String,
-    val date: String,
-    val weightKg: Float = 0f,
-    val reps: Int = 0,
-    val seconds: Int = 0,
-    val workoutId: String = "",
-    val distanceKm: Float = 0f,
-    val sessionId: String = ""
-)
-
-enum class WorkoutKind { CLASSIC, AMRAP, FOR_TIME, EMOM }
-
-data class Workout(
-    val id: String,
-    val name: String,
-    val exerciseIds: List<String> = emptyList(),
-    val note: String = "",
-    val kind: WorkoutKind = WorkoutKind.CLASSIC,
-    val durationSeconds: Int = 0,
-    val amrapTargets: Map<String, Int> = emptyMap(),
-    val targetWeights: Map<String, Float> = emptyMap()
-)
-
 // Material defaults (Text without fontSize, buttons, dialogs) also use the fixed scale.
 internal fun systemTypography(): Typography {
     val base = Typography()
@@ -406,243 +190,6 @@ internal fun logSummary(ex: Exercise, log: ExerciseLog): String = when (ex.kind)
 
 internal fun weekStartKey(d: LocalDate): String =
     d.minusDays((d.dayOfWeek.value - 1).toLong()).toString()
-
-@Suppress("DEPRECATION") // HAPTIC_FEEDBACK_ENABLED: no replacement for reading the user's choice
-internal fun triggerHaptic(
-    context: Context,
-    haptic: HapticFeedback,
-    style: HapticStyle,
-    view: android.view.View? = null
-) {
-    if (view?.isHapticFeedbackEnabled == false ||
-        android.provider.Settings.System.getInt(
-            context.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1
-        ) == 0
-    ) return
-
-    val undo = style == HapticStyle.UNDO
-    val lightweight = undo || style == HapticStyle.TICK
-    val (rhythm, strengths) = when (style) {
-        HapticStyle.TICK -> longArrayOf(0L, 10L) to intArrayOf(0, 60)
-        HapticStyle.UNDO -> longArrayOf(0L, 10L) to intArrayOf(0, 36)
-        HapticStyle.TASK_DONE -> longArrayOf(0L, 46L) to intArrayOf(0, 255)
-        HapticStyle.CONFIRM -> longArrayOf(0L, 18L, 45L, 31L) to intArrayOf(0, 100, 0, 185)
-        HapticStyle.DELETE -> longArrayOf(0L, 38L, 55L, 17L) to intArrayOf(0, 205, 0, 95)
-        HapticStyle.DAY_COMPLETE ->
-            // Double tap, rising swell, syncopated triple, then a firm hit with a soft echo.
-            longArrayOf(0L, 16L, 44L, 26L, 110L, 23L, 26L, 32L, 155L,
-                16L, 38L, 21L, 70L, 36L, 125L, 52L, 28L, 29L, 24L, 18L, 90L, 16L) to
-                intArrayOf(0, 95, 0, 145, 0, 125, 175, 225, 0,
-                    115, 0, 155, 0, 215, 0, 255, 170, 105, 65, 40, 0, 80)
-    }
-    val played = if (context.checkSelfPermission(android.Manifest.permission.VIBRATE) ==
-        android.content.pm.PackageManager.PERMISSION_GRANTED
-    ) runCatching {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            (context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
-        }
-        if (vibrator == null || !vibrator.hasVibrator() || (style == HapticStyle.TICK && !vibrator.hasAmplitudeControl())) false else {
-            // The lengths and rhythm remain distinct even if amplitudes are flattened by the device.
-            val effect = if (vibrator.hasAmplitudeControl()) {
-                VibrationEffect.createWaveform(rhythm, strengths, -1)
-            } else {
-                val alternating = mutableListOf(0L)
-                var on = false
-                rhythm.forEachIndexed { index, duration ->
-                    val pulse = strengths[index] != 0
-                    if (pulse == on) alternating[alternating.lastIndex] += duration
-                    else { alternating.add(duration); on = pulse }
-                }
-                VibrationEffect.createWaveform(alternating.toLongArray(), -1)
-            }
-            @Suppress("DEPRECATION")
-            val touch = android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .build()
-            @Suppress("DEPRECATION")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                vibrator.vibrate(effect, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_TOUCH))
-            } else {
-                vibrator.vibrate(effect, touch)
-            }
-            true
-        }
-    }.getOrDefault(false) else false
-
-    if (played) return
-    // Platform effects also work when the app has no VIBRATE permission.
-    val soft = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-        android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-    else android.view.HapticFeedbackConstants.CLOCK_TICK
-    val click = android.view.HapticFeedbackConstants.CLOCK_TICK
-    val firm = android.view.HapticFeedbackConstants.LONG_PRESS
-    if (view != null) {
-        when (style) {
-            HapticStyle.TICK -> view.performHapticFeedback(soft)
-            HapticStyle.UNDO -> view.performHapticFeedback(soft)
-            HapticStyle.TASK_DONE -> view.performHapticFeedback(firm)
-            else -> {
-                val (timing, effects) = when (style) {
-                    HapticStyle.CONFIRM -> longArrayOf(0L, 65L) to intArrayOf(soft, firm)
-                    HapticStyle.DELETE -> longArrayOf(0L, 92L) to intArrayOf(firm, soft)
-                    else -> longArrayOf(0L, 60L, 196L, 432L, 486L, 577L, 738L, 979L) to
-                        intArrayOf(soft, click, firm, soft, click, click, firm, soft)
-                }
-                timing.forEachIndexed { index, at ->
-                    if (index == 0) view.performHapticFeedback(effects[index])
-                    else view.postDelayed({
-                        if (view.isAttachedToWindow && view.hasWindowFocus()) view.performHapticFeedback(effects[index])
-                    }, at)
-                }
-            }
-        }
-    } else {
-        haptic.performHapticFeedback(if (lightweight) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress)
-    }
-}
-
-@Composable
-internal fun npHapticClick(onClick: () -> Unit): () -> Unit = npActionWithHaptics(HapticStyle.TICK, onClick)
-
-@Composable
-internal fun npActionWithHaptics(style: HapticStyle, onClick: () -> Unit): () -> Unit {
-    val context = LocalContext.current
-    val feedback = LocalHapticFeedback.current
-    val view = LocalView.current
-    return {
-        triggerHaptic(context, feedback, style, view)
-        onClick()
-    }
-}
-
-// ---------- NPlanner Exercise JSON Format (NPEF-1) & KI-Prompt ----------
-
-internal const val NPEF_FORMAT_ID = "nplanner.exercise.v1"
-
-internal fun buildAiExercisePrompt(): String = """
-Erstelle für meine Fitness-App NPlanner eine oder mehrere Übungen im unverwechselbaren JSON-Format "$NPEF_FORMAT_ID".
-Antworte ausschließlich mit einem gültigen JSON-Codeblock (ohne zusätzlichen Text davor oder danach), damit ich ihn direkt in die App importieren kann.
-
-Regeln für "kind":
-- "WEIGHT": Übung mit Zusatzgewicht (z. B. Bankdrücken, Kniebeugen mit Langhantel) -> setze "targetWeightKg" (Zahl) und "targetReps" (Ganzzahl), "targetSeconds": 0.
-- "BODYWEIGHT": Übung mit eigenem Körpergewicht (z. B. Liegestütze, Klimmzüge) -> setze "targetReps" (Ganzzahl), "targetWeightKg": 0, "targetSeconds": 0.
-- "TIMED": Zeitbasierte Übung oder Challenge (z. B. Plank 60 Sek. oder 30 Liegestütze in 45 Sek.) -> setze "targetSeconds" (Ganzzahl) und optional "targetReps" (1 bei reinem Halten, oder Ziel-Wiederholungen in dieser Zeit), "targetWeightKg": 0.
-
-Schema:
-```json
-{
-  "format": "$NPEF_FORMAT_ID",
-  "exercises": [
-    {
-      "name": "Name der Übung",
-      "muscle": "Hauptmuskelgruppe (z. B. Brust, Rücken, Beine, Schultern, Core)",
-      "kind": "WEIGHT",
-      "description": "Kurze, präzise Zusammenfassung der Übung und Zielsetzung.",
-      "steps": [
-        "Schritt 1: Ausgangsposition einnehmen.",
-        "Schritt 2: Kontrollierte Ausführung.",
-        "Schritt 3: Saubere Rückkehr in die Startposition."
-      ],
-      "targetWeightKg": 60.0,
-      "targetReps": 8,
-      "targetSeconds": 0
-    }
-  ]
-}
-```
-
-Erstelle jetzt bitte den JSON-Block für folgende Übung(en):
-[HIER ÜBUNGSNAME(N) EINFÜGEN]
-""".trimIndent()
-
-internal fun parseNpefExercises(rawInput: String): Result<List<Exercise>> = runCatching {
-    val cleaned = rawInput
-        .trim()
-        .removePrefix("```json")
-        .removePrefix("```JSON")
-        .removePrefix("```")
-        .removeSuffix("```")
-        .trim()
-
-    val rootObj = if (cleaned.startsWith("[")) {
-        JSONObject().put("format", NPEF_FORMAT_ID).put("exercises", JSONArray(cleaned))
-    } else {
-        val obj = JSONObject(cleaned)
-        if (!obj.has("exercises") && obj.has("name")) {
-            JSONObject().put("format", NPEF_FORMAT_ID).put("exercises", JSONArray().put(obj))
-        } else {
-            obj
-        }
-    }
-
-    val format = rootObj.optString("format", NPEF_FORMAT_ID)
-    require(format == NPEF_FORMAT_ID) {
-        "Unbekanntes Dateiformat „${format}“. Erwartet wird „${NPEF_FORMAT_ID}“."
-    }
-
-    val arr = rootObj.getJSONArray("exercises")
-    require(arr.length() > 0) { "Keine Übungen im JSON gefunden." }
-
-    (0 until arr.length()).map { idx ->
-        val o = arr.getJSONObject(idx)
-        val name = o.optString("name", "").trim()
-        require(name.isNotBlank()) { "Übung #${idx + 1} hat keinen Namen." }
-        val kind = runCatching {
-            ExerciseKind.valueOf(o.optString("kind", "WEIGHT").uppercase(Locale.ROOT))
-        }.getOrDefault(ExerciseKind.WEIGHT)
-        val stepsArr = o.optJSONArray("steps")
-        val stepsList = if (stepsArr != null) {
-            (0 until stepsArr.length()).mapNotNull { i -> stepsArr.optString(i, "").trim().takeIf { it.isNotEmpty() } }
-        } else {
-            emptyList()
-        }
-        Exercise(
-            id = UUID.randomUUID().toString(),
-            name = name.take(60),
-            muscle = o.optString("muscle", "Ganzkörper").ifBlank { "Ganzkörper" }.take(32),
-            primaryMuscleId = o.optString("primaryMuscleId", ""),
-            secondaryMuscleIds = o.optJSONArray("secondaryMuscleIds")?.let { arr ->
-                (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
-            } ?: emptyList(),
-            kind = kind,
-            description = o.optString("description", "").trim().take(400),
-            steps = stepsList,
-            targetWeightKg = o.optDouble("targetWeightKg", 20.0).toFloat().coerceIn(0f, 500f),
-            targetReps = o.optInt("targetReps", 10).coerceIn(1, 500),
-            targetSeconds = o.optInt("targetSeconds", 45).coerceIn(1, 3600),
-            mediaPath = o.optString("mediaUrl", "").takeIf { validatedMediaUrl(it) != null } ?: "",
-            mediaIsVideo = o.optBoolean("mediaIsVideo", false)
-        )
-    }
-}
-
-internal fun exportNpefJson(exercises: List<Exercise>): String {
-    val arr = JSONArray()
-    exercises.forEach { ex ->
-        arr.put(
-            JSONObject()
-                .put("name", ex.name)
-                .put("muscle", ex.muscle)
-                    .put("primaryMuscleId", ex.primaryMuscleId)
-                    .put("secondaryMuscleIds", JSONArray(ex.secondaryMuscleIds))
-                .put("kind", ex.kind.name)
-                .put("description", ex.description)
-                .put("steps", JSONArray(ex.steps))
-                .put("targetWeightKg", ex.targetWeightKg.toDouble())
-                .put("targetReps", ex.targetReps)
-                .put("targetSeconds", ex.targetSeconds)
-                .put("mediaUrl", ex.mediaPath.takeIf { validatedMediaUrl(it) != null } ?: "")
-                .put("mediaIsVideo", ex.mediaIsVideo)
-        )
-    }
-    return JSONObject()
-        .put("format", NPEF_FORMAT_ID)
-        .put("exercises", arr)
-        .toString(2)
-}
 
 class MainActivity : ComponentActivity() {
     private val prefs by lazy { NPlannerStore.get(this) }

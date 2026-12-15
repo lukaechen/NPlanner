@@ -1,0 +1,3 @@
+# Hand-written: compile all app code ahead of time. Compose and Room bring their own profiles.
+HSPLat/lukaechen/nplanner/**;->**(**)**
+Lat/lukaechen/nplanner/**;
