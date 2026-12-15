@@ -118,6 +118,8 @@ internal object NPlannerUpdater {
                         if (progress - lastShown >= .01f) { lastShown = progress; status = NpUpdateStatus.Downloading(release, progress) }
                     }
                 } }
+                // A connection that drops can end the stream early without an error; do not hand half an APK to the installer.
+                check(total <= 0 || file.length() == total) { "Download incomplete" }
                 install(context, file)
             }
         }
