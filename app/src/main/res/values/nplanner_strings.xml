@@ -740,5 +740,7 @@
     <string name="np_nudge_m4">"Dranbleiben zahlt sich aus, auch heute."</string>
     <string name="np_nudge_setting">"Zwischendurch anstupsen"</string>
     <string name="np_nudge_desc">"Ein paar Mal am Tag, nur solange etwas offen ist."</string>
+    <string name="np_lead_hour">"In 1 Std"</string>
+    <string name="np_lead_quarter">"In 15 Min"</string>
     <string name="np_reminder_text">"Jetzt fällig"</string>
 </resources>

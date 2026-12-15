@@ -42,8 +42,24 @@ internal fun reminderTimes(rule: Rule, date: LocalDate): List<LocalDateTime> {
     return minutes.map { date.atStartOfDay().plusMinutes(it.toLong()) }
 }
 
+/** Heads-up before a task with a fixed time: one hour and a quarter of an hour ahead. */
+internal val LEAD_MINUTES = listOf(60, 15)
+private const val EARLIEST_HEADS_UP = 7 * 60
+
+/** Heads-up times for [rule] on [date] with their lead; never before 07:00, so early tasks do not wake you. */
+internal fun leadTimes(rule: Rule, date: LocalDate): List<Pair<LocalDateTime, Int>> {
+    if (rule.kind != RuleKind.FIXED && rule.kind != RuleKind.ONE_TIME) return emptyList()
+    return reminderTimes(rule, date).flatMap { event ->
+        LEAD_MINUTES.map { event.minusMinutes(it.toLong()) to it }
+    }.filter { (at, _) -> at.hour * 60 + at.minute >= EARLIEST_HEADS_UP && at.toLocalDate() == date }
+}
+
+/** Open goals that get a heads-up of [lead] minutes exactly at [at]. */
+internal fun leadDueAt(rules: List<Rule>, at: LocalDateTime, done: (Rule) -> Int): List<Pair<Rule, Int>> =
+    rules.flatMap { rule -> if (done(rule) > 0) emptyList() else leadTimes(rule, at.toLocalDate()).filter { it.first == at }.map { rule to it.second } }
+
 /** Times of day for the gentle "something is still open" nudge: three a day, no more. */
-internal val NUDGE_MINUTES = listOf(10 * 60, 15 * 60, 19 * 60)
+internal val NUDGE_MINUTES = listOf(9 * 60, 13 * 60, 17 * 60)
 
 internal fun nextNudge(after: LocalDateTime): LocalDateTime =
     (0L..1L).asSequence().flatMap { offset -> NUDGE_MINUTES.map { after.toLocalDate().plusDays(offset).atStartOfDay().plusMinutes(it.toLong()) } }
@@ -53,7 +69,7 @@ internal fun nextNudge(after: LocalDateTime): LocalDateTime =
 internal fun nextReminder(rules: List<Rule>, after: LocalDateTime): LocalDateTime? =
     (0L..7L).asSequence().mapNotNull { offset ->
         val date = after.toLocalDate().plusDays(offset)
-        rules.flatMap { reminderTimes(it, date) }.filter { it.isAfter(after) }.minOrNull()
+        rules.flatMap { r -> reminderTimes(r, date) + leadTimes(r, date).map { it.first } }.filter { it.isAfter(after) }.minOrNull()
     }.firstOrNull()
 
 /** Goals due exactly at [at] and still open: an interval slot is open until that many slots are ticked. */
@@ -102,7 +118,15 @@ internal object NPlannerReminders {
             manager.createNotificationChannel(NotificationChannel(CHANNEL, npString(R.string.np_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val slot = NUDGE_MINUTES.indexOf(at.hour * 60 + at.minute)
-        if (due.isEmpty() && slot >= 0 && prefs.getBoolean(NUDGE_KEY, true)) {
+        val ahead = leadDueAt(all, at) { day.doneCount(it) }
+        ahead.forEach { (rule, lead) ->
+            @Suppress("DEPRECATION")
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
+            manager.notify(rule.id.hashCode(), builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle(rule.name).setContentText(npString(if (lead >= 60) R.string.np_lead_hour else R.string.np_lead_quarter))
+                .setContentIntent(open).setAutoCancel(true).build())
+        }
+        if (due.isEmpty() && ahead.isEmpty() && slot >= 0 && prefs.getBoolean(NUDGE_KEY, true)) {
             val left = day.dailyRules.count { !it.optional && day.doneCount(it) < totalOf(it) }
             if (left > 0) {
                 val words = listOf(R.string.np_nudge_m1, R.string.np_nudge_m2, R.string.np_nudge_m3, R.string.np_nudge_m4)

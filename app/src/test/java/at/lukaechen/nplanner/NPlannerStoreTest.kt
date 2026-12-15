@@ -150,9 +150,9 @@ class NPlannerOneTimeReminderTest {
     }
 
     @Test fun nudgesAreThreePerDay() {
-        assertEquals(day.atTime(10, 0), nextNudge(day.atTime(8, 0)))
-        assertEquals(day.atTime(19, 0), nextNudge(day.atTime(15, 0)))
-        assertEquals(day.plusDays(1).atTime(10, 0), nextNudge(day.atTime(19, 0)))
+        assertEquals(day.atTime(9, 0), nextNudge(day.atTime(8, 0)))
+        assertEquals(day.atTime(17, 0), nextNudge(day.atTime(13, 0)))
+        assertEquals(day.plusDays(1).atTime(9, 0), nextNudge(day.atTime(17, 0)))
     }
 
     @Test fun timedFlagSurvivesTheDatabase() {
@@ -161,5 +161,22 @@ class NPlannerOneTimeReminderTest {
         val back = npParseRules(prefs.getString("rules", "[]")!!)
         assertEquals(true, back.single().timed)
         assertEquals(870, back.single().timeMin)
+    }
+
+    @Test fun headsUpComesAnHourAndAQuarterBefore() {
+        val rule = oneTime(true)
+        assertEquals(listOf(day.atTime(13, 30) to 60, day.atTime(14, 15) to 15), leadTimes(rule, day))
+        assertEquals(listOf("o" to 15), leadDueAt(listOf(rule), day.atTime(14, 15)) { 0 }.map { it.first.id to it.second })
+        assertEquals(emptyList<Pair<Rule, Int>>(), leadDueAt(listOf(rule), day.atTime(14, 15)) { 1 })
+    }
+
+    @Test fun noHeadsUpBeforeSevenInTheMorning() {
+        val early = Rule("e", "Zug", setOf(1, 2, 3, 4, 5, 6, 7), kind = RuleKind.FIXED, timeMin = 7 * 60 + 20)
+        assertEquals(listOf(day.atTime(7, 5) to 15), leadTimes(early, day))
+    }
+
+    @Test fun untimedAndIntervalGoalsGetNoHeadsUp() {
+        assertEquals(emptyList<Pair<LocalDateTime, Int>>(), leadTimes(oneTime(false), day))
+        assertEquals(emptyList<Pair<LocalDateTime, Int>>(), leadTimes(Rule("i", "x", setOf(1, 2, 3, 4, 5, 6, 7), kind = RuleKind.INTERVAL), day))
     }
 }

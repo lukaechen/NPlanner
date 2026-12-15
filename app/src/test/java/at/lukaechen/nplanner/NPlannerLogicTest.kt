@@ -116,8 +116,8 @@ class NPlannerLogicTest {
 
     @Test fun reminderSkipsToTheNextMatchingWeekday() {
         val rule = Rule("f", "F", setOf(1), RuleKind.FIXED, timeMin = 480)
-        assertEquals(monday.atTime(8, 0), nextReminder(listOf(rule), monday.atTime(7, 0)))
-        assertEquals(monday.plusDays(7).atTime(8, 0), nextReminder(listOf(rule), monday.atTime(8, 0)))
+        assertEquals(monday.atTime(7, 45), nextReminder(listOf(rule), monday.atTime(7, 0)))
+        assertEquals(monday.plusDays(7).atTime(7, 0), nextReminder(listOf(rule), monday.atTime(8, 0)))
         assertNull(nextReminder(listOf(Rule("x", "X", everyDay)), monday.atTime(7, 0)))
     }
 
