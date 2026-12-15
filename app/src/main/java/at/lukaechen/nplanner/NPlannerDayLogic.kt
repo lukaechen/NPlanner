@@ -175,7 +175,7 @@ internal class NpDay(private val prefs: SharedPreferences, private val rules: Li
             total > 0 && done >= total -> DayCompletionState.ALL
             done > 0 || weekly -> DayCompletionState.PARTIAL
             else -> DayCompletionState.NONE
-        }, if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f)
+        }, if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f, total > 0)
         if (d.isBefore(date)) {
             val raw = prefs.getString("snap:$dayKey", null)
             if (raw != null) {
@@ -219,6 +219,24 @@ internal class NpDay(private val prefs: SharedPreferences, private val rules: Li
             }
         }
         return state(daily.first, daily.second, hasWeeklyCheck())
+    }
+
+    /** Days in a row with every required goal done. An unfinished today does not break it; days without goals are skipped. */
+    fun streak(): Int {
+        if (rules.isEmpty()) return 0
+        val earliest = rules.mapNotNull { runCatching { LocalDate.parse(it.createdDate) }.getOrNull() }.minOrNull()
+        var d = date
+        var days = 0
+        // shortcut: looks back at most ten years, the same limit as the frozen history.
+        repeat(3650) {
+            val status = readDayStatus(d)
+            if (status.hasGoals) {
+                if (status.state == DayCompletionState.ALL) days++ else if (d != date) return days
+            }
+            d = d.minusDays(1)
+            if (earliest != null && d.isBefore(earliest)) return days
+        }
+        return days
     }
 
     /** Pauses a weekly goal for today, or lifts the pause. Null = nothing changed. */

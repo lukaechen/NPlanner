@@ -814,6 +814,8 @@ internal fun ExerciseDetailDialog(
                     }
                 }
 
+                NpProgressChart(exercise, logs)
+
                 if (exercise.mediaPath.isNotBlank()) {
                     Spacer(Modifier.height(16.dp))
                     ExerciseMediaViewer(mediaPath = exercise.mediaPath, isVideo = exercise.mediaIsVideo)

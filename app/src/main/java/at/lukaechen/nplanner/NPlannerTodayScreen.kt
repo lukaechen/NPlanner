@@ -181,7 +181,7 @@ internal data class DaySnapshot(
 }
 
 /** [ratio] = share of required goals done (0..1), used for the history intensity ramp. */
-internal data class HistoryDay(val date: LocalDate, val state: DayCompletionState, val ratio: Float = 0f) {
+internal data class HistoryDay(val date: LocalDate, val state: DayCompletionState, val ratio: Float = 0f, val hasGoals: Boolean = false) {
     val level: Int get() = when (state) {
         DayCompletionState.ALL -> 4
         DayCompletionState.NONE -> 0
@@ -384,7 +384,8 @@ internal fun TodayScreen(
     constellation: Int,
     flower: Int,
     animateCount: Boolean,
-    tick: Int
+    tick: Int,
+    streak: Int
 ) {
     val mandatoryDaily = remember(rules) { rules.filterNot { it.optional } }
     val optionalDaily = remember(rules) { rules.filter { it.optional } }
@@ -403,7 +404,7 @@ internal fun TodayScreen(
         wasComplete = complete
     }
     val next = remember(mandatoryDaily, date, tick, nowMin) { nextTimedGoal(mandatoryDaily, count, nowMin) }
-    val status = todayStatus(open, next)
+    val status = todayStatus(open, next).let { if (streak >= 2) "$it\n" + npString(R.string.np_streak, streak) else it }
 
     Screen(
         ndot = ndot,

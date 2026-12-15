@@ -98,4 +98,39 @@ class NPlannerLogicTest {
         assertFalse(NPlannerUpdater.isNewer("0.99.23", "0.99.23"))
         assertFalse(NPlannerUpdater.isNewer("0.99", "0.99.1"))
     }
+
+    @Test fun streakCountsFinishedDaysAndIgnoresAnOpenToday() {
+        val rule = Rule("a", "A", everyDay, createdDate = monday.minusDays(5).toString())
+        day(rule, date = monday.minusDays(2)).toggle(rule, false)
+        day(rule, date = monday.minusDays(1)).toggle(rule, false)
+        assertEquals(2, day(rule).streak())
+        day(rule).toggle(rule, false)
+        assertEquals(3, day(rule).streak())
+    }
+
+    @Test fun streakSkipsDaysWithoutGoals() {
+        val mondays = Rule("m", "M", setOf(1), createdDate = monday.minusDays(14).toString())
+        day(mondays, date = monday.minusDays(7)).toggle(mondays, false)
+        assertEquals(1, day(mondays).streak())
+    }
+
+    @Test fun reminderSkipsToTheNextMatchingWeekday() {
+        val rule = Rule("f", "F", setOf(1), RuleKind.FIXED, timeMin = 480)
+        assertEquals(monday.atTime(8, 0), nextReminder(listOf(rule), monday.atTime(7, 0)))
+        assertEquals(monday.plusDays(7).atTime(8, 0), nextReminder(listOf(rule), monday.atTime(8, 0)))
+        assertNull(nextReminder(listOf(Rule("x", "X", everyDay)), monday.atTime(7, 0)))
+    }
+
+    @Test fun intervalReminderStaysQuietForTickedSlots() {
+        val rule = Rule("i", "I", everyDay, RuleKind.INTERVAL, everyMin = 120, fromMin = 480, toMin = 720)
+        assertEquals(1, dueAt(listOf(rule), monday.atTime(10, 0)) { 1 }.size)
+        assertTrue(dueAt(listOf(rule), monday.atTime(10, 0)) { 2 }.isEmpty())
+    }
+
+    @Test fun chartTakesTheBestSetOfEachDay() {
+        val bench = Exercise("b", "B", "Brust", kind = ExerciseKind.WEIGHT)
+        val logs = listOf(ExerciseLog("1", "b", "2026-12-02", weightKg = 60f), ExerciseLog("2", "b", "2026-12-01", weightKg = 50f),
+            ExerciseLog("3", "b", "2026-12-02", weightKg = 55f))
+        assertEquals(listOf("2026-12-01" to 50f, "2026-12-02" to 60f), progressPoints(bench, logs))
+    }
 }

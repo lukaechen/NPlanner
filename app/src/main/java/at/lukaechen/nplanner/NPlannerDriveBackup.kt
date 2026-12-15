@@ -4,6 +4,8 @@ import android.accounts.Account
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Process
@@ -128,28 +130,36 @@ object NPlannerDriveBackup {
     suspend fun restore(context:Context):Result<Unit> = withContext(Dispatchers.IO){runCatching{
         val token=token(context);val id=findBackup(token)?:error("Kein Backup in Google Drive gefunden")
         val response=request("https://www.googleapis.com/drive/v3/files/$id?alt=media","GET",token)
-        val zip=File(context.cacheDir,"restore-download.zip").apply{writeBytes(response)}
-        val target=File(context.filesDir,"nplanner-restore").apply{mkdirs()};target.listFiles()?.forEach{it.delete()}
-        ZipInputStream(zip.inputStream().buffered()).use{zin->var entry=zin.nextEntry;while(entry!=null){
-            val out=File(target,entry.name);require(out.canonicalPath.startsWith(target.canonicalPath));if(!entry.isDirectory){out.parentFile?.mkdirs();out.outputStream().use{zin.copyTo(it)}};entry=zin.nextEntry}}
-        val db=File(target,DB_NAME);require(db.isFile&&db.length()>0){"Backup enthält keine gültige Datenbank"}
-        File(context.filesDir,"pending-nplanner-restore.db").also{db.copyTo(it,true)}
-        val prefsDir = File(target, "shared_prefs")
-		if (prefsDir.isDirectory) {
-			prefsDir.copyRecursively(
-				File(context.filesDir, "pending-shared-prefs"),
-				overwrite = true
-			)
-		}
-
-		zip.delete()
-
-		Unit
+        stage(context,File(context.cacheDir,"restore-download.zip").apply{writeBytes(response)})
     }}
+    /** Writes the same ZIP as the Drive backup into a file the user picked. */
+    suspend fun exportTo(context:Context,uri:Uri):Result<Unit> = withContext(Dispatchers.IO){runCatching{
+        val zip=createBackup(context)
+        try{(context.contentResolver.openOutputStream(uri,"wt")?:error("Datei nicht beschreibbar")).use{out->zip.inputStream().use{it.copyTo(out)}}}finally{zip.delete()}
+        Unit
+    }}
+    /** Prepares a restore from a picked file; [restart] then applies it. */
+    suspend fun importFrom(context:Context,uri:Uri):Result<Unit> = withContext(Dispatchers.IO){runCatching{
+        val zip=File(context.cacheDir,"restore-download.zip")
+        (context.contentResolver.openInputStream(uri)?:error("Datei nicht lesbar")).use{input->zip.outputStream().use{input.copyTo(it)}}
+        stage(context,zip)
+    }}
+    private fun stage(context:Context,zip:File){
+        val target=File(context.filesDir,"nplanner-restore").apply{deleteRecursively();mkdirs()}
+        ZipInputStream(zip.inputStream().buffered()).use{zin->var entry=zin.nextEntry;while(entry!=null){
+            val out=File(target,entry.name);require(out.canonicalPath.startsWith(target.canonicalPath+File.separator));if(!entry.isDirectory){out.parentFile?.mkdirs();out.outputStream().use{zin.copyTo(it)}};entry=zin.nextEntry}}
+        val db=File(target,DB_NAME)
+        // A file that is not an NPlanner database must never replace the live one.
+        require(db.isFile&&runCatching{SQLiteDatabase.openDatabase(db.path,null,SQLiteDatabase.OPEN_READONLY).use{d->d.rawQuery("SELECT 1 FROM tasks, settings LIMIT 1",null).use{};true}}.getOrDefault(false)){"Backup enthält keine gültige Datenbank"}
+        File(context.filesDir,"pending-shared-prefs").deleteRecursively()
+        File(target,"shared_prefs").takeIf{it.isDirectory}?.copyRecursively(File(context.filesDir,"pending-shared-prefs"),overwrite=true)
+        db.copyTo(File(context.filesDir,"pending-nplanner-restore.db"),true)
+        zip.delete()
+    }
     fun applyPendingRestore(context:Context):Boolean{
         val pending=File(context.filesDir,"pending-nplanner-restore.db");if(!pending.exists())return false
         NPlannerStore.flush();NPlannerDatabase.closeInstance();NPlannerStore.reset()
-        val target=context.getDatabasePath(DB_NAME);target.parentFile?.mkdirs();listOf(target,File(target.path+"-wal"),File(target.path+"-shm")).forEach{it.delete()};pending.copyTo(target,true);pending.delete()
+        val target=context.getDatabasePath(DB_NAME);target.parentFile?.mkdirs();if(target.exists())target.copyTo(File(context.filesDir,"before-restore.db"),true);listOf(target,File(target.path+"-wal"),File(target.path+"-shm")).forEach{it.delete()};pending.copyTo(target,true);pending.delete()
         val pendingPrefs=File(context.filesDir,"pending-shared-prefs");if(pendingPrefs.isDirectory){val targetPrefs=File(context.applicationInfo.dataDir,"shared_prefs");targetPrefs.mkdirs();pendingPrefs.listFiles()?.forEach{it.copyTo(File(targetPrefs,it.name),true)};pendingPrefs.deleteRecursively()}
         // Restore the persisted workout lifecycle exactly as it existed in the backup.
         // active_workout present  -> running workout
@@ -222,4 +232,28 @@ fun NPlannerDriveBackupSettings(){
         }
     }
     if(confirmRestore)AlertDialog(onDismissRequest={confirmRestore=false},containerColor=BackupPanel,shape=NpRadius.Large,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false),modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp),title={NpDialogTitle(npString(R.string.np_115d7316a0ad))},text={Text(npString(R.string.np_ad990c747244),color=BackupMuted)},confirmButton={NpDialogButton(kind=NpButtonKind.Destructive,label=npString(R.string.np_98f492b5e015),onClick={confirmRestore=false;busy=true;scope.launch{val r=NPlannerDriveBackup.restore(context);if(r.isSuccess)NPlannerDriveBackup.restart(context)else{message=npString(R.string.np_98da3ea010fd,r.exceptionOrNull()?.message);messageError=true;busy=false}}})},dismissButton={NpDialogButton(onClick={confirmRestore=false},kind=NpButtonKind.Quiet,label=npString(R.string.np_07af7cb30fca))})
+}
+
+/** Backup into a file of the user's choice; needs no Google account. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NPlannerFileBackupSettings(){
+    val context=LocalContext.current;val scope=rememberCoroutineScope();var message by remember{mutableStateOf("")};var failed by remember{mutableStateOf(false)};var picked by remember{mutableStateOf<Uri?>(null)}
+    fun report(r:Result<Unit>,ok:Int){failed=r.isFailure;message=if(r.isSuccess)npString(ok)else npString(R.string.np_file_backup_failed,r.exceptionOrNull()?.message)}
+    val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->if(uri!=null)scope.launch{report(NPlannerDriveBackup.exportTo(context,uri),R.string.np_file_backup_saved)}}
+    val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->picked=uri}
+    Surface(color=BackupPanel,shape=NpRadius.Medium,modifier=Modifier.fillMaxWidth().padding(top=10.dp)){
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Text(npString(R.string.np_file_backup_title),color=BackupWhite,fontSize=NpType.Body)
+            Text(npString(R.string.np_file_backup_desc),color=BackupMuted,fontSize=NpType.Caption)
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalArrangement=Arrangement.spacedBy(8.dp)){
+                NpDialogButton(onClick={import.launch(arrayOf("application/zip","application/octet-stream"))},kind=NpButtonKind.Quiet,label=npString(R.string.np_file_backup_import))
+                NpDialogButton(onClick={export.launch("nplanner-backup.zip")},kind=NpButtonKind.Primary,label=npString(R.string.np_file_backup_export))
+            }
+            if(message.isNotBlank())Text(message,color=if(failed)BackupRed else BackupMuted,fontSize=NpType.Caption)
+        }
+    }
+    picked?.let{uri->AlertDialog(onDismissRequest={picked=null},containerColor=BackupPanel,shape=NpRadius.Large,title={NpDialogTitle(npString(R.string.np_115d7316a0ad))},text={Text(npString(R.string.np_file_backup_confirm),color=BackupMuted)},
+        confirmButton={NpDialogButton(kind=NpButtonKind.Destructive,label=npString(R.string.np_file_backup_import),onClick={picked=null;scope.launch{val r=NPlannerDriveBackup.importFrom(context,uri);if(r.isSuccess)NPlannerDriveBackup.restart(context)else report(r,R.string.np_file_backup_saved)}})},
+        dismissButton={NpDialogButton(onClick={picked=null},kind=NpButtonKind.Quiet,label=npString(R.string.np_07af7cb30fca))})}
 }

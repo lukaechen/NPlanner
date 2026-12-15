@@ -834,9 +834,11 @@ internal fun SetupScreen(
             NPlannerLanguageSettings()
             NpBirthdaySettings(seasons)
         }
+        NPlannerReminderSettings()
         SectionLabel(npString(R.string.np_c8b0363f9a47),
             topPadding = 24.dp, bottomPadding = 10.dp)
         NPlannerDriveBackupSettings()
+        NPlannerFileBackupSettings()
         SectionLabel(npString(R.string.np_update_section), topPadding = 24.dp, bottomPadding = 10.dp)
         NPlannerUpdateSettings()
         SectionLabel(npString(R.string.np_9028b65aa0a5), topPadding = 24.dp, bottomPadding = 10.dp)
