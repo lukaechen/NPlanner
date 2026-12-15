@@ -146,8 +146,7 @@ object NPlannerDriveBackup {
     }}
     private fun stage(context:Context,zip:File){
         val target=File(context.filesDir,"nplanner-restore").apply{deleteRecursively();mkdirs()}
-        ZipInputStream(zip.inputStream().buffered()).use{zin->var entry=zin.nextEntry;while(entry!=null){
-            val out=File(target,entry.name);require(out.canonicalPath.startsWith(target.canonicalPath+File.separator));if(!entry.isDirectory){out.parentFile?.mkdirs();out.outputStream().use{zin.copyTo(it)}};entry=zin.nextEntry}}
+        unzipInto(zip,target)
         val db=File(target,DB_NAME)
         // A file that is not an NPlanner database must never replace the live one.
         require(db.isFile&&runCatching{SQLiteDatabase.openDatabase(db.path,null,SQLiteDatabase.OPEN_READONLY).use{d->d.rawQuery("SELECT 1 FROM tasks, settings LIMIT 1",null).use{};true}}.getOrDefault(false)){"Backup enthält keine gültige Datenbank"}
@@ -256,4 +255,10 @@ fun NPlannerFileBackupSettings(){
     picked?.let{uri->AlertDialog(onDismissRequest={picked=null},containerColor=BackupPanel,shape=NpRadius.Large,title={NpDialogTitle(npString(R.string.np_115d7316a0ad))},text={Text(npString(R.string.np_file_backup_confirm),color=BackupMuted)},
         confirmButton={NpDialogButton(kind=NpButtonKind.Destructive,label=npString(R.string.np_file_backup_import),onClick={picked=null;scope.launch{val r=NPlannerDriveBackup.importFrom(context,uri);if(r.isSuccess)NPlannerDriveBackup.restart(context)else report(r,R.string.np_file_backup_saved)}})},
         dismissButton={NpDialogButton(onClick={picked=null},kind=NpButtonKind.Quiet,label=npString(R.string.np_07af7cb30fca))})}
+}
+
+/** Unpacks [zip] into [target]; an entry that would land outside [target] (zip slip, "../x") aborts the restore. */
+internal fun unzipInto(zip:File,target:File){
+    ZipInputStream(zip.inputStream().buffered()).use{zin->var entry=zin.nextEntry;while(entry!=null){
+        val out=File(target,entry.name);require(out.canonicalPath.startsWith(target.canonicalPath+File.separator)){"Ungültiger Pfad im Backup"};if(!entry.isDirectory){out.parentFile?.mkdirs();out.outputStream().use{zin.copyTo(it)}};entry=zin.nextEntry}}
 }
