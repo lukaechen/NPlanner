@@ -760,5 +760,11 @@
     <string name="np_rest_over">"Rest is over"</string>
     <string name="np_rest_next">"Next set, let's go"</string>
     <string name="np_rest_done_channel">"Rest over"</string>
+    <string name="np_stats_title">"STATS · 30 DAYS"</string>
+    <string name="np_stats_row" formatted="false">"%1$d of %2$d · %3$s"</string>
+    <string name="np_review_title">"Weekly review"</string>
+    <string name="np_review_text" formatted="false">"%1$d of %2$d goals done (%3$s)"</string>
+    <string name="np_review_training" formatted="false">"%1$d training sessions"</string>
+    <string name="np_review_desc">"Sundays at 6 pm: how the week went."</string>
     <string name="np_reminder_text">"Due now"</string>
 </resources>

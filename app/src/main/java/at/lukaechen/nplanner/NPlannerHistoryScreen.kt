@@ -489,6 +489,29 @@ internal fun HistoryScreen(
                 HistoryLegend()
             }
         }
+        TaskStatsCard(historyRules, today, doneCountFor)
+    }
+}
+
+/** How often each recurring goal was done in the last 30 days (days it applied on). */
+@Composable
+internal fun TaskStatsCard(rules: List<Rule>, today: LocalDate, doneCountFor: (Rule, LocalDate) -> Int) {
+    val stats = remember(rules, today) { taskStats(rules, today, 30) { r, d -> doneCountFor(r, d) >= totalOf(r) } }
+    if (stats.isEmpty()) return
+    SectionLabel(npString(R.string.np_stats_title), topPadding = 24.dp, bottomPadding = 10.dp)
+    Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            stats.forEach { s ->
+                Column {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(s.name, color = White, fontSize = NpType.Body, modifier = Modifier.weight(1f).padding(end = 8.dp), maxLines = 1)
+                        Text(npString(R.string.np_stats_row, s.done, s.total, "${s.percent} %"), color = Muted, fontSize = NpType.Caption)
+                    }
+                    LinearProgressIndicator(progress = { s.done.toFloat() / s.total }, color = White, trackColor = Bg,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp))
+                }
+            }
+        }
     }
 }
 
