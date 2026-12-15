@@ -79,7 +79,7 @@ jobs:
           cp "$APK" "$GITHUB_WORKSPACE/NPlanner.apk"
 
       - name: Upload signed APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: NPlanner-Signed-APK
           path: NPlanner.apk
