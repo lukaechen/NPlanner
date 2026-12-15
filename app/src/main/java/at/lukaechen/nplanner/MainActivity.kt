@@ -159,7 +159,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.24"
+internal const val NPLANNER_VERSION = "0.99.25"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -966,6 +966,7 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         // Like SharedPreferences: queued writes reach the database before the app may be killed.
         NPlannerStore.flush()
+        NPlannerReminders.schedule(this)
         // Home screen widgets show the new state as soon as the user is back on the home screen.
         NpWidgets.refreshAsync(this)
     }
@@ -1295,6 +1296,7 @@ class MainActivity : ComponentActivity() {
                             constellation = constellationFor(date, constellationOffset),
                             flower = flowerFor(date, constellationOffset),
                             animateCount = animateTodayCount,
+                            streak = remember(rules, date, tick) { day().streak() },
                             tick = tick
                         )
                         1 -> HistoryScreen(

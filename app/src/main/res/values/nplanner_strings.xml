@@ -716,4 +716,19 @@
     <string name="np_widget_resume">Fortsetzen</string>
     <string name="np_widget_no_workouts">Noch keine Workouts</string>
     <string name="np_past_session_one" formatted="false">"%1$s · 1 vergangene Einheit"</string>
+    <string name="np_streak">"%1$d Tage in Folge."</string>
+    <string name="np_chart_title">"ENTWICKLUNG"</string>
+    <string name="np_chart_desc">"Verlauf der Bestwerte: %1$d Trainingstage"</string>
+    <string name="np_file_backup_title">"Backup als Datei"</string>
+    <string name="np_file_backup_desc">"Ohne Google-Konto: Daten als ZIP speichern oder einlesen."</string>
+    <string name="np_file_backup_export">"Speichern"</string>
+    <string name="np_file_backup_import">"Einlesen"</string>
+    <string name="np_file_backup_saved">"Backup gespeichert."</string>
+    <string name="np_file_backup_failed">"Fehlgeschlagen: %1$s"</string>
+    <string name="np_file_backup_confirm">"Die Datei ersetzt alle Daten in NPlanner. Die App startet danach neu."</string>
+    <string name="np_reminder_section">"ERINNERUNGEN"</string>
+    <string name="np_reminder_title">"An Aufgaben erinnern"</string>
+    <string name="np_reminder_desc">"Für Aufgaben mit Uhrzeit oder Intervall."</string>
+    <string name="np_reminder_channel">"Aufgaben"</string>
+    <string name="np_reminder_text">"Jetzt fällig"</string>
 </resources>
