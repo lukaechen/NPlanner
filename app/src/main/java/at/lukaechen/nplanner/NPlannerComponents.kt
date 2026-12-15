@@ -311,6 +311,7 @@ internal fun NewTaskDialog(
     var name by remember(initialRule?.id) { mutableStateOf(initialRule?.name.orEmpty()) }
     var kind by remember(initialRule?.id) { mutableStateOf(initialRule?.kind ?: RuleKind.ALLDAY) }
     var timeMin by remember(initialRule?.id) { mutableIntStateOf(initialRule?.timeMin ?: 8 * 60) }
+    var timed by remember(initialRule?.id) { mutableStateOf(initialRule?.timed ?: false) }
     var every by remember(initialRule?.id) { mutableIntStateOf(initialRule?.everyMin ?: 120) }
     var startMin by remember(initialRule?.id) { mutableIntStateOf(initialRule?.fromMin ?: 8 * 60) }
     var endMin by remember(initialRule?.id) { mutableIntStateOf(initialRule?.toMin ?: 20 * 60) }
@@ -422,6 +423,15 @@ internal fun NewTaskDialog(
                                     DisplayTitle(due.format(DateTimeFormatter.ofPattern("EEE, d. MMM yyyy", npLocale())), ndot, Modifier.padding(top = 4.dp), NpType.Headline)
                                 }
                             }
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ChoiceChip(npString(R.string.np_onetime_allday), !timed, Modifier.weight(1f)) { timed = false; tick() }
+                                ChoiceChip(npString(R.string.np_onetime_time), timed, Modifier.weight(1f)) { timed = true; tick() }
+                            }
+                            if (timed) {
+                                Spacer(Modifier.height(10.dp))
+                                TimeBox(npString(R.string.np_b0b30059851a), timeMin, ndot, Modifier.fillMaxWidth()) { pick(npString(R.string.np_b0b30059851a), timeMin) { timeMin = it } }
+                            }
                         }
                         RuleKind.WEEKLY -> {
                             SectionLabel(npString(R.string.np_5c4529318bde))
@@ -466,6 +476,7 @@ internal fun NewTaskDialog(
                                 toMin = endMin,
                                 weeklyTarget = if (kind == RuleKind.WEEKLY) weeklyTarget else 1,
                                 oneTimeDate = if (kind == RuleKind.ONE_TIME) oneTimeDate else "",
+                                timed = kind == RuleKind.ONE_TIME && timed,
                                 archived = initialRule?.archived ?: false,
                                 optional = optional,
                                 createdDate = initialRule?.createdDate.orEmpty()

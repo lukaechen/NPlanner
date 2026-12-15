@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 @Entity(tableName = "tasks")
-data class DbTask(@PrimaryKey val id: String, val name: String, val kind: String, val timeMin: Int, val everyMin: Int, val fromMin: Int, val toMin: Int, val weeklyTarget: Int, val createdDate: String, val oneTimeDate: String, val archived: Boolean, val optional: Boolean, val sortOrder: Int)
+data class DbTask(@PrimaryKey val id: String, val name: String, val kind: String, val timeMin: Int, val everyMin: Int, val fromMin: Int, val toMin: Int, val weeklyTarget: Int, val createdDate: String, val oneTimeDate: String, val archived: Boolean, val optional: Boolean, val sortOrder: Int, @androidx.room.ColumnInfo(defaultValue = "0") val timed: Boolean = false)
 @Entity(tableName = "task_days", primaryKeys = ["taskId", "day"])
 data class DbTaskDay(val taskId: String, val day: Int)
 @Entity(tableName = "exercises")
@@ -92,14 +92,18 @@ interface NPlannerDao {
     @Transaction fun wipeAll() { wipeTaskDays(); wipeTasks(); wipeExercises(); wipeWorkoutExercises(); wipeWorkouts(); wipeSets(); wipeTaskValues(); wipeRecords(); wipeSettings() }
 }
 
-@Database(entities=[DbTask::class,DbTaskDay::class,DbExercise::class,DbWorkout::class,DbWorkoutExercise::class,DbExerciseSet::class,DbTaskValue::class,DbRecord::class,DbSetting::class], version=1, exportSchema=true)
+@Database(entities=[DbTask::class,DbTaskDay::class,DbExercise::class,DbWorkout::class,DbWorkoutExercise::class,DbExerciseSet::class,DbTaskValue::class,DbRecord::class,DbSetting::class], version=2, exportSchema=true)
 abstract class NPlannerDatabase: RoomDatabase() {
     abstract fun dao(): NPlannerDao
     companion object {
+        /** One-time tasks can now have a time of day. */
+        private val MIGRATION_1_2=object:androidx.room.migration.Migration(1,2){
+            override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase){db.execSQL("ALTER TABLE tasks ADD COLUMN timed INTEGER NOT NULL DEFAULT 0")}
+        }
         @Volatile private var instance: NPlannerDatabase?=null
         fun get(context: Context)=instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext,NPlannerDatabase::class.java,"nplanner_room_v1.db")
-                .build().also{instance=it}
+                .addMigrations(MIGRATION_1_2).build().also{instance=it}
         }
         fun closeInstance() = synchronized(this) { instance?.close(); instance = null }
     }
@@ -181,9 +185,9 @@ class NPlannerPreferences internal constructor(private val dao: NPlannerDao): Sh
 
     private fun Mem.writeValue(k:String,v:Any):(NPlannerDao)->Unit=when{ k.startsWith("done:")||k.startsWith("cnt:")||k.startsWith("wk:")||k.startsWith("wk_cnt:")||k.startsWith("one_time_done_date:")->DbTaskValue(k,(v as? Number)?.toInt()?:0,v as? Boolean?:false,v as? String?:"").let{row->taskValues[k]=row;{d:NPlannerDao->d.putTaskValue(row)}}; k.startsWith("snap:")||k.startsWith("workout_session:")||k.startsWith("amrap_session:")||k.startsWith("workout_template:")->DbRecord(k,v.toString()).let{row->records[k]=row;{d:NPlannerDao->d.putRecord(row)}};else->{val (t,x)=when(v){is Boolean->"b" to v.toString();is Int->"i" to v.toString();is Long->"l" to v.toString();is Float->"f" to v.toString();is Set<*>->"ss" to v.joinToString("\u001f");else->"s" to v.toString()};DbSetting(k,t,x).let{row->settings[k]=row;{d:NPlannerDao->d.putSetting(row)}}}}
 
-    private fun Mem.writeRules(raw:String):(NPlannerDao)->Unit{val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val t=mutableListOf<DbTask>();val d=mutableListOf<DbTaskDay>();for(i in 0 until a.length()){val o=a.optJSONObject(i)?:continue;val id=o.optString("id");if(id.isBlank())continue;t+=DbTask(id,o.optString("name"),o.optString("kind","ALLDAY"),o.optInt("time",480),o.optInt("every",120),o.optInt("from",480),o.optInt("to",1200),o.optInt("weeklyTarget",1),o.optString("createdDate"),o.optString("oneTimeDate"),o.optBoolean("archived"),o.optBoolean("optional"),i);val x=o.optJSONArray("days")?:JSONArray();for(j in 0 until x.length())x.optInt(j).takeIf{it in 1..7}?.let{d+=DbTaskDay(id,it)}}
+    private fun Mem.writeRules(raw:String):(NPlannerDao)->Unit{val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val t=mutableListOf<DbTask>();val d=mutableListOf<DbTaskDay>();for(i in 0 until a.length()){val o=a.optJSONObject(i)?:continue;val id=o.optString("id");if(id.isBlank())continue;t+=DbTask(id,o.optString("name"),o.optString("kind","ALLDAY"),o.optInt("time",480),o.optInt("every",120),o.optInt("from",480),o.optInt("to",1200),o.optInt("weeklyTarget",1),o.optString("createdDate"),o.optString("oneTimeDate"),o.optBoolean("archived"),o.optBoolean("optional"),i,o.optBoolean("timed"));val x=o.optJSONArray("days")?:JSONArray();for(j in 0 until x.length())x.optInt(j).takeIf{it in 1..7}?.let{d+=DbTaskDay(id,it)}}
         tasks=t.replaced{it.id}.sortedBy{it.sortOrder};taskDays=d.replaced{it.taskId to it.day};return{it.replaceTasks(t,d)}}
-    private fun Mem.rulesJson():String{val days=taskDays.groupBy{it.taskId};return JSONArray().also{a->tasks.forEach{r->a.put(JSONObject().put("id",r.id).put("name",r.name).put("days",JSONArray(days[r.id].orEmpty().map{it.day})).put("kind",r.kind).put("time",r.timeMin).put("every",r.everyMin).put("from",r.fromMin).put("to",r.toMin).put("weeklyTarget",r.weeklyTarget).put("createdDate",r.createdDate).put("oneTimeDate",r.oneTimeDate).put("archived",r.archived).put("optional",r.optional))}}.toString()}
+    private fun Mem.rulesJson():String{val days=taskDays.groupBy{it.taskId};return JSONArray().also{a->tasks.forEach{r->a.put(JSONObject().put("id",r.id).put("name",r.name).put("days",JSONArray(days[r.id].orEmpty().map{it.day})).put("kind",r.kind).put("time",r.timeMin).put("every",r.everyMin).put("from",r.fromMin).put("to",r.toMin).put("weeklyTarget",r.weeklyTarget).put("createdDate",r.createdDate).put("oneTimeDate",r.oneTimeDate).put("archived",r.archived).put("optional",r.optional).put("timed",r.timed))}}.toString()}
     private fun Mem.writeExercises(raw:String):(NPlannerDao)->Unit{val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val v=(0 until a.length()).mapNotNull{i->val o=a.optJSONObject(i)?:return@mapNotNull null;val id=o.optString("id");if(id.isBlank())null else DbExercise(id,o.optString("name"),o.optString("muscle"),o.optString("primaryMuscleId"),(o.optJSONArray("secondaryMuscleIds")?:JSONArray()).toString(),o.optString("kind","WEIGHT"),o.optString("description"),(o.optJSONArray("steps")?:JSONArray()).toString(),o.optString("mediaPath"),o.optBoolean("mediaIsVideo"),o.optDouble("targetWeightKg").sqlReal(),o.optInt("targetReps"),o.optInt("targetSeconds"))}
         exercises=v.replaced{it.id}.sortedWith{x,y->sqlNoCase(x.name,y.name)};return{it.replaceExercises(v)}}
     private fun Mem.exercisesJson()=JSONArray().also{a->exercises.forEach{e->a.put(JSONObject().put("id",e.id).put("name",e.name).put("muscle",e.muscle).put("primaryMuscleId",e.primaryMuscleId).put("secondaryMuscleIds",JSONArray(e.secondaryJson)).put("kind",e.kind).put("description",e.description).put("steps",JSONArray(e.stepsJson)).put("mediaPath",e.mediaPath).put("mediaIsVideo",e.mediaIsVideo).put("targetWeightKg",e.targetWeightKg).put("targetReps",e.targetReps).put("targetSeconds",e.targetSeconds))}}.toString()

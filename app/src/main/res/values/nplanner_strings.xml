@@ -728,7 +728,17 @@
     <string name="np_file_backup_confirm">"Die Datei ersetzt alle Daten in NPlanner. Die App startet danach neu."</string>
     <string name="np_reminder_section">"ERINNERUNGEN"</string>
     <string name="np_reminder_title">"An Aufgaben erinnern"</string>
-    <string name="np_reminder_desc">"Für Aufgaben mit Uhrzeit oder Intervall."</string>
+    <string name="np_reminder_desc">"Für Aufgaben mit Uhrzeit, Intervall oder einmalige mit Uhrzeit."</string>
     <string name="np_reminder_channel">"Aufgaben"</string>
+    <string name="np_onetime_allday">"Ganztägig"</string>
+    <string name="np_onetime_time">"Uhrzeit"</string>
+    <string name="np_nudge_title" formatted="false">"Du hast heute noch %1$d offene Aufgaben"</string>
+    <string name="np_nudge_one">"Noch eine offen"</string>
+    <string name="np_nudge_m1">"Ein kleiner Schritt reicht, um anzufangen."</string>
+    <string name="np_nudge_m2">"Heute schon was geschafft? Der Rest geht leichter."</string>
+    <string name="np_nudge_m3">"Kurz die Liste checken, dann hast du es hinter dir."</string>
+    <string name="np_nudge_m4">"Dranbleiben zahlt sich aus, auch heute."</string>
+    <string name="np_nudge_setting">"Zwischendurch anstupsen"</string>
+    <string name="np_nudge_desc">"Ein paar Mal am Tag, nur solange etwas offen ist."</string>
     <string name="np_reminder_text">"Jetzt fällig"</string>
 </resources>

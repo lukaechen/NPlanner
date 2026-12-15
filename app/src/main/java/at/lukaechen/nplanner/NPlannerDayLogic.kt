@@ -23,7 +23,8 @@ internal fun npParseRules(raw: String): List<Rule> = JSONArray(raw).let { a ->
             createdDate = o.optString("createdDate", ""),
             oneTimeDate = o.optString("oneTimeDate", ""),
             archived = o.optBoolean("archived", false),
-            optional = o.optBoolean("optional", false)
+            optional = o.optBoolean("optional", false),
+            timed = o.optBoolean("timed", false)
         )
     }
 }

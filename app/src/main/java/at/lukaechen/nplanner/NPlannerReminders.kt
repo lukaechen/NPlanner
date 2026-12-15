@@ -30,7 +30,10 @@ import java.time.temporal.ChronoUnit
 
 /** Times at which [rule] wants attention on [date]. Untimed kinds have none. */
 internal fun reminderTimes(rule: Rule, date: LocalDate): List<LocalDateTime> {
-    if (rule.archived || date.dayOfWeek.value !in rule.days) return emptyList()
+    if (rule.archived) return emptyList()
+    if (rule.kind == RuleKind.ONE_TIME)
+        return if (rule.timed && rule.oneTimeDate == date.toString()) listOf(date.atStartOfDay().plusMinutes(rule.timeMin.toLong())) else emptyList()
+    if (date.dayOfWeek.value !in rule.days) return emptyList()
     val minutes = when (rule.kind) {
         RuleKind.FIXED -> listOf(rule.timeMin)
         RuleKind.INTERVAL -> rule.slots()
@@ -38,6 +41,13 @@ internal fun reminderTimes(rule: Rule, date: LocalDate): List<LocalDateTime> {
     }
     return minutes.map { date.atStartOfDay().plusMinutes(it.toLong()) }
 }
+
+/** Times of day for the gentle "something is still open" nudge: three a day, no more. */
+internal val NUDGE_MINUTES = listOf(10 * 60, 15 * 60, 19 * 60)
+
+internal fun nextNudge(after: LocalDateTime): LocalDateTime =
+    (0L..1L).asSequence().flatMap { offset -> NUDGE_MINUTES.map { after.toLocalDate().plusDays(offset).atStartOfDay().plusMinutes(it.toLong()) } }
+        .first { it.isAfter(after) }
 
 /** The first reminder time after [after] within the next week. */
 internal fun nextReminder(rules: List<Rule>, after: LocalDateTime): LocalDateTime? =
@@ -52,8 +62,10 @@ internal fun dueAt(rules: List<Rule>, at: LocalDateTime, done: (Rule) -> Int): L
 
 internal object NPlannerReminders {
     const val KEY = "reminders"
+    const val NUDGE_KEY = "nudges"
     const val EXTRA_AT = "at"
     private const val CHANNEL = "tasks"
+    private const val NUDGE_ID = 1
 
     private fun rules(context: Context): List<Rule> =
         runCatching { npParseRules(NPlannerStore.get(context).getString("rules", "[]") ?: "[]") }.getOrDefault(emptyList())
@@ -61,8 +73,10 @@ internal object NPlannerReminders {
     /** Sets the one alarm for the next timed goal, or cancels it when reminders are off. */
     fun schedule(context: Context) {
         val alarms = context.getSystemService(AlarmManager::class.java)
-        val next = if (NPlannerStore.get(context).getBoolean(KEY, false))
-            nextReminder(rules(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)) else null
+        val prefs = NPlannerStore.get(context)
+        val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
+        val next = if (prefs.getBoolean(KEY, false))
+            listOfNotNull(nextReminder(rules(context), now), if (prefs.getBoolean(NUDGE_KEY, true)) nextNudge(now) else null).minOrNull() else null
         val intent = Intent(context, NPlannerReminderReceiver::class.java).putExtra(EXTRA_AT, next?.toString())
         val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         if (next == null) {
@@ -83,11 +97,23 @@ internal object NPlannerReminders {
         val all = rules(context)
         val day = NpDay(prefs, all, at.toLocalDate())
         val due = dueAt(all, at) { day.doneCount(it) }
-        if (due.isEmpty()) return
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             manager.createNotificationChannel(NotificationChannel(CHANNEL, npString(R.string.np_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val slot = NUDGE_MINUTES.indexOf(at.hour * 60 + at.minute)
+        if (due.isEmpty() && slot >= 0 && prefs.getBoolean(NUDGE_KEY, true)) {
+            val left = day.dailyRules.count { !it.optional && day.doneCount(it) < totalOf(it) }
+            if (left > 0) {
+                val words = listOf(R.string.np_nudge_m1, R.string.np_nudge_m2, R.string.np_nudge_m3, R.string.np_nudge_m4)
+                @Suppress("DEPRECATION")
+                val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
+                manager.notify(NUDGE_ID, builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setContentTitle(if (left == 1) npString(R.string.np_nudge_one) else npString(R.string.np_nudge_title, left))
+                    .setContentText(npString(words[(at.dayOfYear + slot) % words.size]))
+                    .setContentIntent(open).setAutoCancel(true).build())
+            }
+        }
         due.forEach { rule ->
             @Suppress("DEPRECATION")
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
@@ -134,6 +160,24 @@ internal fun NPlannerReminderSettings() {
                 ) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else set(wanted)
             })
+        }
+    }
+    if (on) {
+        var nudges by remember { mutableStateOf(prefs.getBoolean(NPlannerReminders.NUDGE_KEY, true)) }
+        Spacer(Modifier.height(8.dp))
+        Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                val label = npString(R.string.np_nudge_setting)
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(label, color = White, fontSize = NpType.Body)
+                    Text(npString(R.string.np_nudge_desc), color = Muted, fontSize = NpType.Caption, lineHeight = 16.sp)
+                }
+                Switch(checked = nudges, modifier = Modifier.semantics { contentDescription = label }, onCheckedChange = {
+                    nudges = it
+                    prefs.edit().putBoolean(NPlannerReminders.NUDGE_KEY, it).apply()
+                    NPlannerReminders.schedule(context)
+                })
+            }
         }
     }
 }

@@ -24,7 +24,9 @@ data class Rule(
     val createdDate: String = "",
     val oneTimeDate: String = "",
     val archived: Boolean = false,
-    val optional: Boolean = false
+    val optional: Boolean = false,
+    /** One-time goals only: due at [timeMin] on [oneTimeDate] instead of all day. */
+    val timed: Boolean = false
 )
 
 internal data class MuscleOption(val id: String, private val rawLabel: String, val rawCategory: String) {
