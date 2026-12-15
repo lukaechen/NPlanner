@@ -742,5 +742,8 @@
     <string name="np_nudge_desc">"A few times a day, only while something is open."</string>
     <string name="np_lead_hour">"In 1 hour"</string>
     <string name="np_lead_quarter">"In 15 min"</string>
+    <string name="np_action_done">"Done"</string>
+    <string name="np_action_later">"Later"</string>
+    <string name="np_snooze_text">"Reminder"</string>
     <string name="np_reminder_text">"Due now"</string>
 </resources>
