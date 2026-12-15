@@ -219,3 +219,29 @@ class NPlannerRepeatTest {
         assertEquals("MONTH" to "2026-12-15", back.repeatUnit to back.repeatFrom)
     }
 }
+
+class NPlannerStatsTest {
+    private val today = LocalDate.of(2026, 12, 15)
+
+    @Test fun statsCountOnlyDaysTheGoalAppliedOn() {
+        val mondays = Rule("m", "Montags", setOf(1), kind = RuleKind.ALLDAY)
+        val doneAlways = taskStats(listOf(mondays), today, 30) { _, _ -> true }.single()
+        assertEquals(5, doneAlways.total)
+        assertEquals(100, doneAlways.percent)
+        val half = taskStats(listOf(mondays), today, 30) { _, d -> d.dayOfMonth % 2 == 0 }.single()
+        assertEquals(3, half.done)
+        assertEquals(60, half.percent)
+    }
+
+    @Test fun statsIgnoreDaysBeforeCreationAndOneTimeGoals() {
+        val young = Rule("y", "Neu", (1..7).toSet(), kind = RuleKind.ALLDAY, createdDate = "2026-12-10")
+        assertEquals(6, taskStats(listOf(young), today, 30) { _, _ -> false }.single().total)
+        val once = Rule("o", "Einmal", emptySet(), kind = RuleKind.ONE_TIME, oneTimeDate = "2026-12-01")
+        assertEquals(emptyList<TaskStat>(), taskStats(listOf(once), today, 30) { _, _ -> true })
+    }
+
+    @Test fun weeklyReviewNotificationIsOnSundayEvening() {
+        assertEquals(LocalDate.of(2026, 12, 20).atTime(18, 0), nextWeeklyReview(LocalDate.of(2026, 12, 15).atTime(9, 0)))
+        assertEquals(LocalDate.of(2026, 12, 27).atTime(18, 0), nextWeeklyReview(LocalDate.of(2026, 12, 20).atTime(18, 0)))
+    }
+}

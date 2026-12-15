@@ -32,6 +32,19 @@ internal fun npParseRules(raw: String): List<Rule> = JSONArray(raw).let { a ->
     }
 }
 
+internal data class TaskStat(val name: String, val done: Int, val total: Int) {
+    val percent: Int get() = if (total == 0) 0 else (done * 100 + total / 2) / total
+}
+
+/** Per goal: on how many of the last [days] days (up to [today]) it applied and on how many it was done. Goals without any such day are left out. */
+internal fun taskStats(rules: List<Rule>, today: LocalDate, days: Int, isDone: (Rule, LocalDate) -> Boolean): List<TaskStat> =
+    rules.filter { !it.archived && it.kind != RuleKind.WEEKLY && it.kind != RuleKind.ONE_TIME }.mapNotNull { rule ->
+        val created = runCatching { LocalDate.parse(rule.createdDate) }.getOrNull()
+        val applicable = (0 until days).map { today.minusDays(it.toLong()) }
+            .filter { (created == null || !it.isBefore(created)) && rule.occursOn(it) }
+        if (applicable.isEmpty()) null else TaskStat(rule.name, applicable.count { isDone(rule, it) }, applicable.size)
+    }
+
 /** The next timed, still open required goal from [nowMin] on (null when none is left today). */
 internal fun nextTimedGoal(mandatoryDaily: List<Rule>, count: (Rule) -> Int, nowMin: Int): Pair<Rule, Int>? =
     mandatoryDaily

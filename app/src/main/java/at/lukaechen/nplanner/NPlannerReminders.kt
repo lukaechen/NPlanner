@@ -42,6 +42,23 @@ internal fun reminderTimes(rule: Rule, date: LocalDate): List<LocalDateTime> {
     return minutes.map { date.atStartOfDay().plusMinutes(it.toLong()) }
 }
 
+/** Sunday 18:00: a look back at the week. */
+internal const val REVIEW_MINUTE = 18 * 60
+
+internal fun nextWeeklyReview(after: LocalDateTime): LocalDateTime =
+    (0L..7L).asSequence().map { after.toLocalDate().plusDays(it).atStartOfDay().plusMinutes(REVIEW_MINUTE.toLong()) }
+        .first { it.dayOfWeek == java.time.DayOfWeek.SUNDAY && it.isAfter(after) }
+
+/** "23 of 28 goals done (82 %) · streak 5 days": done and total of the week ending on [sunday]. */
+internal fun weekSummary(done: Int, total: Int, streak: Int, sessions: Int): String? {
+    if (total == 0 && sessions == 0) return null
+    val parts = mutableListOf<String>()
+    if (total > 0) parts += npString(R.string.np_review_text, done, total, "${(done * 100 + total / 2) / total} %")
+    if (streak >= 2) parts += npString(R.string.np_streak, streak)
+    if (sessions > 0) parts += npString(R.string.np_review_training, sessions)
+    return parts.joinToString(" · ")
+}
+
 /** Heads-up before a task with a fixed time: one hour and a quarter of an hour ahead. */
 internal val LEAD_MINUTES = listOf(60, 15)
 private const val EARLIEST_HEADS_UP = 7 * 60
@@ -79,6 +96,8 @@ internal fun dueAt(rules: List<Rule>, at: LocalDateTime, done: (Rule) -> Int): L
 internal object NPlannerReminders {
     const val KEY = "reminders"
     const val NUDGE_KEY = "nudges"
+    const val REVIEW_KEY = "weekly_review"
+    private const val REVIEW_ID = 2
     const val EXTRA_RULE = "rule"
     const val EXTRA_ACTION = "action"
     const val EXTRA_SNOOZE = "snooze"
@@ -98,7 +117,8 @@ internal object NPlannerReminders {
         val prefs = NPlannerStore.get(context)
         val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
         val next = if (prefs.getBoolean(KEY, false))
-            listOfNotNull(nextReminder(rules(context), now), if (prefs.getBoolean(NUDGE_KEY, true)) nextNudge(now) else null).minOrNull() else null
+            listOfNotNull(nextReminder(rules(context), now), if (prefs.getBoolean(NUDGE_KEY, true)) nextNudge(now) else null,
+                if (prefs.getBoolean(REVIEW_KEY, true)) nextWeeklyReview(now) else null).minOrNull() else null
         val intent = Intent(context, NPlannerReminderReceiver::class.java).putExtra(EXTRA_AT, next?.toString())
         val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         if (next == null) {
@@ -179,6 +199,22 @@ internal object NPlannerReminders {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             manager.createNotificationChannel(NotificationChannel(CHANNEL, npString(R.string.np_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        if (at.dayOfWeek == java.time.DayOfWeek.SUNDAY && at.hour * 60 + at.minute == REVIEW_MINUTE && prefs.getBoolean(REVIEW_KEY, true)) {
+            val monday = at.toLocalDate().minusDays(6)
+            val week = (0L..6L).map { day.daySnapshot(monday.plusDays(it)) }
+            val sessions = (prefs.withPrefix("workout_session:").values + prefs.withPrefix("amrap_session:").values).count { raw ->
+                val ended = runCatching { org.json.JSONObject(raw as String).optLong("endedAt") }.getOrDefault(0L)
+                val date = java.time.Instant.ofEpochMilli(ended).atZone(ZoneId.systemDefault()).toLocalDate()
+                ended > 0L && !date.isBefore(monday) && !date.isAfter(at.toLocalDate())
+            }
+            weekSummary(week.sumOf { it.done }, week.sumOf { it.total }, day.streak(), sessions)?.let { text ->
+                @Suppress("DEPRECATION")
+                val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
+                manager.notify(REVIEW_ID, builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setContentTitle(npString(R.string.np_review_title)).setContentText(text)
+                    .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build())
+            }
+        }
         val slot = NUDGE_MINUTES.indexOf(at.hour * 60 + at.minute)
         val ahead = leadDueAt(all, at) { day.doneCount(it) }
         ahead.forEach { (rule, lead) -> postRule(context, manager, open, rule, npString(if (lead >= 60) R.string.np_lead_hour else R.string.np_lead_quarter)) }
@@ -259,6 +295,22 @@ internal fun NPlannerReminderSettings() {
                 Switch(checked = nudges, modifier = Modifier.semantics { contentDescription = label }, onCheckedChange = {
                     nudges = it
                     prefs.edit().putBoolean(NPlannerReminders.NUDGE_KEY, it).apply()
+                    NPlannerReminders.schedule(context)
+                })
+            }
+        }
+        var review by remember { mutableStateOf(prefs.getBoolean(NPlannerReminders.REVIEW_KEY, true)) }
+        Spacer(Modifier.height(8.dp))
+        Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                val label = npString(R.string.np_review_title)
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(label, color = White, fontSize = NpType.Body)
+                    Text(npString(R.string.np_review_desc), color = Muted, fontSize = NpType.Caption, lineHeight = 16.sp)
+                }
+                Switch(checked = review, modifier = Modifier.semantics { contentDescription = label }, onCheckedChange = {
+                    review = it
+                    prefs.edit().putBoolean(NPlannerReminders.REVIEW_KEY, it).apply()
                     NPlannerReminders.schedule(context)
                 })
             }

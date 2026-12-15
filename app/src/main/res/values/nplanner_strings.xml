@@ -760,5 +760,11 @@
     <string name="np_rest_over">"Pause vorbei"</string>
     <string name="np_rest_next">"Weiter geht's: nächster Satz"</string>
     <string name="np_rest_done_channel">"Pause vorbei"</string>
+    <string name="np_stats_title">"AUSWERTUNG · 30 TAGE"</string>
+    <string name="np_stats_row" formatted="false">"%1$d von %2$d · %3$s"</string>
+    <string name="np_review_title">"Wochenrückblick"</string>
+    <string name="np_review_text" formatted="false">"%1$d von %2$d Aufgaben erledigt (%3$s)"</string>
+    <string name="np_review_training" formatted="false">"%1$d Einheiten Training"</string>
+    <string name="np_review_desc">"Sonntag um 18 Uhr: was diese Woche geklappt hat."</string>
     <string name="np_reminder_text">"Jetzt fällig"</string>
 </resources>
