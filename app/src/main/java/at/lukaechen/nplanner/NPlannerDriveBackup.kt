@@ -176,7 +176,8 @@ object NPlannerDriveBackup {
         val syncKey="__backup_sync_v2__"
         check(livePrefs.edit().putLong(syncKey,System.currentTimeMillis()).commit()){"SharedPreferences konnten nicht synchronisiert werden"}
         check(livePrefs.edit().remove(syncKey).commit()){"SharedPreferences konnten nicht finalisiert werden"}
-        NPlannerDatabase.get(context).openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use{}
+        // The query is lazy: without reading the row the checkpoint never runs and the copy misses recent changes.
+        NPlannerDatabase.get(context).openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use{it.moveToFirst()}
         val out=File(context.cacheDir,BACKUP_NAME)
         ZipOutputStream(out.outputStream().buffered()).use{zip->
             zip.putNextEntry(ZipEntry("metadata.json"));zip.write(JSONObject().put("format","nplanner-backup").put("version",2).put("createdAt",System.currentTimeMillis()).put("package",context.packageName).toString().toByteArray());zip.closeEntry()
