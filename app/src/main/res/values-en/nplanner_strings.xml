@@ -754,5 +754,11 @@
     <string name="np_repeat_every_weeks" formatted="false">"Every %1$d weeks · %2$s"</string>
     <string name="np_repeat_monthly" formatted="false">"Monthly on the %1$s"</string>
     <string name="np_repeat_yearly" formatted="false">"Yearly on %1$s"</string>
+    <string name="np_rest_channel">"Rest timer"</string>
+    <string name="np_rest_title">"Rest"</string>
+    <string name="np_rest_running">"Next set coming up"</string>
+    <string name="np_rest_over">"Rest is over"</string>
+    <string name="np_rest_next">"Next set, let's go"</string>
+    <string name="np_rest_done_channel">"Rest over"</string>
     <string name="np_reminder_text">"Due now"</string>
 </resources>

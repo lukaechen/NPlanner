@@ -405,7 +405,8 @@ internal fun isCardioOnly(workout: Workout, exercises: List<Exercise>): Boolean 
 internal fun measuredSetRest(start: Long, deadline: Long, now: Long): Long =
     if (start > 0L && deadline > start) (minOf(deadline, now) - start).coerceAtLeast(0L) else 0L
 
-internal class PhoneSetFlow(private val prefs: android.content.SharedPreferences, restoreRest: Boolean) {
+/** [onRest] gets the milliseconds left of the rest, or 0 when no rest is running (for the notification). */
+internal class PhoneSetFlow(private val prefs: android.content.SharedPreferences, restoreRest: Boolean, private val onRest: (Long) -> Unit = {}) {
     val restDeadlineState = mutableLongStateOf(if (restoreRest) prefs.getLong("workout_rest_deadline_v77", 0L) else 0L)
     val frozenRestState = mutableLongStateOf(if (restoreRest) prefs.getLong("workout_rest_frozen_v77", 0L) else 0L)
     private var activeMs by mutableLongStateOf(prefs.getLong("workout_set_ms_v75", 0L))
@@ -438,6 +439,7 @@ internal class PhoneSetFlow(private val prefs: android.content.SharedPreferences
             .putLong("workout_rest_deadline_v77", nextDeadline)
             .putLong("workout_rest_frozen_v77", frozen)
             .putString("workout_rest_exercise_v77", restExercise).apply()
+        onRest(if (nextDeadline > now) nextDeadline - now else 0L)
     }
     fun times(startedAt: Long, deadline: Long, now: Long = workoutMonotonicNow()): WorkoutTiming {
         val started = prefs.getLong("workout_mono_start_v75", -1L)
