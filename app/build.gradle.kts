@@ -13,7 +13,7 @@ android {
         applicationId = "at.lukaechen.nplanner"
         minSdk = 26
         targetSdk = 35
-        versionName = "0.99.27"
+        versionName = "0.99.28"
         // Derived from versionName (1.2.3 -> 1002003), so every build of one version has the same code and a
         // higher version always has a higher code, no matter which branch or workflow run built it.
         versionCode = versionName!!.split(".").map { it.toInt() }.let { (major, minor, patch) ->
@@ -36,7 +36,9 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            // Code only: resource shrinking would drop the fonts that are looked up by name (ntype_82).
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }
