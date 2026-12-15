@@ -754,5 +754,11 @@
     <string name="np_repeat_every_weeks" formatted="false">"Alle %1$d Wochen · %2$s"</string>
     <string name="np_repeat_monthly" formatted="false">"Monatlich am %1$s"</string>
     <string name="np_repeat_yearly" formatted="false">"Jährlich am %1$s"</string>
+    <string name="np_rest_channel">"Trainingspause"</string>
+    <string name="np_rest_title">"Pause"</string>
+    <string name="np_rest_running">"Nächster Satz folgt"</string>
+    <string name="np_rest_over">"Pause vorbei"</string>
+    <string name="np_rest_next">"Weiter geht's: nächster Satz"</string>
+    <string name="np_rest_done_channel">"Pause vorbei"</string>
     <string name="np_reminder_text">"Jetzt fällig"</string>
 </resources>

@@ -104,6 +104,10 @@
             android:name=".NPlannerReminderActionReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".NPlannerRestEndReceiver"
+            android:exported="false" />
+
         <!-- Alarms are lost on reboot, update and clock changes. -->
         <receiver
             android:name=".NPlannerReminderRestoreReceiver"

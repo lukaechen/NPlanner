@@ -363,7 +363,7 @@ internal fun TrainingScreen(
     val restHaptic = LocalHapticFeedback.current
     val restView = LocalView.current
     val setFlow = remember(activeWorkoutSessionId, sessionStartedAt) {
-        PhoneSetFlow(sessionPrefs, restoreRest = activeWorkoutSessionId != null)
+        PhoneSetFlow(sessionPrefs, restoreRest = activeWorkoutSessionId != null, onRest = { NPlannerRestTimer.sync(context, it) })
     }
     var restDeadline by setFlow.restDeadlineState
     var frozenRest by setFlow.frozenRestState
@@ -385,6 +385,8 @@ internal fun TrainingScreen(
                 delay((expected - workoutMonotonicNow()).coerceAtLeast(1L))
             }
             if (restDeadline == expected) {
+                // In the background the alarm would be cancelled by changeRest, so announce the end here.
+                if (!NPlannerRestTimer.appVisible) NPlannerRestTimer.finished(context)
                 changeRest(0L)
                 triggerHaptic(context, restHaptic, HapticStyle.CONFIRM, restView)
             }
@@ -432,6 +434,7 @@ internal fun TrainingScreen(
         activeWorkoutSessionId = id
         sessionStartedAt = System.currentTimeMillis()
         restDeadline = 0L
+        NPlannerRestTimer.sync(context, 0L)
         workoutPausedAt = 0L
         frozenRest = 0L
         sessionPrefs.edit().putString("active_workout", id).putLong("started_at", sessionStartedAt)
@@ -499,6 +502,7 @@ internal fun TrainingScreen(
         activeWorkoutSessionId = null
         sessionStartedAt = 0L
         restDeadline = 0L
+        NPlannerRestTimer.sync(context, 0L)
         workoutPausedAt = 0L
         sessionPrefs.edit().remove("active_workout").remove("started_at").remove("classic_run_id").remove("workout_live_mode")
             .remove("workout_paused_at").remove("workout_paused_ms")
