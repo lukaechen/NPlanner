@@ -384,7 +384,7 @@ internal fun seedEditableWorkoutTemplates(context: Context) {
     if (prefs.getBoolean("editable_template_catalog_v43", false)) return
     workoutPresets.forEachIndexed { index, preset ->
         if (preset.title == "Dev-AMRAP") return@forEachIndexed // developer test workout
-        val existing = prefs.all.filterKeys { it.startsWith("workout_template:") }.values.any { raw ->
+        val existing = prefs.withPrefix("workout_template:").values.any { raw ->
             runCatching { JSONObject(raw as String).optString("name").equals(preset.title, true) }.getOrDefault(false)
         }
         if (!existing) {

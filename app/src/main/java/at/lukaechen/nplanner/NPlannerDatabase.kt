@@ -66,7 +66,9 @@ interface NPlannerDao {
     @Query("SELECT * FROM exercise_sets ORDER BY date, id") fun sets(): List<DbExerciseSet>
     @Query("DELETE FROM exercise_sets") fun clearSets()
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun putSets(v: List<DbExerciseSet>)
-    @Transaction fun replaceSets(v: List<DbExerciseSet>) { clearSets(); if (v.isNotEmpty()) putSets(v) }
+    @Query("DELETE FROM exercise_sets WHERE id IN (:ids)") fun deleteSets(ids: List<String>)
+    /** Chunked: SQLite on Android 11 and older takes at most 999 values per statement. */
+    @Transaction fun updateSets(gone: List<String>, changed: List<DbExerciseSet>) { gone.chunked(500).forEach { deleteSets(it) }; if (changed.isNotEmpty()) putSets(changed) }
 
     @Query("SELECT * FROM task_values WHERE `key`=:key LIMIT 1") fun taskValue(key: String): DbTaskValue?
     @Query("SELECT * FROM task_values") fun taskValues(): List<DbTaskValue>
@@ -109,7 +111,7 @@ abstract class NPlannerDatabase: RoomDatabase() {
  * Like Android's SharedPreferences, all rows are mirrored in memory: reads never touch Room on the
  * calling thread, and writes update the mirror at once and reach Room in order on one writer thread.
  * commit() waits for its write, apply() does not; flush() waits for everything queued so far. */
-class NPlannerPreferences private constructor(private val dao: NPlannerDao): SharedPreferences {
+class NPlannerPreferences internal constructor(private val dao: NPlannerDao): SharedPreferences {
     private val listeners=CopyOnWriteArraySet<SharedPreferences.OnSharedPreferenceChangeListener>()
     /** In-memory copy of every table, kept in the same order Room's queries return. */
     private class Mem(dao:NPlannerDao){
@@ -125,10 +127,16 @@ class NPlannerPreferences private constructor(private val dao: NPlannerDao): Sha
     private val lock=Any()
     private inline fun <T> read(block:Mem.()->T):T=synchronized(lock){m.block()}
 
-    override fun getAll(): MutableMap<String, *> = read{ mutableMapOf<String,Any>().apply {
-        settings.values.forEach { put(it.key, decode(it)) }; taskValues.values.forEach { put(it.key, when { it.stringValue.isNotEmpty()->it.stringValue; it.boolValue->true; else->it.intValue }) }; records.values.forEach{put(it.key,it.payload)}
+    override fun getAll(): MutableMap<String, *> = read{ entries("").apply {
         put("rules",rulesJson());put("exercises_v1",exercisesJson());put("workouts_v1",workoutsJson());put("exercise_logs_v1",setsJson())
     }}
+    /** Stored values whose key starts with [prefix]; the four JSON views of the tables are not included. */
+    fun entriesWithPrefix(prefix:String):Map<String,Any?> = read{entries(prefix)}
+    private fun Mem.entries(prefix:String)=mutableMapOf<String,Any>().also{out->
+        settings.values.forEach { if(it.key.startsWith(prefix)) out[it.key]=decode(it) }
+        taskValues.values.forEach { if(it.key.startsWith(prefix)) out[it.key]=when { it.stringValue.isNotEmpty()->it.stringValue; it.boolValue->true; else->it.intValue } }
+        records.values.forEach { if(it.key.startsWith(prefix)) out[it.key]=it.payload }
+    }
     private fun decode(s:DbSetting):Any=when(s.type){"b"->s.value.toBoolean();"i"->s.value.toInt();"l"->s.value.toLong();"f"->s.value.toFloat();"ss"->if(s.value.isBlank()) emptySet<String>() else s.value.split('\u001f').toSet();else->s.value}
     override fun getString(key:String,def:String?):String?=read{when(key){
         "rules" -> if (tasks.isEmpty()) def else rulesJson()
@@ -162,11 +170,11 @@ class NPlannerPreferences private constructor(private val dao: NPlannerDao): Sha
         /** Updates the mirror now and queues the same changes for Room, in call order. */
         private fun applyNow():Future<*>{
             val ops=mutableListOf<(NPlannerDao)->Unit>()
-            synchronized(lock){val mem=m
+            val job=synchronized(lock){val mem=m
                 if(clear){mem.wipe();ops.add{it.wipeAll()}}
                 values.forEach{(k,v)->if(v==null){mem.settings.remove(k);mem.taskValues.remove(k);mem.records.remove(k);ops.add{it.removeSetting(k);it.removeTaskValue(k);it.removeRecord(k)}}else ops.add(when(k){"rules"->mem.writeRules(v.toString());"exercises_v1"->mem.writeExercises(v.toString());"workouts_v1"->mem.writeWorkouts(v.toString());"exercise_logs_v1"->mem.writeSets(v.toString());else->mem.writeValue(k,v)})}
+                writer.submit(Runnable{try{ops.forEach{op->op(dao)}}catch(e:Exception){Log.e(TAG,"Room write failed",e);throw e}})
             }
-            val job=writer.submit(Runnable{try{ops.forEach{op->op(dao)}}catch(e:Exception){Log.e(TAG,"Room write failed",e);throw e}})
             values.keys.forEach(::notifyKey);return job
         }
     }
@@ -183,7 +191,10 @@ class NPlannerPreferences private constructor(private val dao: NPlannerDao): Sha
         val flag=DbSetting("workouts_initialized","b","true");workouts=w.replaced{it.id}.sortedBy{it.sortOrder};workoutExercises=x.replaced{it.workoutId to it.exerciseId}.sortedBy{it.position};settings[flag.key]=flag;return{it.replaceWorkouts(w,x);it.putSetting(flag)}}
     private fun Mem.workoutsJson():String{val links=workoutExercises.groupBy{it.workoutId};return JSONArray().also{a->workouts.forEach{w->a.put(JSONObject().put("id",w.id).put("name",w.name).put("note",w.note).put("exerciseIds",JSONArray(links[w.id].orEmpty().sortedBy{it.position}.map{it.exerciseId})).put("kind",w.kind).put("durationSeconds",w.durationSeconds).put("amrapTargets",JSONObject(w.amrapTargetsJson)).put("targetWeights",JSONObject(w.targetWeightsJson)))}}.toString()}
     private fun Mem.writeSets(raw:String):(NPlannerDao)->Unit{val a=runCatching{JSONArray(raw)}.getOrElse{JSONArray()};val v=(0 until a.length()).mapNotNull{i->val o=a.optJSONObject(i)?:return@mapNotNull null;val id=o.optString("id");if(id.isBlank())null else DbExerciseSet(id,o.optString("exerciseId"),o.optString("date"),o.optDouble("weightKg").sqlReal(),o.optInt("reps"),o.optInt("seconds"),o.optString("workoutId"),o.optDouble("distanceKm").sqlReal(),o.optString("sessionId"))}
-        sets=v.replaced{it.id}.sortedWith(compareBy<DbExerciseSet>{it.date}.thenBy{it.id});return{it.replaceSets(v)}}
+        // Writes only the difference: a new set is one row, not the whole history.
+        // shortcut: a failed write is no longer repaired by the next full rewrite; reload the mirror if that ever shows up.
+        val before=sets.associateBy{it.id};sets=v.replaced{it.id}.sortedWith(compareBy<DbExerciseSet>{it.date}.thenBy{it.id})
+        val kept=sets.mapTo(HashSet()){it.id};val gone=before.keys.filter{it !in kept};val changed=sets.filter{before[it.id]!=it};return{it.updateSets(gone,changed)}}
     private fun Mem.setsJson()=JSONArray().also{a->sets.forEach{s->a.put(JSONObject().put("id",s.id).put("exerciseId",s.exerciseId).put("date",s.date).put("weightKg",s.weightKg).put("reps",s.reps).put("seconds",s.seconds).put("workoutId",s.workoutId).put("distanceKm",s.distanceKm).put("sessionId",s.sessionId))}}.toString()
 
     companion object{
@@ -208,6 +219,10 @@ private fun sqlNoCase(a:String,b:String):Int{
     while(i<a.length&&j<b.length){var x=a.codePointAt(i);var y=b.codePointAt(j);if(x in 65..90)x+=32;if(y in 65..90)y+=32;if(x!=y)return x.compareTo(y);i+=Character.charCount(x);j+=Character.charCount(y)}
     return (a.length-i).compareTo(b.length-j)
 }
+
+/** Like getAll() filtered by key, but cheap: NPlanner's getAll() serializes the whole database. */
+internal fun SharedPreferences.withPrefix(prefix:String):Map<String,Any?> =
+    if(this is NPlannerPreferences) entriesWithPrefix(prefix) else all.filterKeys{it.startsWith(prefix)}
 
 object NPlannerStore {
     fun get(context:Context):SharedPreferences=NPlannerPreferences.get(context)

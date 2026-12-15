@@ -1,5 +1,7 @@
 package at.lukaechen.nplanner
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -159,7 +161,7 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.25"
+internal const val NPLANNER_VERSION = "0.99.26"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -405,6 +407,7 @@ internal fun logSummary(ex: Exercise, log: ExerciseLog): String = when (ex.kind)
 internal fun weekStartKey(d: LocalDate): String =
     d.minusDays((d.dayOfWeek.value - 1).toLong()).toString()
 
+@Suppress("DEPRECATION") // HAPTIC_FEEDBACK_ENABLED: no replacement for reading the user's choice
 internal fun triggerHaptic(
     context: Context,
     haptic: HapticFeedback,
@@ -1112,6 +1115,10 @@ class MainActivity : ComponentActivity() {
         val dailyRules = remember(rules, date, tick) { day().dailyRules }
         val weeklyRules = remember(rules) { rules.filter { it.kind == RuleKind.WEEKLY && !it.archived } }
 
+        // Walks back day by day, so off the UI thread. The old value stays visible while it recounts.
+        var streak by remember { mutableIntStateOf(0) }
+        LaunchedEffect(rules, date, tick) { val goals = day(); streak = withContext(Dispatchers.Default) { goals.streak() } }
+
         fun daySnapshot(d: LocalDate): DaySnapshot = day().daySnapshot(d)
 
         fun persistTodaySnapshot(d: LocalDate = date) = day().persistTodaySnapshot(d)
@@ -1296,7 +1303,7 @@ class MainActivity : ComponentActivity() {
                             constellation = constellationFor(date, constellationOffset),
                             flower = flowerFor(date, constellationOffset),
                             animateCount = animateTodayCount,
-                            streak = remember(rules, date, tick) { day().streak() },
+                            streak = streak,
                             tick = tick
                         )
                         1 -> HistoryScreen(

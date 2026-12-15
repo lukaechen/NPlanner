@@ -298,13 +298,13 @@ internal fun TrainingScreen(
     var exerciseDescending by remember { mutableStateOf(false) }
     var groupExercises by remember { mutableStateOf(true) }
     val amrapResults = remember(resultRevision, subPage) {
-        resultPrefs.all.entries.filter { it.key.startsWith("amrap_session:") }
-            .mapNotNull { runCatching { JSONObject(it.value as String) }.getOrNull() }
+        resultPrefs.withPrefix("amrap_session:").values
+            .mapNotNull { runCatching { JSONObject(it as String) }.getOrNull() }
             .sortedByDescending { it.optLong("endedAt") }
     }
     var showAllPast by remember { mutableStateOf(false) }
     val pastWorkouts = remember(resultRevision, logs, workouts) {
-        val stored = resultPrefs.all.filterKeys { it.startsWith("workout_session:") }.values
+        val stored = resultPrefs.withPrefix("workout_session:").values
             .mapNotNull { raw -> runCatching { JSONObject(raw as String) }.getOrNull() }
         val legacy = logs.filter { it.sessionId.isBlank() && it.workoutId.isNotBlank() }
             .groupBy { it.workoutId to it.date }.mapNotNull { (key, sets) ->
@@ -325,7 +325,7 @@ internal fun TrainingScreen(
         val toImport = mutableListOf<Exercise>()
         val created = mutableListOf<Workout>()
         val edit = resultPrefs.edit()
-        resultPrefs.all.filterKeys { it.startsWith("workout_template:") }.forEach { (key, raw) ->
+        resultPrefs.withPrefix("workout_template:").forEach { (key, raw) ->
             val obj = runCatching { JSONObject(raw as String) }.getOrNull() ?: return@forEach
             val catalog = parseNpefExercises(obj.optJSONObject("catalog")?.toString().orEmpty()).getOrDefault(emptyList())
             val sourceIds = obj.optJSONArray("sourceIds") ?: JSONArray()
