@@ -658,5 +658,6 @@
     <string name="np_review_text" formatted="false">"%1$d of %2$d goals done (%3$s)"</string>
     <string name="np_review_training" formatted="false">"%1$d training sessions"</string>
     <string name="np_review_desc">"Sundays at 6 pm: how the week went."</string>
+    <string name="np_save_failed">"Saving failed. The last change was rolled back."</string>
     <string name="np_reminder_text">"Due now"</string>
 </resources>

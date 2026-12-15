@@ -33,8 +33,9 @@ private class FakeDao : NPlannerDao {
     override fun putWorkoutExercises(v: List<DbWorkoutExercise>) = Unit
     override fun sets() = setRows.values.toList()
     override fun clearSets() = setRows.clear()
-    override fun putSets(v: List<DbExerciseSet>) { rowsWritten += v.size; v.forEach { setRows[it.id] = it } }
-    override fun deleteSets(ids: List<String>) { check(ids.size <= 999); ids.forEach { setRows.remove(it) } }
+    var failWrites = false
+    override fun putSets(v: List<DbExerciseSet>) { if (failWrites) error("disk full"); rowsWritten += v.size; v.forEach { setRows[it.id] = it } }
+    override fun deleteSets(ids: List<String>) { if (failWrites) error("disk full"); check(ids.size <= 999); ids.forEach { setRows.remove(it) } }
     override fun taskValue(key: String) = valueRows[key]
     override fun taskValues() = valueRows.values.toList()
     override fun putTaskValue(v: DbTaskValue) { valueRows[v.key] = v }
@@ -243,5 +244,25 @@ class NPlannerStatsTest {
     @Test fun weeklyReviewNotificationIsOnSundayEvening() {
         assertEquals(LocalDate.of(2026, 12, 20).atTime(18, 0), nextWeeklyReview(LocalDate.of(2026, 12, 15).atTime(9, 0)))
         assertEquals(LocalDate.of(2026, 12, 27).atTime(18, 0), nextWeeklyReview(LocalDate.of(2026, 12, 20).atTime(18, 0)))
+    }
+}
+
+class NPlannerWriteFailureTest {
+    @Test fun failedWriteRollsTheMirrorBackAndTellsTheUser() {
+        val dao = FakeDao()
+        val prefs = NPlannerPreferences(dao)
+        fun set(id: String) = JSONArray().put(JSONObject().put("id", id).put("exerciseId", "e").put("date", "2026-12-15")).toString()
+        prefs.edit().putString("exercise_logs_v1", set("a")).commit()
+        var told = 0
+        NPlannerPreferences.onWriteError = { told++ }
+        dao.failWrites = true
+        assertEquals(false, prefs.edit().putString("exercise_logs_v1", set("b")).commit())
+        NPlannerPreferences.flush()
+        NPlannerPreferences.onWriteError = null
+        assertEquals(1, told)
+        assertEquals("a", JSONArray(prefs.getString("exercise_logs_v1", null)).getJSONObject(0).getString("id"))
+        dao.failWrites = false
+        prefs.edit().putString("exercise_logs_v1", set("c")).commit()
+        assertEquals("c", JSONArray(prefs.getString("exercise_logs_v1", null)).getJSONObject(0).getString("id"))
     }
 }

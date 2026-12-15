@@ -134,8 +134,11 @@ class NPlannerPreferences internal constructor(private val dao: NPlannerDao): Sh
         var workouts=dao.workouts(); var workoutExercises=dao.workoutExercises(); var sets=dao.sets(); var setsCache:Pair<List<DbExerciseSet>,String>?=null
         fun wipe(){settings.clear();taskValues.clear();records.clear();tasks=emptyList();taskDays=emptyList();exercises=emptyList();workouts=emptyList();workoutExercises=emptyList();sets=emptyList()}
     }
-    private val loading=writer.submit(Callable{Mem(dao)})
+    @Volatile private var loading:Future<Mem> = writer.submit(Callable{Mem(dao)})
     private val m:Mem get()=try{loading.get()}catch(e:ExecutionException){throw e.cause?:e}
+    /** After a failed Room write the mirror would show changes the database does not have: rebuild it from the database.
+     *  shortcut: edits made in the few ms between the failure and the rebuild are missing from the mirror until the next start, only after a failed write. */
+    private fun mirrorFromDatabase(){writer.submit(Runnable{val fresh=Mem(dao);synchronized(lock){loading=java.util.concurrent.CompletableFuture.completedFuture(fresh)}})}
     private val lock=Any()
     private inline fun <T> read(block:Mem.()->T):T=synchronized(lock){m.block()}
 
@@ -185,7 +188,7 @@ class NPlannerPreferences internal constructor(private val dao: NPlannerDao): Sh
             val job=synchronized(lock){val mem=m
                 if(clear){mem.wipe();ops.add{it.wipeAll()}}
                 values.forEach{(k,v)->if(v==null){mem.settings.remove(k);mem.taskValues.remove(k);mem.records.remove(k);ops.add{it.removeSetting(k);it.removeTaskValue(k);it.removeRecord(k)}}else ops.add(when(k){"rules"->mem.writeRules(v.toString());"exercises_v1"->mem.writeExercises(v.toString());"workouts_v1"->mem.writeWorkouts(v.toString());"exercise_logs_v1"->mem.writeSets(v.toString());else->mem.writeValue(k,v)})}
-                writer.submit(Runnable{try{ops.forEach{op->op(dao)}}catch(e:Exception){Log.e(TAG,"Room write failed",e);throw e}})
+                writer.submit(Runnable{try{ops.forEach{op->op(dao)}}catch(e:Exception){Log.e(TAG,"Room write failed",e);mirrorFromDatabase();onWriteError?.invoke();throw e}})
             }
             values.keys.forEach(::notifyKey);return job
         }
@@ -218,6 +221,8 @@ class NPlannerPreferences internal constructor(private val dao: NPlannerDao): Sh
         private const val TAG="NPlannerPreferences"
         /** One thread for every Room access of the facade, so writes land in call order. */
         private val writer=Executors.newSingleThreadExecutor{r->Thread(r,"nplanner-room").apply{isDaemon=true}}
+        /** Called on the writer thread when a change could not be saved; the UI shows a message. */
+        @Volatile var onWriteError:(()->Unit)?=null
         @Volatile private var instance:NPlannerPreferences?=null
         fun get(context:Context)=instance?:synchronized(this){instance?:NPlannerPreferences(NPlannerDatabase.get(context).dao()).also{instance=it}}
         fun reset() = synchronized(this) { instance = null }
