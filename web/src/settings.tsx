@@ -58,6 +58,9 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
       <div class="label">{t("sounds")}</div>
       <Choice ctx={ctx} k="sound" def="1" options={[["1", t("yes")], ["0", t("no")]]} />
 
+      <div class="label">{t("restSeconds")}</div>
+      <Choice ctx={ctx} k="rest" def="90" options={[["60", "60"], ["90", "90"], ["120", "120"], ["180", "180"]]} />
+
       <div class="label">{t("backup")}</div>
       <p class="hint">{t("backupHint")}</p>
       <div class="btns">

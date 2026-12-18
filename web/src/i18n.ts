@@ -1,6 +1,9 @@
+import { deTraining, enTraining } from "./i18n-training.ts";
+
 export type Lang = "de" | "en";
 
 const de = {
+  ...deTraining,
   today: "Heute", goals: "Ziele", history: "Verlauf", settings: "Einstellungen",
   todayEyebrow: "HEUTE", todayTitle: "Heute",
   open: "OFFEN", allDone: "FERTIG", dayDone: "Alles erledigt", dayDoneSub: "Der Tag ist geschafft.",
@@ -39,6 +42,7 @@ const de = {
 } as const;
 
 const en: Record<keyof typeof de, string | readonly string[]> = {
+  ...enTraining,
   today: "Today", goals: "Goals", history: "History", settings: "Settings",
   todayEyebrow: "TODAY", todayTitle: "Today",
   open: "OPEN", allDone: "DONE", dayDone: "All done", dayDoneSub: "The day is complete.",

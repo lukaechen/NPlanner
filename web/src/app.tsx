@@ -7,8 +7,9 @@ import { TodayScreen } from "./today.tsx";
 import { GoalsScreen } from "./goals.tsx";
 import { HistoryScreen } from "./history.tsx";
 import { SettingsScreen } from "./settings.tsx";
+import { TrainingScreen } from "./training.tsx";
 
-export type Tab = "today" | "goals" | "history" | "settings";
+export type Tab = "today" | "goals" | "training" | "history" | "settings";
 export interface Ctx {
   prefs: IdbPrefs; rules: Rule[]; date: Day; nowMin: number; day: NpDay;
   saveRules(rules: Rule[]): void; refresh(): void;
@@ -25,7 +26,7 @@ const detectLang = (): Lang => (navigator.language?.startsWith("de") ? "de" : "e
 export function App({ prefs }: { prefs: IdbPrefs }) {
   const [, setRev] = useState(0);
   const refresh = () => setRev((n) => n + 1);
-  const [tab, setTab] = useState<Tab>("today");
+  const [tab, setTab] = useState<Tab>(() => (prefs.getString("active_workout", "") ? "training" : "today"));
   const [now, setNow] = useState(() => ({ date: todayOf(), min: minuteOfDay() }));
 
   // Keep "today" right across midnight and after the app was in the background.
@@ -64,13 +65,14 @@ export function App({ prefs }: { prefs: IdbPrefs }) {
     saveRules: (next) => { prefs.edit().putString("rules", serializeRules(next)).apply(); new NpDay(prefs, next, now.date).persistTodaySnapshot(); refresh(); },
   };
 
-  const tabs: [Tab, string][] = [["today", t("today")], ["goals", t("goals")], ["history", t("history")], ["settings", t("settings")]];
+  const tabs: [Tab, string][] = [["today", t("today")], ["goals", t("goals")], ["training", t("training")], ["history", t("history")], ["settings", t("settings")]];
   return (
     <div class="shell">
       <main class="page">
         {prefs.failed && <div class="banner"><b>{t("storageFail")}</b></div>}
         {tab === "today" && <TodayScreen ctx={ctx} />}
         {tab === "goals" && <GoalsScreen ctx={ctx} />}
+        {tab === "training" && <TrainingScreen ctx={ctx} />}
         {tab === "history" && <HistoryScreen ctx={ctx} />}
         {tab === "settings" && <SettingsScreen ctx={ctx} />}
       </main>
