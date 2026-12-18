@@ -45,3 +45,8 @@ Teile stammen von Dritten und behalten ihre eigene Lizenz.
 „Nothing“, „Nothing OS“, „Ndot“ und „NType“ sind Marken bzw. Namen der Nothing
 Technology Limited. NPlanner ist ein privates Projekt und steht in keiner
 Verbindung zu Nothing.
+
+## Web-Version (`web/`)
+
+`web/public/fonts/` enthält dieselben Schriften `ndot_47.ttf` und `literata_light.ttf` wie oben, mit denselben Lizenzen
+(SIL OFL 1.1, Texte in `licenses/`). `ntype_82.ttf` ist bewusst **nicht** enthalten, weil die Weitergabe an Dritte nicht erlaubt ist.
