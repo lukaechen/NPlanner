@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.provider.Settings
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -60,6 +61,8 @@ internal class NpWidgetData(private val context: Context) {
     val day = NpDay(prefs, rules, date)
     val testMode = prefs.getBoolean("test_mode_multi_weekly", false)
     val dotHeadings = prefs.getBoolean("use_ndot_headings", false)
+    /** Card of the widgets: translucent when Nothing OS uses its Frosted Glass style (widgets cannot blur). */
+    val card: Int = if (npFrosted(context)) R.drawable.np_widget_bg_frost else R.drawable.np_widget_bg
     private val classicFont = prefs.getString("classic_heading_font", "ntype") ?: "ntype"
     val progressStyle: String = NpSeasonState(prefs).gauge(date)?.styleKey ?: (prefs.getString("progress_style", "bars") ?: "bars")
     private val offset = prefs.getInt("constellation_offset", 0)
@@ -177,6 +180,10 @@ internal class NpWidgetData(private val context: Context) {
 }
 
 // ---------- Bitmap rendering ----------
+
+// Undocumented Nothing OS setting, same check as in NCalendar: anything but 2 (or no access) means solid.
+private fun npFrosted(context: Context): Boolean =
+    runCatching { Settings.Secure.getInt(context.contentResolver, "nt_theme_style", 0) == 2 }.getOrDefault(false)
 
 /** Device density, capped so that large widgets stay well below the system's bitmap limit for widgets. */
 internal fun npWidgetDensity(context: Context): Float = min(context.resources.displayMetrics.density, 2.25f)
