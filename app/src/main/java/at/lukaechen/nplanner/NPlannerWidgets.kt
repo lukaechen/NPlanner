@@ -137,8 +137,8 @@ private fun rememberWidgetData(): NpWidgetData {
 }
 
 @Composable
-private fun WidgetFrame(onClick: Action?, padding: Float, content: @Composable () -> Unit) {
-    var modifier = GlanceModifier.fillMaxSize().appWidgetBackground().background(ImageProvider(R.drawable.np_widget_bg))
+private fun WidgetFrame(card: Int, onClick: Action?, padding: Float, content: @Composable () -> Unit) {
+    var modifier = GlanceModifier.fillMaxSize().appWidgetBackground().background(ImageProvider(card))
         .padding(padding.dp)
     if (onClick != null) modifier = modifier.clickable(onClick)
     Box(modifier) { content() }
@@ -193,7 +193,7 @@ class NpProgressWidget : GlanceAppWidget() {
         val size = LocalSize.current
         val context = LocalContext.current
         val bmp = npRenderProgress(context, data, size.width.value, size.height.value)
-        Box(GlanceModifier.fillMaxSize().appWidgetBackground().background(ImageProvider(R.drawable.np_widget_bg))
+        Box(GlanceModifier.fillMaxSize().appWidgetBackground().background(ImageProvider(data.card))
             .clickable(NpWidgets.openApp(context, 0))) {
             Image(ImageProvider(bmp), data.status, GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         }
@@ -214,7 +214,7 @@ class NpTasksWidget : GlanceAppWidget() {
         val context = LocalContext.current
         val pad = widgetPadding(w, h)
         val open = NpWidgets.openApp(context, 0)
-        WidgetFrame(null, pad) {
+        WidgetFrame(data.card, null, pad) {
             when {
                 // 1x1: the count; a tap opens Today.
                 cells(w) == 1 && cells(h) == 1 -> Box(GlanceModifier.fillMaxSize().clickable(open), contentAlignment = Alignment.Center) {
@@ -271,7 +271,7 @@ class NpNextTaskWidget : GlanceAppWidget() {
         val pad = widgetPadding(w, h)
         val open = NpWidgets.openApp(context, 0)
         val next = data.nextGoal
-        WidgetFrame(null, pad) {
+        WidgetFrame(data.card, null, pad) {
             if (next == null) {
                 Column(GlanceModifier.fillMaxSize().clickable(open), verticalAlignment = Alignment.CenterVertically,
                     horizontalAlignment = Alignment.CenterHorizontally) {
@@ -342,7 +342,7 @@ class NpHistoryWidget : GlanceAppWidget() {
         val size = LocalSize.current
         val context = LocalContext.current
         val bmp = npRenderHistory(context, data, size.width.value, size.height.value)
-        Box(GlanceModifier.fillMaxSize().appWidgetBackground().background(ImageProvider(R.drawable.np_widget_bg))
+        Box(GlanceModifier.fillMaxSize().appWidgetBackground().background(ImageProvider(data.card))
             .clickable(NpWidgets.openApp(context, 1))) {
             Image(ImageProvider(bmp), npString(R.string.np_widget_history_name), GlanceModifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         }
@@ -374,7 +374,7 @@ class NpTrainingWidget : GlanceAppWidget() {
         val pad = widgetPadding(w, h)
         val open = NpWidgets.openApp(context, 2)
         val workout = data.nextWorkout
-        WidgetFrame(null, pad) {
+        WidgetFrame(data.card, null, pad) {
             if (workout == null) {
                 Box(GlanceModifier.fillMaxSize().clickable(open), contentAlignment = Alignment.Center) {
                     Text(npString(R.string.np_widget_no_workouts), style = bodyStyle(npMuted, align = TextAlign.Center), maxLines = 2)
