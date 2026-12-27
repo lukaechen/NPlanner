@@ -706,4 +706,17 @@
     <string name="np_j_q_deep_grown">"Was kann ich heute, was mir vor einem Jahr schwergefallen ist?"</string>
     <string name="np_j_q_deep_future_self">"Was würde mein Ich in fünf Jahren mir jetzt raten?"</string>
     <string name="np_j_q_deep_good_week">"Wie sähe eine gewöhnliche, richtig gute Woche in einem Jahr aus?"</string>
+    <string name="np_j_lock_title">"Dein Journal."</string>
+    <string name="np_j_lock_open_sub">"Nur für dich."</string>
+    <string name="np_j_lock_setup_sub">"Lege eine PIN mit mindestens 4 Ziffern fest."</string>
+    <string name="np_j_lock_pin">"PIN"</string>
+    <string name="np_j_lock_pin_repeat">"PIN wiederholen"</string>
+    <string name="np_j_lock_open">"Öffnen"</string>
+    <string name="np_j_lock_wrong">"Falsche PIN."</string>
+    <string name="np_j_lock_wait">"Zu viele Fehlversuche. Noch %1$s warten."</string>
+    <string name="np_j_lock_mismatch">"Die PINs stimmen nicht überein."</string>
+    <string name="np_j_lock_fingerprint">"Mit Fingerabdruck öffnen"</string>
+    <string name="np_j_lock_forgot">"PIN vergessen"</string>
+    <string name="np_j_lock_forgot_title">"Neue PIN."</string>
+    <string name="np_j_lock_no_finger">"Auf diesem Handy ist kein Fingerabdruck gespeichert."</string>
 </resources>

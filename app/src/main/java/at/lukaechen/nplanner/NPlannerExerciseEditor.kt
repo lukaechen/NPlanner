@@ -1128,7 +1128,8 @@ internal fun MusclePickerDialog(
 /** App text field: caption on a panel, plain text below. Replaces Material outlined fields in full-screen editors. */
 @Composable
 internal fun NpTextField(label: String, value: String, onValue: (String) -> Unit, minLines: Int = 1,
-    placeholder: String = "", keyboardType: KeyboardType = KeyboardType.Text) {
+    placeholder: String = "", keyboardType: KeyboardType = KeyboardType.Text,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None) {
     Surface(color = Panel, shape = NpRadius.Medium, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text(label, color = Muted, fontSize = NpType.Caption)
@@ -1137,6 +1138,7 @@ internal fun NpTextField(label: String, value: String, onValue: (String) -> Unit
                 androidx.compose.foundation.text.BasicTextField(value, onValue, singleLine = minLines == 1, minLines = minLines,
                     textStyle = TextStyle(color = White, fontSize = NpType.Body, lineHeight = 20.sp),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(White),
+                    visualTransformation = visualTransformation,
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType), modifier = Modifier.fillMaxWidth())
             }
         }

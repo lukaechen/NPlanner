@@ -32,3 +32,6 @@ internal fun pinMatches(pin: String, stored: String): Boolean {
 /** No wait for the first 4 fails, then 30 s doubling; exponent capped so it cannot overflow. */
 internal fun pinWaitMillis(fails: Int): Long =
     if (fails < 5) 0L else 30_000L shl (fails - 5).coerceAtMost(10)
+
+/** End of the wait, pulled in when the clock was moved back, so nobody waits longer than [pinWaitMillis]. */
+internal fun pinLockEnd(storedEnd: Long, now: Long, fails: Int): Long = minOf(storedEnd, now + pinWaitMillis(fails))

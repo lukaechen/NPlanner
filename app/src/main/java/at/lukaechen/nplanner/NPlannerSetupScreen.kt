@@ -156,6 +156,7 @@ import kotlin.math.sqrt
 
 internal enum class NavGlyph { TODAY, HISTORY, TRAINING, SETUP }
 
+/** The journal has no tab: it sits one slot left of the first one, so tab = pager slot - 1. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GlyphNav(
@@ -174,7 +175,7 @@ internal fun GlyphNav(
     val targetFraction = if (directTarget != null) {
         directTarget.toFloat()
     } else {
-        (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 3f)
+        (pagerState.currentPage + pagerState.currentPageOffsetFraction - 1f).coerceIn(0f, 3f)
     }
     val pillFraction by animateFloatAsState(
         targetValue = targetFraction,
@@ -248,7 +249,7 @@ internal fun GlyphNav(
                         val interactionSource = remember { MutableInteractionSource() }
                         val distance = kotlin.math.abs(pillFraction - i).coerceIn(0f, 1f)
                         val activeWeight = 1f - distance
-                        val activeTab = directTarget ?: pagerState.currentPage
+                        val activeTab = directTarget ?: (pagerState.currentPage - 1)
                         val iconScale by animateFloatAsState(
                             targetValue = if (activeTab == i) 1.06f else 0.96f,
                             animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),

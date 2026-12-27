@@ -77,6 +77,13 @@ class NPlannerJournalTest {
         assertEquals(listOf(0L, 30_720_000L, 30_720_000L), listOf(0, 15, Int.MAX_VALUE).map(::pinWaitMillis))
     }
 
+    @Test fun pinLockEndSurvivesClockChanges() {
+        assertEquals(20_000L, pinLockEnd(20_000L, 0L, 5))
+        // Clock moved back a day: only the full wait is left, not a day more.
+        assertEquals(30_000L, pinLockEnd(86_400_000L, 0L, 5))
+        assertEquals(0L, pinLockEnd(86_400_000L, 0L, 4))
+    }
+
     private val day = LocalDate.of(2026, 12, 27)
     private val starter = JQuestion("s", "s", JType.TEXT, JRhythm.DAILY)
 

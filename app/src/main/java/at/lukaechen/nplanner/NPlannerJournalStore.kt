@@ -7,6 +7,8 @@ private const val QUESTIONS = "journal:q"
 private const val ENTRY = "journal:e:"
 private const val PIN = "journal:pin"
 private const val FINGERPRINT = "journal_fingerprint"
+private const val FAILS = "journal_fails"
+private const val LOCK_UNTIL = "journal_lock_until"
 
 /** A damaged stored value reads as missing but is never written over. */
 internal class JournalStore(private val prefs: SharedPreferences) {
@@ -39,6 +41,16 @@ internal class JournalStore(private val prefs: SharedPreferences) {
     var fingerprint: Boolean
         get() = prefs.getBoolean(FINGERPRINT, false)
         set(v) = prefs.edit().putBoolean(FINGERPRINT, v).apply()
+
+    /** Wrong PINs in a row. */
+    var fails: Int
+        get() = prefs.getInt(FAILS, 0)
+        set(v) = prefs.edit().putInt(FAILS, v).apply()
+
+    /** Wall-clock end of the current wait. */
+    var lockUntil: Long
+        get() = prefs.getLong(LOCK_UNTIL, 0L)
+        set(v) = prefs.edit().putLong(LOCK_UNTIL, v).apply()
 }
 
 /** Ids are stored in the entries: never change or reuse one. */
