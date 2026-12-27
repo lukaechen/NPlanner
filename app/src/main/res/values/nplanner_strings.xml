@@ -764,4 +764,6 @@
     <string name="np_j_fp_hint">"Jeder auf dem Handy gespeicherte Finger passt."</string>
     <string name="np_j_pin_change">"PIN ändern"</string>
     <string name="np_j_back">"Zurück"</string>
+    <string name="np_j_ed_low">"Beschriftung bei 1"</string>
+    <string name="np_j_ed_high">"Beschriftung bei 5"</string>
 </resources>

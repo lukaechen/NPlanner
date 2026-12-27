@@ -154,13 +154,13 @@ private fun QuestionTitle(text: String) =
     Text(text, color = White, fontSize = NpType.Title, modifier = Modifier.padding(top = 26.dp, bottom = 12.dp))
 
 @Composable
-internal fun ChipGrid(labels: List<String>, columns: Int, selected: (Int) -> Boolean, enabled: Boolean = true, onClick: (Int) -> Unit) {
+internal fun ChipGrid(labels: List<String>, columns: Int, selected: (Int) -> Boolean, onClick: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         labels.indices.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 row.forEach { i ->
                     val on = selected(i)
-                    ChoiceChip(labels[i], on, Modifier.weight(1f).semantics { this.selected = on }) { if (enabled) onClick(i) }
+                    ChoiceChip(labels[i], on, Modifier.weight(1f).semantics { this.selected = on }, maxLines = Int.MAX_VALUE) { onClick(i) }
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }

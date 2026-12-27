@@ -927,7 +927,7 @@ internal fun NpFilterChip(label: String, selected: Boolean, onClick: () -> Unit)
 }
 
 @Composable
-internal fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = Modifier, maxLines: Int = 1, onClick: () -> Unit) {
     Surface(
         modifier = modifier.clickable(onClick = if (selected) onClick else npHapticClick(onClick)),
         color = if (selected) White else Panel2,
@@ -939,7 +939,8 @@ internal fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = M
                 color = if (selected) Bg else White,
                 fontSize = NpType.Body,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                maxLines = 1
+                maxLines = maxLines,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
     }

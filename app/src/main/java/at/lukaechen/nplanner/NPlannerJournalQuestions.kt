@@ -105,10 +105,18 @@ private fun QuestionEditor(store: JournalStore, q: JQuestion, onBack: () -> Unit
         NpTextField(npString(R.string.np_j_ed_text), q.text, { onChange(q.copy(text = it)) }, minLines = 2)
 
         SectionLabel(npString(R.string.np_j_ed_type))
-        ChipGrid(JType.entries.map(::typeLabel), 1, { q.type == JType.entries[it] }, enabled = !answered) {
+        if (answered) {
+            Text(typeLabel(q.type), color = White, fontSize = NpType.Body)
+            Text(npString(R.string.np_j_ed_locked), color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 8.dp))
+        } else ChipGrid(JType.entries.map(::typeLabel), 1, { q.type == JType.entries[it] }) {
             onChange(q.copy(type = JType.entries[it]))
         }
-        if (answered) Text(npString(R.string.np_j_ed_locked), color = Muted, fontSize = NpType.Caption, modifier = Modifier.padding(top = 8.dp))
+
+        if (q.type == JType.SCALE) {
+            Spacer(Modifier.height(10.dp))
+            NpTextField(npString(R.string.np_j_ed_low), q.low, { onChange(q.copy(low = it)) })
+            NpTextField(npString(R.string.np_j_ed_high), q.high, { onChange(q.copy(high = it)) })
+        }
 
         if (q.type == JType.SINGLE || q.type == JType.MULTI) {
             Spacer(Modifier.height(10.dp))

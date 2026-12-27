@@ -537,6 +537,7 @@ class MainActivity : ComponentActivity() {
         NPlannerReminders.schedule(this)
         // Home screen widgets show the new state as soon as the user is back on the home screen.
         NpWidgets.refreshAsync(this)
+        lockJournal()
     }
 
     /** Counts resumes, so the screens re-read goals that a widget ticked off meanwhile. */
@@ -552,17 +553,7 @@ class MainActivity : ComponentActivity() {
     /** Counts exits, so typed digits and a half-done PIN reset are dropped with the page. */
     private var journalVisit by mutableIntStateOf(0)
 
-    // onStop can come seconds late, and not at all on a quick return: Home and recents lock here already.
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        lockJournal()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        lockJournal()
-    }
-
+    /** Called from onPause: onStop can come seconds late, and not at all on a quick return. */
     private fun lockJournal() {
         journalUnlocked = false
         journalVisit++
@@ -1073,7 +1064,7 @@ class MainActivity : ComponentActivity() {
                         JOURNAL_PAGE -> key(journalVisit) {
                             JournalScreen(journalUnlocked, onJournal, onUnlocked = {
                                 // A PIN check can finish after the app was left; that must not unlock it.
-                                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) journalUnlocked = true
+                                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) journalUnlocked = true
                             })
                         }
                         else -> SetupScreen(

@@ -152,6 +152,9 @@ class NPlannerJournalTest {
         val prefs = NPlannerPreferences(FakeDao())
         val s = JournalStore(prefs)
         assertNull(lateDay(s, day))
+        // First evening ever: there was nothing to miss yesterday.
+        s.save(JEntry(day, intention = "erster"))
+        assertNull(lateDay(s, day))
         s.save(JEntry(day.minusDays(2), intention = "a"))
         assertEquals(day.minusDays(1), lateDay(s, day))
         s.save(JEntry(day.minusDays(1)))
@@ -179,5 +182,6 @@ class NPlannerJournalTest {
         assertEquals(emptyList<String>(), togglePick(listOf("a"), "a", multi = true))
         assertEquals(listOf("b"), togglePick(listOf("a"), "b", multi = false))
         assertEquals(emptyList<String>(), togglePick(listOf("b"), "b", multi = false))
+        assertEquals(listOf("a", "Nichtstun"), togglePick(listOf("a"), "Nichtstun", multi = true))
     }
 }

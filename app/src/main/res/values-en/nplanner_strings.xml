@@ -764,4 +764,6 @@
     <string name="np_j_fp_hint">"Any finger saved on this phone will work."</string>
     <string name="np_j_pin_change">"Change PIN"</string>
     <string name="np_j_back">"Back"</string>
+    <string name="np_j_ed_low">"Label at 1"</string>
+    <string name="np_j_ed_high">"Label at 5"</string>
 </resources>

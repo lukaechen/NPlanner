@@ -43,15 +43,16 @@ internal fun tonight(questions: List<JQuestion>, day: LocalDate): List<JQuestion
     return if (pool.isEmpty()) daily else daily + pool[day.toEpochDay().mod(pool.size)]
 }
 
-/** The entry that may still be added later: yesterday, only once the journal is in use. A damaged one is not open. */
+/** The entry that may still be added later: yesterday, only if the journal was in use before it. A damaged one is not open. */
 internal fun lateDay(store: JournalStore, today: LocalDate): LocalDate? {
     val yesterday = today.minusDays(1)
     val open = !store.entryDamaged(yesterday) && store.entry(yesterday)?.isEmpty != false
-    return yesterday.takeIf { open && store.entries().isNotEmpty() }
+    return yesterday.takeIf { open && store.entries().any { it.day < yesterday } }
 }
 
 // Prefix, not the current string: options keep the language the questions were created in.
-private fun isNothingPick(s: String) = s.startsWith("nichts", ignoreCase = true) || s.startsWith("nothing", ignoreCase = true)
+private val nothingPick = Regex("^(nichts|nothing)\\b", RegexOption.IGNORE_CASE)
+private fun isNothingPick(s: String) = nothingPick.containsMatchIn(s)
 
 internal fun togglePick(picks: List<String>, option: String, multi: Boolean): List<String> = when {
     option in picks -> picks - option
