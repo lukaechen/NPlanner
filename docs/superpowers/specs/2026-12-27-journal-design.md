@@ -13,7 +13,7 @@ Verworfen: Einbettung in "Heute" und "Verlauf" (für andere sichtbar), eigener f
 
 ## Funktionen
 - **Eigene Fragen** mit fünf Antwortarten: Skala 1-5 (Kurve), Ja / Teilweise / Nein (Kurve), Einfachauswahl, Mehrfachauswahl (für Zusammenhänge), eigener Text. Startfragen im Anhang.
-- **Rhythmus** je Frage: täglich oder wöchentlich.
+- **Rhythmus** je Frage: täglich, rotierend (jeden Abend eine aus dem Topf, reihum) oder wöchentlich.
 - **Vorsatz für morgen:** ein Satz; beim nächsten Eintrag die Frage "Hat es geklappt?" (ja / teilweise / nein).
 - **Vergessener Abend:** Nur gestern lässt sich nachtragen, markiert als "nachgetragen". Ältere Lücken bleiben leer.
 - **Rückblick:** alle Antworten je Frage untereinander, Kurven für abgestufte Fragen.
@@ -72,14 +72,21 @@ Eigene Formulierungen, angelehnt an die Forschung, kein geprüftes Messinstrumen
 | Was hat mir Energie genommen? | Mehrfach: Stress, Konflikt, Schlafmangel, Bildschirm, Aufschieben, Gesundheit, Sorgen |
 | Was lief heute gut, und was habe ich dazu beigetragen? | Text |
 
-### Täglich, zum Dazunehmen
+### Täglich rotierend (jeden Abend eine, reihum, überspringbar)
 | Frage | Antwort |
 |---|---|
 | Wie sehr konnte ich heute selbst bestimmen, was ich tue? | Skala |
 | Wie fähig fühlte ich mich bei dem, was ich tat? | Skala |
+| Wie präsent war ich bei dem, was ich getan habe? | Skala |
 | Habe ich heute so gehandelt, wie ich sein will? | Ja / Teilweise / Nein |
+| Habe ich heute gut für mich gesorgt? | Ja / Teilweise / Nein |
 | Welches Wort passt zu heute? | Einfach: ruhig, zufrieden, neugierig, angespannt, erschöpft, niedergeschlagen |
+| Wovon hätte ich heute mehr gebraucht? | Mehrfach: Ruhe, Bewegung, Menschen, Alleinsein, Schlaf, Fokus |
 | Wofür bin ich heute dankbar? | Text |
+| Welchen Moment von heute möchte ich behalten? | Text |
+| Was hat mich heute überrascht? | Text |
+| Was habe ich heute vermieden? | Text |
+| Wem habe ich heute gutgetan, oder wer mir? | Text |
 | Was beschäftigt mich, und was wäre ein kleiner nächster Schritt? | Text |
 | Was würde ich einem Freund raten, dem mein Tag passiert wäre? | Text |
 
@@ -87,9 +94,7 @@ Eigene Formulierungen, angelehnt an die Forschung, kein geprüftes Messinstrumen
 | Frage | Antwort |
 |---|---|
 | Wie zufrieden bin ich mit der Woche? | Skala |
-| Wofür hätte ich gern mehr Zeit gehabt? | Mehrfach: Menschen, Bewegung, Schlaf, Kreatives, Lernen, Ruhe |
 | Worauf bin ich diese Woche stolz? | Text |
-| Was habe ich über mich gelernt? | Text |
 
 ### Tiefe Fragen (Text)
 Im Wochenrückblick kommt je eine davon, reihum. Überspringen ist möglich.
