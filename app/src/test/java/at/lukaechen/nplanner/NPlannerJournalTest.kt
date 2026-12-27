@@ -2,6 +2,7 @@ package at.lukaechen.nplanner
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,7 +65,9 @@ class NPlannerJournalTest {
     @Test fun pin() {
         assertFalse(pinValid("123")); assertFalse(pinValid("12a4")); assertTrue(pinValid("1234"))
         val h = pinHash("1234")
-        assertTrue(pinMatches("1234", h)); assertFalse(pinMatches("1235", h)); assertFalse(h.contains("1234:"))
+        assertTrue(pinMatches("1234", h)); assertFalse(pinMatches("1235", h))
+        assertEquals(32, java.util.Base64.getDecoder().decode(h.substringAfter(':')).size)
+        assertNotEquals(h, pinHash("1234"))
         assertFalse(pinMatches("1234", "kaputt"))
         assertFalse(pinMatches("1234", "!!:!!")); assertFalse(pinMatches("1234", ":abcd"))
     }
