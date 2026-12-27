@@ -60,4 +60,17 @@ class NPlannerJournalTest {
         assertEquals(emptyList<JQuestion>(), questionsFromJson("[]"))
         assertNull(questionsFromJson(questionsToJson(q).dropLast(1) + ",{\"id\":\"k\"}]"))
     }
+
+    @Test fun pin() {
+        assertFalse(pinValid("123")); assertFalse(pinValid("12a4")); assertTrue(pinValid("1234"))
+        val h = pinHash("1234")
+        assertTrue(pinMatches("1234", h)); assertFalse(pinMatches("1235", h)); assertFalse(h.contains("1234:"))
+        assertFalse(pinMatches("1234", "kaputt"))
+        assertFalse(pinMatches("1234", "!!:!!")); assertFalse(pinMatches("1234", ":abcd"))
+    }
+
+    @Test fun pinWait() {
+        assertEquals(listOf(0L, 30_000L, 60_000L, 120_000L), listOf(4, 5, 6, 7).map(::pinWaitMillis))
+        assertEquals(listOf(0L, 30_720_000L, 30_720_000L), listOf(0, 15, Int.MAX_VALUE).map(::pinWaitMillis))
+    }
 }
