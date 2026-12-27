@@ -97,6 +97,16 @@ private fun Evening(store: JournalStore, questions: List<JQuestion>, questionsDa
             if (questionsDamaged) JournalWarning(npString(R.string.np_j_damaged_questions))
             else if (damaged) JournalWarning(npString(R.string.np_j_damaged_entry))
             else {
+                fun update(changed: JEntry) {
+                    entry = changed.copy(late = late || changed.late)
+                    store.save(entry)
+                }
+                val pending = remember(day) { pendingIntention(listOfNotNull(store.entry(day.minusDays(1))), day) }
+                if (pending != null) {
+                    QuestionTitle(npString(R.string.np_j_intention_result))
+                    Text(pending, color = Muted, fontSize = NpType.Body, modifier = Modifier.padding(bottom = 12.dp))
+                    YesNo(entry.intentionResult) { update(entry.copy(intentionResult = it)) }
+                }
                 // A question answered tonight stays, even if editing the pool changed tonight's pick.
                 val asked = (tonight(questions, day) + questions.filter {
                     it.id in entry.answers && (it.rhythm == JRhythm.DAILY || it.rhythm == JRhythm.ROTATING)
@@ -104,14 +114,12 @@ private fun Evening(store: JournalStore, questions: List<JQuestion>, questionsDa
                 asked.forEach { q ->
                     key(q.id) {
                         AnswerInput(q, entry.answers[q.id]) { answer ->
-                            entry = entry.copy(
-                                answers = if (answer == null) entry.answers - q.id else entry.answers + (q.id to answer),
-                                late = late || entry.late,
-                            )
-                            store.save(entry)
+                            update(entry.copy(answers = if (answer == null) entry.answers - q.id else entry.answers + (q.id to answer)))
                         }
                     }
                 }
+                Spacer(Modifier.height(18.dp))
+                NpTextField(npString(R.string.np_j_intention), entry.intention, { update(entry.copy(intention = it)) })
             }
             Row(Modifier.fillMaxWidth().padding(top = 26.dp), horizontalArrangement = Arrangement.End, content = footer)
     }
@@ -137,8 +145,7 @@ private fun AnswerInput(q: JQuestion, answer: JAnswer?, onAnswer: (JAnswer?) -> 
                 Text(q.high, color = Muted, fontSize = NpType.Caption)
             }
         }
-        // Shown as Ja, Teilweise, Nein; stored as 3, 2, 1.
-        JType.YESNO -> ChipGrid(listOf(npString(R.string.np_j_yes), npString(R.string.np_j_partly), npString(R.string.np_j_no)), 3, { num == 3 - it }) { pickNum(3 - it) }
+        JType.YESNO -> YesNo(num) { onAnswer(it?.let(JAnswer::Num)) }
         else -> {
             val picks = (answer as? JAnswer.Picks)?.v.orEmpty()
             // Picks of a since removed option stay visible, so they can be taken back.
@@ -150,6 +157,13 @@ private fun AnswerInput(q: JQuestion, answer: JAnswer?, onAnswer: (JAnswer?) -> 
         }
     }
 }
+
+/** Shown as Ja, Teilweise, Nein; stored as 3, 2, 1. Tapping the chosen one clears it. */
+@Composable
+private fun YesNo(value: Int?, onPick: (Int?) -> Unit) =
+    ChipGrid(listOf(npString(R.string.np_j_yes), npString(R.string.np_j_partly), npString(R.string.np_j_no)), 3, { value == 3 - it }) {
+        onPick(if (value == 3 - it) null else 3 - it)
+    }
 
 // Not SectionLabel: that is one line, and a question must be readable in full.
 @Composable

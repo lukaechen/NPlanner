@@ -729,6 +729,8 @@
     <string name="np_j_late_edit">"Edit"</string>
     <string name="np_j_late_dismiss">"Dismiss"</string>
     <string name="np_j_done">"Done"</string>
+    <string name="np_j_intention">"Intention for tomorrow"</string>
+    <string name="np_j_intention_result">"Did it work out?"</string>
     <string name="np_j_yes">"Yes"</string>
     <string name="np_j_partly">"Partly"</string>
     <string name="np_j_no">"No"</string>

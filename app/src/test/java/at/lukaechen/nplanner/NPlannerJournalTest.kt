@@ -200,4 +200,12 @@ class NPlannerJournalTest {
         assertEquals(emptyList<String>(), togglePick(listOf("b"), "b", multi = false))
         assertEquals(listOf("a", "Nichtstun"), togglePick(listOf("a"), "Nichtstun", multi = true))
     }
+
+    @Test fun onlyYesterdaysIntentionIsPending() {
+        val of = { d: LocalDate, text: String -> pendingIntention(listOf(JEntry(d, intention = text)), day) }
+        assertEquals("früh raus", of(day.minusDays(1), "früh raus"))
+        assertNull(of(day.minusDays(2), "früh raus"))
+        assertNull(of(day, "früh raus"))
+        assertNull(of(day.minusDays(1), "  "))
+    }
 }

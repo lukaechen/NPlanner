@@ -50,6 +50,10 @@ internal fun lateDay(store: JournalStore, today: LocalDate): LocalDate? {
     return yesterday.takeIf { open && store.entries().any { it.day < yesterday } }
 }
 
+/** What "did it work?" asks about on [day]: only the day before counts, older intentions lapse. */
+internal fun pendingIntention(entries: List<JEntry>, day: LocalDate): String? =
+    entries.firstOrNull { it.day == day.minusDays(1) }?.intention?.takeIf { it.isNotBlank() }
+
 // Prefix, not the current string: options keep the language the questions were created in.
 private val nothingPick = Regex("^(nichts|nothing)\\b", RegexOption.IGNORE_CASE)
 private fun isNothingPick(s: String) = nothingPick.containsMatchIn(s)
