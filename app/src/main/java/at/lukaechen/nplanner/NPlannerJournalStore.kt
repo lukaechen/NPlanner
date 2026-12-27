@@ -6,6 +6,7 @@ import java.time.LocalDate
 private const val QUESTIONS = "journal:q"
 private const val ENTRY = "journal:e:"
 private const val PIN = "journal:pin"
+private const val DISMISSED = "journal_dismissed"
 private const val FINGERPRINT = "journal_fingerprint"
 private const val FAILS = "journal_fails"
 private const val LOCK_UNTIL = "journal_lock_until"
@@ -17,17 +18,19 @@ internal class JournalStore(private val prefs: SharedPreferences) {
         return questionsFromJson(raw).orEmpty()
     }
 
+    fun questionsDamaged(): Boolean = prefs.getString(QUESTIONS, null).let { it != null && questionsFromJson(it) == null }
+
     fun saveQuestions(q: List<JQuestion>) {
-        val raw = prefs.getString(QUESTIONS, null)
-        if (raw != null && questionsFromJson(raw) == null) return
+        if (questionsDamaged()) return
         prefs.edit().putString(QUESTIONS, questionsToJson(q)).apply()
     }
 
     fun entry(day: LocalDate): JEntry? = prefs.getString(ENTRY + day, null)?.let(::entryFromJson)
 
+    fun entryDamaged(day: LocalDate): Boolean = prefs.getString(ENTRY + day, null).let { it != null && entryFromJson(it) == null }
+
     fun save(entry: JEntry) {
-        val raw = prefs.getString(ENTRY + entry.day, null)
-        if (raw != null && entryFromJson(raw) == null) return
+        if (entryDamaged(entry.day)) return
         prefs.edit().putString(ENTRY + entry.day, entryToJson(entry)).apply()
     }
 
@@ -37,6 +40,11 @@ internal class JournalStore(private val prefs: SharedPreferences) {
     var pin: String?
         get() = prefs.getString(PIN, null)
         set(v) = prefs.edit().putString(PIN, v).apply()
+
+    /** The day whose "still open" row was dismissed. */
+    var dismissed: String?
+        get() = prefs.getString(DISMISSED, null)
+        set(v) = prefs.edit().putString(DISMISSED, v).apply()
 
     var fingerprint: Boolean
         get() = prefs.getBoolean(FINGERPRINT, false)

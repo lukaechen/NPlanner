@@ -35,6 +35,15 @@ class NPlannerJournalTest {
         assertEquals(listOf("d"), tonight(q, LocalDate.of(2026, 12, 27)).map { it.id })
     }
 
+    @Test fun unfinishedQuestionsTakeNoRotationSlot() {
+        val q = listOf(
+            JQuestion("new", "", JType.TEXT, JRhythm.ROTATING),
+            JQuestion("choice", "c", JType.SINGLE, JRhythm.ROTATING),
+            JQuestion("r", "r", JType.TEXT, JRhythm.ROTATING),
+        )
+        (0L..2L).forEach { assertEquals(listOf("r"), tonight(q, LocalDate.of(2026, 12, 27).plusDays(it)).map { t -> t.id }) }
+    }
+
     @Test fun blankAnswersAreEmpty() {
         val d = LocalDate.of(2026, 12, 27)
         assertTrue(JEntry(d, mapOf("a" to JAnswer.Words("  "), "b" to JAnswer.Picks(emptyList()))).isEmpty)
@@ -137,5 +146,38 @@ class NPlannerJournalTest {
         assertTrue(again.fingerprint)
         again.pin = null
         assertNull(again.pin)
+    }
+
+    @Test fun lateDayIsYesterdayOnlyWhileItIsOpen() {
+        val prefs = NPlannerPreferences(FakeDao())
+        val s = JournalStore(prefs)
+        assertNull(lateDay(s, day))
+        s.save(JEntry(day.minusDays(2), intention = "a"))
+        assertEquals(day.minusDays(1), lateDay(s, day))
+        s.save(JEntry(day.minusDays(1)))
+        assertEquals(day.minusDays(1), lateDay(s, day))
+        s.save(JEntry(day.minusDays(1), intention = "b"))
+        assertNull(lateDay(s, day))
+        prefs.edit().putString("journal:e:2026-12-26", "{kaputt").apply()
+        assertNull(lateDay(s, day))
+    }
+
+    @Test fun damageIsReported() {
+        val prefs = NPlannerPreferences(FakeDao())
+        val s = JournalStore(prefs)
+        assertFalse(s.entryDamaged(day))
+        assertFalse(s.questionsDamaged())
+        prefs.edit().putString("journal:e:$day", "{kaputt").putString("journal:q", "{kaputt").apply()
+        assertTrue(s.entryDamaged(day))
+        assertTrue(s.questionsDamaged())
+    }
+
+    @Test fun nothingExcludesTheOtherPicks() {
+        assertEquals(listOf("a", "b"), togglePick(listOf("a"), "b", multi = true))
+        assertEquals(listOf("nichts Besonderes"), togglePick(listOf("a", "b"), "nichts Besonderes", multi = true))
+        assertEquals(listOf("a"), togglePick(listOf("nothing, it was fine"), "a", multi = true))
+        assertEquals(emptyList<String>(), togglePick(listOf("a"), "a", multi = true))
+        assertEquals(listOf("b"), togglePick(listOf("a"), "b", multi = false))
+        assertEquals(emptyList<String>(), togglePick(listOf("b"), "b", multi = false))
     }
 }

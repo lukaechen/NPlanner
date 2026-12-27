@@ -552,8 +552,18 @@ class MainActivity : ComponentActivity() {
     /** Counts exits, so typed digits and a half-done PIN reset are dropped with the page. */
     private var journalVisit by mutableIntStateOf(0)
 
+    // onStop can come seconds late, and not at all on a quick return: Home and recents lock here already.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        lockJournal()
+    }
+
     override fun onStop() {
         super.onStop()
+        lockJournal()
+    }
+
+    private fun lockJournal() {
         journalUnlocked = false
         journalVisit++
     }
@@ -1061,7 +1071,7 @@ class MainActivity : ComponentActivity() {
                             onStartRequestHandled = { workoutStartRequest = null }
                         )
                         JOURNAL_PAGE -> key(journalVisit) {
-                            JournalScreen(journalUnlocked, onUnlocked = {
+                            JournalScreen(journalUnlocked, onJournal, onUnlocked = {
                                 // A PIN check can finish after the app was left; that must not unlock it.
                                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) journalUnlocked = true
                             })

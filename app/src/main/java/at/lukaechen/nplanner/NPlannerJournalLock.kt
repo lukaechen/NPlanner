@@ -36,13 +36,13 @@ internal fun JournalLock(onUnlocked: () -> Unit) {
 }
 
 @Composable
-private fun PinSetup(store: JournalStore, resetting: Boolean, onDone: () -> Unit) {
+internal fun PinSetup(store: JournalStore, resetting: Boolean, onDone: () -> Unit, onCancel: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
     var mismatch by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    Screen(LocalNdot.current, "Journal",
+    Screen(LocalNdot.current, npString(R.string.np_j_title),
         npString(if (resetting) R.string.np_j_lock_forgot_title else R.string.np_j_lock_title),
         npString(R.string.np_j_lock_setup_sub)) {
         PinField(npString(R.string.np_j_lock_pin), first) { first = it; mismatch = false }
@@ -61,6 +61,7 @@ private fun PinSetup(store: JournalStore, resetting: Boolean, onDone: () -> Unit
                 }
             }
         }
+        if (onCancel != null) LockButton(npString(R.string.np_07af7cb30fca), NpButtonKind.Quiet, onClick = onCancel)
     }
 }
 
@@ -86,7 +87,7 @@ private fun PinEntry(store: JournalStore, storedPin: String, onUnlocked: () -> U
         }
     }
 
-    Screen(LocalNdot.current, "Journal", npString(R.string.np_j_lock_title), npString(R.string.np_j_lock_open_sub)) {
+    Screen(LocalNdot.current, npString(R.string.np_j_title), npString(R.string.np_j_lock_title), npString(R.string.np_j_lock_open_sub)) {
         PinField(npString(R.string.np_j_lock_pin), pin) { pin = it; wrong = false }
         if (remaining > 0L) {
             val seconds = (remaining + 999L) / 1000L
@@ -113,7 +114,11 @@ private fun PinEntry(store: JournalStore, storedPin: String, onUnlocked: () -> U
         }
         if (activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             if (store.fingerprint) LockButton(npString(R.string.np_j_lock_fingerprint), NpButtonKind.Quiet) {
-                askFingerprint(activity, onUnlocked)
+                askFingerprint(activity) {
+                    store.fails = 0
+                    store.lockUntil = 0L
+                    onUnlocked()
+                }
             }
             LockButton(npString(R.string.np_j_lock_forgot), NpButtonKind.Quiet) { askFingerprint(activity, onReset) }
         }
@@ -138,7 +143,7 @@ private fun ColumnScope.LockButton(label: String, kind: NpButtonKind = NpButtonK
 internal fun askFingerprint(activity: Activity, onSuccess: () -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
     val prompt = BiometricPrompt.Builder(activity)
-        .setTitle("Journal")
+        .setTitle(npString(R.string.np_j_title))
         .setNegativeButton(npString(R.string.np_07af7cb30fca), activity.mainExecutor) { _, _ -> }
         .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG) }
         .build()

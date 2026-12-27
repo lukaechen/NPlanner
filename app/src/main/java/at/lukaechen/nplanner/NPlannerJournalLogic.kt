@@ -37,11 +37,30 @@ internal data class JEntry(
 internal fun journalDay(now: LocalDateTime): LocalDate = now.minusHours(4).toLocalDate()
 
 internal fun tonight(questions: List<JQuestion>, day: LocalDate): List<JQuestion> {
-    val active = questions.filter { it.active }
+    val active = questions.filter { it.active && it.askable }
     val daily = active.filter { it.rhythm == JRhythm.DAILY }
     val pool = active.filter { it.rhythm == JRhythm.ROTATING }
     return if (pool.isEmpty()) daily else daily + pool[day.toEpochDay().mod(pool.size)]
 }
+
+/** The entry that may still be added later: yesterday, only once the journal is in use. A damaged one is not open. */
+internal fun lateDay(store: JournalStore, today: LocalDate): LocalDate? {
+    val yesterday = today.minusDays(1)
+    val open = !store.entryDamaged(yesterday) && store.entry(yesterday)?.isEmpty != false
+    return yesterday.takeIf { open && store.entries().isNotEmpty() }
+}
+
+// Prefix, not the current string: options keep the language the questions were created in.
+private fun isNothingPick(s: String) = s.startsWith("nichts", ignoreCase = true) || s.startsWith("nothing", ignoreCase = true)
+
+internal fun togglePick(picks: List<String>, option: String, multi: Boolean): List<String> = when {
+    option in picks -> picks - option
+    !multi || isNothingPick(option) -> listOf(option)
+    else -> picks.filterNot(::isNothingPick) + option
+}
+
+/** A question without text, or a choice without options, is still being written and is not asked. */
+internal val JQuestion.askable get() = text.isNotBlank() && (type != JType.SINGLE && type != JType.MULTI || options.isNotEmpty())
 
 private fun JSONArray.strings() = List(length()) { getString(it) }
 
