@@ -3,7 +3,7 @@
 ## Ziel
 Abends in etwa einer Minute eigene Fragen beantworten, um mehr Klarheit über sich selbst zu gewinnen und sich weiterzuentwickeln.
 
-Keine Ziele: Streaks, Mahnungen, KI-Auswertung, Cloud-Dienste, Journal-Widget.
+Keine Ziele: Streaks (stattdessen "An N der letzten 30 Abende" im Rückblick), Mahnungen, KI-Auswertung, Cloud-Dienste, Journal-Widget.
 Das wäre ein Fehlschlag: Das Journal fühlt sich wie Pflicht an, oder eine andere Person liest beim Ausleihen des Handys mit, ohne es darauf anzulegen.
 
 ## Ort
