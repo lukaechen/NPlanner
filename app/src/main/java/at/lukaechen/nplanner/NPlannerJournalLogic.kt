@@ -46,7 +46,7 @@ internal fun tonight(questions: List<JQuestion>, day: LocalDate): List<JQuestion
 /** The entry that may still be added later: yesterday, only if the journal was in use before it. A damaged one is not open. */
 internal fun lateDay(store: JournalStore, today: LocalDate): LocalDate? {
     val yesterday = today.minusDays(1)
-    val open = !store.entryDamaged(yesterday) && store.entry(yesterday)?.isEmpty != false
+    val open = !store.entryDamaged(yesterday) && store.entry(yesterday)?.copy(intentionResult = null)?.isEmpty != false
     return yesterday.takeIf { open && store.entries().any { it.day < yesterday } }
 }
 

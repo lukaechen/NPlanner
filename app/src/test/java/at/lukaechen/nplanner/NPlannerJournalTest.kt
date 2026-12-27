@@ -159,6 +159,9 @@ class NPlannerJournalTest {
         assertEquals(day.minusDays(1), lateDay(s, day))
         s.save(JEntry(day.minusDays(1)))
         assertEquals(day.minusDays(1), lateDay(s, day))
+        // Only answering "did it work?" does not count as having written that evening.
+        s.save(JEntry(day.minusDays(1), intentionResult = 3))
+        assertEquals(day.minusDays(1), lateDay(s, day))
         s.save(JEntry(day.minusDays(1), intention = "b"))
         assertNull(lateDay(s, day))
         prefs.edit().putString("journal:e:2026-12-26", "{kaputt").apply()

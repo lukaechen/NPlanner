@@ -730,6 +730,7 @@
     <string name="np_j_late_dismiss">"Verwerfen"</string>
     <string name="np_j_done">"Fertig"</string>
     <string name="np_j_intention">"Vorsatz für morgen"</string>
+    <string name="np_j_intention_late">"Vorsatz für den Folgetag"</string>
     <string name="np_j_intention_result">"Hat es geklappt?"</string>
     <string name="np_j_yes">"Ja"</string>
     <string name="np_j_partly">"Teilweise"</string>

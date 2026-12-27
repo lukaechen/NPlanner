@@ -119,7 +119,7 @@ private fun Evening(store: JournalStore, questions: List<JQuestion>, questionsDa
                     }
                 }
                 Spacer(Modifier.height(18.dp))
-                NpTextField(npString(R.string.np_j_intention), entry.intention, { update(entry.copy(intention = it)) })
+                NpTextField(npString(if (late) R.string.np_j_intention_late else R.string.np_j_intention), entry.intention, { update(entry.copy(intention = it)) })
             }
             Row(Modifier.fillMaxWidth().padding(top = 26.dp), horizontalArrangement = Arrangement.End, content = footer)
     }
