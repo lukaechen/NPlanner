@@ -12,7 +12,7 @@ Versteckte Seite links von "Heute" (mit dem Finger nach rechts wischen). Kein Ei
 Verworfen: Einbettung in "Heute" und "Verlauf" (für andere sichtbar), eigener fünfter Tab (sichtbar, eigene Welt).
 
 ## Funktionen
-- **Eigene Fragen** mit drei Antwortarten: abgestufte Auswahl (bekommt eine Kurve), freie Auswahl ohne Rangfolge, eigener Text.
+- **Eigene Fragen** mit fünf Antwortarten: Skala 1-5 (Kurve), Ja / Teilweise / Nein (Kurve), Einfachauswahl, Mehrfachauswahl (für Zusammenhänge), eigener Text. Startfragen im Anhang.
 - **Rhythmus** je Frage: täglich oder wöchentlich.
 - **Vorsatz für morgen:** ein Satz; beim nächsten Eintrag die Frage "Hat es geklappt?" (ja / teilweise / nein).
 - **Vergessener Abend:** Nur gestern lässt sich nachtragen, markiert als "nachgetragen". Ältere Lücken bleiben leer.
@@ -58,3 +58,35 @@ Jede Stufe wird einzeln getestet und kann veröffentlicht werden.
 3. Wochenrückblick und Zusammenhänge.
 
 Tests: Unit-Tests für 4-Uhr-Grenze, Nachtragen, PIN-Prüfung mit Wartezeit und Zusammenhänge; Pager, Sperre und Erinnerung im Emulator.
+
+## Anhang: Startfragen
+Eigene Formulierungen, angelehnt an die Forschung, kein geprüftes Messinstrument. Offene Fragen beginnen mit "was" statt "warum", um Grübeln nicht anzustoßen. Alle sind änderbar.
+
+### Täglich, voreingestellt
+| Frage | Antwort |
+|---|---|
+| Wie sinnvoll erlebte ich den heutigen Tag? | Skala: gar nicht bis sehr |
+| Wie war meine Stimmung? | Skala: sehr schlecht bis sehr gut |
+| Wie verbunden fühlte ich mich mit anderen? | Skala: gar nicht bis sehr |
+| Was hat mir heute Energie gegeben? | Mehrfach: Bewegung, Menschen, Natur, Schlaf, Arbeit/Lernen, Kreatives, Ruhe |
+| Was hat mir Energie genommen? | Mehrfach: Stress, Konflikt, Schlafmangel, Bildschirm, Aufschieben, Gesundheit, Sorgen |
+| Was lief heute gut, und was habe ich dazu beigetragen? | Text |
+
+### Täglich, zum Dazunehmen
+| Frage | Antwort |
+|---|---|
+| Wie sehr konnte ich heute selbst bestimmen, was ich tue? | Skala |
+| Wie fähig fühlte ich mich bei dem, was ich tat? | Skala |
+| Habe ich heute so gehandelt, wie ich sein will? | Ja / Teilweise / Nein |
+| Welches Wort passt zu heute? | Einfach: ruhig, zufrieden, neugierig, angespannt, erschöpft, niedergeschlagen |
+| Wofür bin ich heute dankbar? | Text |
+| Was beschäftigt mich, und was wäre ein kleiner nächster Schritt? | Text |
+| Was würde ich einem Freund raten, dem mein Tag passiert wäre? | Text |
+
+### Wöchentlich (zusätzlich zu "Was willst du nächste Woche anders machen?")
+| Frage | Antwort |
+|---|---|
+| Wie zufrieden bin ich mit der Woche? | Skala |
+| Wofür hätte ich gern mehr Zeit gehabt? | Mehrfach: Menschen, Bewegung, Schlaf, Kreatives, Lernen, Ruhe |
+| Worauf bin ich diese Woche stolz? | Text |
+| Was habe ich über mich gelernt? | Text |
