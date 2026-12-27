@@ -76,4 +76,59 @@ class NPlannerJournalTest {
         assertEquals(listOf(0L, 30_000L, 60_000L, 120_000L), listOf(4, 5, 6, 7).map(::pinWaitMillis))
         assertEquals(listOf(0L, 30_720_000L, 30_720_000L), listOf(0, 15, Int.MAX_VALUE).map(::pinWaitMillis))
     }
+
+    private val day = LocalDate.of(2026, 12, 27)
+    private val starter = JQuestion("s", "s", JType.TEXT, JRhythm.DAILY)
+
+    @Test fun entrySurvivesRestartInRecords() {
+        val dao = FakeDao()
+        JournalStore(NPlannerPreferences(dao)).save(JEntry(day, mapOf("a" to JAnswer.Words("halb"))))
+        NPlannerPreferences.flush()
+        assertEquals(setOf("journal:e:2026-12-27"), dao.recordRows.keys)
+        assertEquals(JAnswer.Words("halb"), JournalStore(NPlannerPreferences(dao)).entry(day)!!.answers["a"])
+    }
+
+    @Test fun entriesAreSortedAndDamagedOnesAreSkippedAndKept() {
+        val prefs = NPlannerPreferences(FakeDao())
+        val s = JournalStore(prefs)
+        s.save(JEntry(day, intention = "b"))
+        s.save(JEntry(day.minusDays(2), intention = "a"))
+        prefs.edit().putString("journal:e:2026-12-26", "{kaputt").apply()
+        assertEquals(listOf(day.minusDays(2), day), s.entries().map { it.day })
+        assertNull(s.entry(day.minusDays(1)))
+        s.save(JEntry(day.minusDays(1), intention = "neu"))
+        assertEquals("{kaputt", prefs.getString("journal:e:2026-12-26", null))
+    }
+
+    @Test fun questionsAreSeededOnlyWhileTheKeyIsAbsent() {
+        val s = JournalStore(NPlannerPreferences(FakeDao()))
+        assertEquals(listOf(starter), s.questions { listOf(starter) })
+        assertEquals(listOf(starter), s.questions { error("seeded twice") })
+        s.saveQuestions(emptyList())
+        assertTrue(s.questions { error("seeded again") }.isEmpty())
+    }
+
+    @Test fun damagedQuestionsStayAsTheyAre() {
+        val prefs = NPlannerPreferences(FakeDao())
+        val s = JournalStore(prefs)
+        prefs.edit().putString("journal:q", "{kaputt").apply()
+        assertTrue(s.questions { listOf(starter) }.isEmpty())
+        s.saveQuestions(listOf(starter))
+        assertEquals("{kaputt", prefs.getString("journal:q", null))
+    }
+
+    @Test fun pinAndFingerprint() {
+        val dao = FakeDao()
+        val s = JournalStore(NPlannerPreferences(dao))
+        assertNull(s.pin)
+        assertFalse(s.fingerprint)
+        s.pin = "hash"
+        s.fingerprint = true
+        NPlannerPreferences.flush()
+        val again = JournalStore(NPlannerPreferences(dao))
+        assertEquals("hash", again.pin)
+        assertTrue(again.fingerprint)
+        again.pin = null
+        assertNull(again.pin)
+    }
 }

@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** The Room tables as plain maps, counting the rows written to the set table. */
-private class FakeDao : NPlannerDao {
+internal class FakeDao : NPlannerDao {
     val setRows = linkedMapOf<String, DbExerciseSet>()
     var rowsWritten = 0
     val settingRows = linkedMapOf<String, DbSetting>()
