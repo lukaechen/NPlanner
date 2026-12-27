@@ -90,3 +90,32 @@ Eigene Formulierungen, angelehnt an die Forschung, kein geprüftes Messinstrumen
 | Wofür hätte ich gern mehr Zeit gehabt? | Mehrfach: Menschen, Bewegung, Schlaf, Kreatives, Lernen, Ruhe |
 | Worauf bin ich diese Woche stolz? | Text |
 | Was habe ich über mich gelernt? | Text |
+
+### Tiefe Fragen (Text)
+Im Wochenrückblick kommt je eine davon, reihum. Überspringen ist möglich.
+
+**Wer ich bin**
+- Wann habe ich mich zuletzt ganz wie ich selbst gefühlt, und was war da anders?
+- Was würde ich tun, wenn niemand davon erfahren oder darüber urteilen würde?
+- Welche Eigenschaft zeige ich anderen, die ich innerlich nicht so empfinde?
+- Was glaube ich über mich, das vielleicht nicht mehr stimmt?
+
+**Was mir wichtig ist**
+- Wofür möchte ich, dass Menschen sich an mich erinnern?
+- Wo leben meine Zeit und meine Werte gerade am weitesten auseinander?
+- Was würde ich bereuen, wenn alles noch ein Jahr so weiterliefe?
+
+**Was mich bremst**
+- Was schiebe ich schon lange auf, und wovor schützt mich das?
+- Was weiß ich eigentlich schon, will es aber noch nicht wahrhaben?
+- Was dürfte ich loslassen?
+
+**Menschen**
+- Wem habe ich etwas noch nicht gesagt, und was wäre das?
+- Was an einer anderen Person hat mich zuletzt gestört, und was sagt das über mich?
+- Wo brauche ich Hilfe und frage nicht danach?
+
+**Wachsen**
+- Was kann ich heute, was mir vor einem Jahr schwergefallen ist?
+- Was würde mein Ich in fünf Jahren mir jetzt raten?
+- Wie sähe eine gewöhnliche, richtig gute Woche in einem Jahr aus?
