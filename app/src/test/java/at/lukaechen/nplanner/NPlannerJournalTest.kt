@@ -1,0 +1,63 @@
+package at.lukaechen.nplanner
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+class NPlannerJournalTest {
+    @Test fun dayEndsAtFour() {
+        assertEquals(LocalDate.of(2026, 12, 27), journalDay(LocalDateTime.of(2026, 12, 28, 3, 59)))
+        assertEquals(LocalDate.of(2026, 12, 28), journalDay(LocalDateTime.of(2026, 12, 28, 4, 0)))
+    }
+
+    @Test fun oneRotatingQuestionRepeatsAfterPoolSize() {
+        val q = listOf(JQuestion("d", "d", JType.SCALE, JRhythm.DAILY)) +
+            (1..14).map { JQuestion("r$it", "r", JType.TEXT, JRhythm.ROTATING) }
+        val day = LocalDate.of(2026, 12, 27)
+        val picks = (0L..13L).map { tonight(q, day.plusDays(it)).also { t -> assertEquals(2, t.size) }[1].id }
+        assertEquals(14, picks.toSet().size)
+        assertEquals(picks[0], tonight(q, day.plusDays(14))[1].id)
+    }
+
+    @Test fun tonightSkipsInactiveAndOtherRhythms() {
+        val q = listOf(
+            JQuestion("d", "d", JType.SCALE, JRhythm.DAILY),
+            JQuestion("off", "off", JType.SCALE, JRhythm.DAILY, active = false),
+            JQuestion("r", "r", JType.TEXT, JRhythm.ROTATING, active = false),
+            JQuestion("w", "w", JType.TEXT, JRhythm.WEEKLY),
+            JQuestion("x", "x", JType.TEXT, JRhythm.DEEP),
+        )
+        assertEquals(listOf("d"), tonight(q, LocalDate.of(2026, 12, 27)).map { it.id })
+    }
+
+    @Test fun blankAnswersAreEmpty() {
+        val d = LocalDate.of(2026, 12, 27)
+        assertTrue(JEntry(d, mapOf("a" to JAnswer.Words("  "), "b" to JAnswer.Picks(emptyList()))).isEmpty)
+        assertFalse(JEntry(d, mapOf("a" to JAnswer.Num(3))).isEmpty)
+        assertFalse(JEntry(d, intention = "früh raus").isEmpty)
+        assertFalse(JEntry(d, intentionResult = 1).isEmpty)
+    }
+
+    @Test fun jsonRoundTripAndDamage() {
+        val e = JEntry(LocalDate.of(2026, 12, 27), mapOf("a" to JAnswer.Num(4), "b" to JAnswer.Picks(listOf("Natur")), "c" to JAnswer.Words("x")), "früh raus", 2, true)
+        assertEquals(e, entryFromJson(entryToJson(e)))
+        assertNull(entryFromJson("{kaputt"))
+        assertNull(questionsFromJson("{kaputt"))
+        val bare = JEntry(e.day)
+        assertEquals(bare, entryFromJson(entryToJson(bare)))
+    }
+
+    @Test fun questionsRoundTripAndOneBrokenQuestionIsDamage() {
+        val q = listOf(
+            JQuestion("s", "Energie?", JType.SCALE, JRhythm.DAILY, low = "leer", high = "voll"),
+            JQuestion("m", "Was?", JType.MULTI, JRhythm.DEEP, options = listOf("Natur", "Sport"), active = false),
+        )
+        assertEquals(q, questionsFromJson(questionsToJson(q)))
+        assertEquals(emptyList<JQuestion>(), questionsFromJson("[]"))
+        assertNull(questionsFromJson(questionsToJson(q).dropLast(1) + ",{\"id\":\"k\"}]"))
+    }
+}
