@@ -68,8 +68,8 @@ Eigene Formulierungen, angelehnt an die Forschung, kein geprüftes Messinstrumen
 | Wie sinnvoll erlebte ich den heutigen Tag? | Skala: gar nicht bis sehr |
 | Wie war meine Stimmung? | Skala: sehr schlecht bis sehr gut |
 | Wie verbunden fühlte ich mich mit anderen? | Skala: gar nicht bis sehr |
-| Was hat mir heute Energie gegeben? | Mehrfach: Bewegung, Menschen, Natur, Schlaf, Arbeit/Lernen, Kreatives, Ruhe |
-| Was hat mir Energie genommen? | Mehrfach: Stress, Konflikt, Schlafmangel, Bildschirm, Aufschieben, Gesundheit, Sorgen |
+| Was hat mir heute Energie gegeben? | Mehrfach: Bewegung, Menschen, Natur, Schlaf, Arbeit/Lernen, Erfolg, Kreatives, Ruhe, nichts Besonderes |
+| Was hat mir Energie genommen? | Mehrfach: Stress, Konflikt, Sorgen, Schlafmangel, Krankheit/Schmerzen, Bildschirm, Aufschieben, Einsamkeit, Langeweile, nichts Besonderes |
 | Was lief heute gut, und was habe ich dazu beigetragen? | Text |
 
 ### Täglich rotierend (jeden Abend eine, reihum, überspringbar)
@@ -80,8 +80,8 @@ Eigene Formulierungen, angelehnt an die Forschung, kein geprüftes Messinstrumen
 | Wie präsent war ich bei dem, was ich getan habe? | Skala |
 | Habe ich heute so gehandelt, wie ich sein will? | Ja / Teilweise / Nein |
 | Habe ich heute gut für mich gesorgt? | Ja / Teilweise / Nein |
-| Welches Wort passt zu heute? | Einfach: ruhig, zufrieden, neugierig, angespannt, erschöpft, niedergeschlagen |
-| Wovon hätte ich heute mehr gebraucht? | Mehrfach: Ruhe, Bewegung, Menschen, Alleinsein, Schlaf, Fokus |
+| Welches Wort passt zu heute? | Einfach: begeistert, neugierig, ruhig, zufrieden, angespannt, gereizt, erschöpft, niedergeschlagen |
+| Wovon hätte ich heute mehr gebraucht? | Mehrfach: Ruhe, Schlaf, Bewegung, Natur, Menschen, Alleinsein, Fokus, nichts, es hat gepasst |
 | Wofür bin ich heute dankbar? | Text |
 | Welchen Moment von heute möchte ich behalten? | Text |
 | Was hat mich heute überrascht? | Text |
