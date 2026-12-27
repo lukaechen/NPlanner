@@ -30,7 +30,7 @@ internal fun JournalScreen(unlocked: Boolean, current: Boolean, onUnlocked: () -
     JournalPages(current)
 }
 
-private enum class JView { TODAY, LATE, QUESTIONS, PIN }
+private enum class JView { TODAY, LATE, QUESTIONS, PIN, REVIEW }
 
 @Composable
 private fun JournalPages(current: Boolean) {
@@ -41,20 +41,22 @@ private fun JournalPages(current: Boolean) {
     val damaged = remember { store.questionsDamaged() }
     var questions by remember { mutableStateOf(store.questions(::starterQuestions)) }
     var view by remember { mutableStateOf(JView.TODAY) }
-    var editing by remember { mutableStateOf<String?>(null) }
+    // The question opened in the editor or in the review.
+    var opened by remember { mutableStateOf<String?>(null) }
     val scroll = LocalPageScroll.current
-    LaunchedEffect(view, editing) { scroll?.scrollTo(0) }
+    LaunchedEffect(view, opened) { scroll?.scrollTo(0) }
     val back = {
-        if (editing != null) editing = null else view = if (view == JView.PIN) JView.QUESTIONS else JView.TODAY
+        if (opened != null) opened = null else view = if (view == JView.PIN) JView.QUESTIONS else JView.TODAY
     }
     // The pager keeps this page composed next to Today, where Back must stay untouched.
     BackHandler(enabled = current && view != JView.TODAY, onBack = back)
 
     when (view) {
         JView.PIN -> PinSetup(store, resetting = true, onDone = back, onCancel = back)
-        JView.QUESTIONS -> JournalQuestions(store, questions, damaged, editing,
+        JView.QUESTIONS -> JournalQuestions(store, questions, damaged, opened,
             onQuestions = { questions = it; store.saveQuestions(it) },
-            onEdit = { editing = it }, onChangePin = { view = JView.PIN }, onBack = back)
+            onEdit = { opened = it }, onChangePin = { view = JView.PIN }, onBack = back)
+        JView.REVIEW -> JournalReview(store, questions, damaged, today, opened, onShow = { opened = it }, onBack = back)
         JView.LATE -> Evening(store, questions, damaged, today.minusDays(1), late = true) {
             JournalButton(npString(R.string.np_j_done), onClick = back)
         }
@@ -74,6 +76,7 @@ private fun JournalPages(current: Boolean) {
                     JournalButton(npString(R.string.np_j_late_fill)) { view = JView.LATE }
                 }
             }) {
+                JournalButton(npString(R.string.np_j_review), NpButtonKind.Quiet) { view = JView.REVIEW }
                 JournalButton(npString(R.string.np_j_manage), NpButtonKind.Quiet) { view = JView.QUESTIONS }
             }
         }

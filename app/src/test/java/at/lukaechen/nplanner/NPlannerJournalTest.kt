@@ -175,6 +175,22 @@ class NPlannerJournalTest {
         assertTrue(s.questionsDamaged())
     }
 
+    @Test fun seriesKeepsNumbersInDateOrder() {
+        val entries = listOf(
+            JEntry(day, mapOf("q" to JAnswer.Num(5))),
+            JEntry(day.minusDays(2), mapOf("q" to JAnswer.Num(2))),
+            JEntry(day.minusDays(1), mapOf("other" to JAnswer.Num(1))),
+        )
+        assertEquals(listOf(day.minusDays(2) to 2, day to 5), series(entries, "q"))
+    }
+
+    @Test fun eveningsCountOnlyFilledOnesOfTheLast30Days() {
+        val filled = { d: LocalDate -> JEntry(d, intention = "a") }
+        val entries = listOf(filled(day), filled(day.minusDays(29)), filled(day.minusDays(30)),
+            filled(day.plusDays(1)), JEntry(day.minusDays(1)))
+        assertEquals(2, eveningsOf30(entries, day))
+    }
+
     @Test fun nothingExcludesTheOtherPicks() {
         assertEquals(listOf("a", "b"), togglePick(listOf("a"), "b", multi = true))
         assertEquals(listOf("nichts Besonderes"), togglePick(listOf("a", "b"), "nichts Besonderes", multi = true))
