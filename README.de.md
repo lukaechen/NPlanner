@@ -50,6 +50,12 @@ Die aktuelle Version steht in `app/build.gradle.kts` (`versionName`) und in `Mai
 - Aufgaben werden im Widget mit derselben Logik wie in der App abgehakt; Training startet direkt live oder als Protokoll
 - Überschriften und Grafiken folgen der Schrift-Einstellung (Ndot- oder NType/Literata-Variante)
 
+### Journal
+- Versteckte Seite links von „Heute“ (nach rechts wischen), mit eigener PIN, wahlweise auch Fingerabdruck. Die PIN sperrt nur die Ansicht: Die Daten sind nicht verschlüsselt, weder in der Datenbank noch im Drive-Backup.
+- Eigene Fragen für den Abend (täglich, rotierend oder wöchentlich), ein Vorsatz für morgen und auf Wunsch eine Erinnerung
+- Rückblick mit allen Antworten und Kurven, Wochenrückblick am Sonntag und Montag
+- Zusammenhänge zwischen Skalenfragen und Training, erledigten Aufgaben und Mehrfachauswahlen, ab 14 Einträgen je Gruppe; sie zeigen, was zusammen auftritt, nicht die Ursache
+
 ### Backup
 - Sicherung nach Google Drive in den versteckten App-Datenordner (`drive.appdata`)
 - Inhalt: Room-Datenbank und App-Einstellungen als ZIP
@@ -78,6 +84,7 @@ app/src/main/
 │   ├── NPlannerDayLogic.kt          # Ziele von heute und Abhaken (App und Widgets)
 │   ├── NPlannerWidgets.kt           # Homescreen-Widgets (Jetpack Glance)
 │   ├── NPlannerWidgetData.kt        # Widget-Daten und -Grafiken
+│   ├── NPlannerJournal*.kt          # Journal: Fragen, Einträge, Sperre, Rückblick, Erinnerung
 │   └── NPlannerMuscleLabels.kt      # Muskelbezeichnungen
 ├── res/font/                        # ndot_47.ttf, ntype_82.ttf, literata_light.ttf
 ├── res/values*/nplanner_strings.xml # Texte (Standard = Deutsch, -en = Englisch)
@@ -86,7 +93,7 @@ app/src/main/
 ```
 
 ### Datenhaltung
-Alle Nutzerdaten liegen in der Room-Datenbank `nplanner_room_v1.db` (Aufgaben, Übungen, Workouts, Sätze, Tagesstände, Einstellungen). Die Klasse `NPlannerPreferences` stellt die Datenbank über die bekannte `SharedPreferences`-Schnittstelle bereit, damit der bestehende UI-Code unverändert bleibt. Das Drive-Backup speichert eigene Statuswerte separat in klassischen SharedPreferences.
+Alle Nutzerdaten liegen in der Room-Datenbank `nplanner_room_v1.db` (Aufgaben, Übungen, Workouts, Sätze, Tagesstände, Journal, Einstellungen). Die Klasse `NPlannerPreferences` stellt die Datenbank über die bekannte `SharedPreferences`-Schnittstelle bereit, damit der bestehende UI-Code unverändert bleibt. Das Drive-Backup speichert eigene Statuswerte separat in klassischen SharedPreferences.
 
 ---
 

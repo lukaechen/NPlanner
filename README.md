@@ -50,6 +50,12 @@ The current version is set in `app/build.gradle.kts` (`versionName`) and in `Mai
 - Tasks are ticked off in the widget with the same logic as in the app; training starts live or as a log right from the widget
 - Headings and figures follow the font setting (Ndot or NType/Literata variant)
 
+### Journal
+- Hidden page left of "Today" (swipe right), protected by its own PIN, optionally by fingerprint. The PIN locks the view only: the data is not encrypted, neither in the database nor in the Drive backup.
+- Your own questions for the evening (daily, rotating or weekly), an intention for tomorrow, and an optional reminder
+- Review with all answers and curves, a weekly review on Sunday and Monday
+- Connections between scale questions and training, finished tasks and multiple-choice answers, from 14 entries per group; they show what occurs together, not a cause
+
 ### Backup
 - Backup to Google Drive in the hidden app data folder (`drive.appdata`)
 - Contents: Room database and app settings as a ZIP
@@ -78,6 +84,7 @@ app/src/main/
 │   ├── NPlannerDayLogic.kt          # Today's goals and ticking off (app and widgets)
 │   ├── NPlannerWidgets.kt           # Home screen widgets (Jetpack Glance)
 │   ├── NPlannerWidgetData.kt        # Widget data and pictures
+│   ├── NPlannerJournal*.kt          # Journal: questions, entries, lock, review, reminder
 │   └── NPlannerMuscleLabels.kt      # Muscle names
 ├── res/font/                        # ndot_47.ttf, ntype_82.ttf, literata_light.ttf
 ├── res/values*/nplanner_strings.xml # Strings (default = German, -en = English)
@@ -86,7 +93,7 @@ app/src/main/
 ```
 
 ### Data storage
-All user data lives in the Room database `nplanner_room_v1.db` (tasks, exercises, workouts, sets, daily snapshots, settings). The class `NPlannerPreferences` exposes the database through the familiar `SharedPreferences` interface, so the existing UI code stays unchanged. The Drive backup keeps its own status values separately in regular SharedPreferences.
+All user data lives in the Room database `nplanner_room_v1.db` (tasks, exercises, workouts, sets, daily snapshots, journal, settings). The class `NPlannerPreferences` exposes the database through the familiar `SharedPreferences` interface, so the existing UI code stays unchanged. The Drive backup keeps its own status values separately in regular SharedPreferences.
 
 ---
 

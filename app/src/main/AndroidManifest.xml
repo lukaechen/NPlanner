@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Fingerprint for the journal. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Reminders at the set time; without this Android may deliver them up to an hour late. -->
@@ -98,6 +100,9 @@
 
         <receiver
             android:name=".NPlannerReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".NPlannerJournalReminderReceiver"
             android:exported="false" />
 
         <receiver

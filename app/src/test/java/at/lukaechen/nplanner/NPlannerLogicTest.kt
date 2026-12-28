@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-private class MemoryPrefs : SharedPreferences {
+internal class MemoryPrefs : SharedPreferences {
     val values = HashMap<String, Any?>()
     override fun getAll() = values
     override fun getString(key: String, def: String?) = values[key] as String? ?: def

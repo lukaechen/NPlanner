@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.toArgb
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -26,12 +27,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -55,7 +58,10 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
-internal const val NPLANNER_VERSION = "0.99.39"
+/** New in every process, the same across activity recreation. */
+private val PROCESS_TOKEN = java.util.UUID.randomUUID().toString()
+
+internal const val NPLANNER_VERSION = "0.99.40"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
@@ -534,6 +540,7 @@ class MainActivity : ComponentActivity() {
         NPlannerReminders.schedule(this)
         // Home screen widgets show the new state as soon as the user is back on the home screen.
         NpWidgets.refreshAsync(this)
+        lockJournal()
     }
 
     /** Counts resumes, so the screens re-read goals that a widget ticked off meanwhile. */
@@ -543,6 +550,24 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         NPlannerRestTimer.appVisible = true
         resumeCount++
+    }
+
+    private var journalUnlocked by mutableStateOf(false)
+    /** Counts exits, so typed digits and a half-done PIN reset are dropped with the page. */
+    private var journalVisit by mutableIntStateOf(0)
+
+    /** Called from onPause: onStop can come seconds late, and not at all on a quick return. */
+    private fun lockJournal() {
+        journalUnlocked = false
+        journalVisit++
+    }
+
+    /** Held by the activity: the permission dialog locks the journal and drops the screen that asked. */
+    private val journalNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            JournalStore(NPlannerStore.get(this)).remind = false
+            NPlannerJournalReminder.schedule(this)
+        }
     }
 
     /** Page and workout start asked for by a widget tap; null once handled. */
@@ -563,8 +588,9 @@ class MainActivity : ComponentActivity() {
         }
         NPlannerDriveBackup.applyPendingRestore(this)
         super.onCreate(savedInstanceState)
-        // A recreated activity (rotation) must not repeat a widget's request.
-        if (savedInstanceState == null && intent?.hasExtra(NpWidgets.EXTRA_PAGE) == true) widgetRequest = intent
+        // A recreated activity (rotation) or a start from recents must not repeat a widget's request.
+        if (savedInstanceState == null && intent?.hasExtra(NpWidgets.EXTRA_PAGE) == true &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) widgetRequest = intent
         enableEdgeToEdge(
             navigationBarStyle = androidx.activity.SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -802,29 +828,33 @@ class MainActivity : ComponentActivity() {
             tick++
         }
 
-        val pagerState = rememberPagerState(pageCount = { 4 })
-        val pageScrollStates = remember { List(4) { ScrollState(0) } }
+        // Page state saved by another process (or release) is ignored: a fresh start opens on Today.
+        val pagerState = key(PROCESS_TOKEN) { rememberPagerState(initialPage = 1, pageCount = { 5 }) }
+        val pageScrollStates = remember { List(5) { ScrollState(0) } }
         val scope = rememberCoroutineScope()
-        var pageOrder by remember { mutableStateOf(listOf(0, 1, 2, 3)) }
-        val navCompact by remember { derivedStateOf { val logical=pageOrder.getOrElse(pagerState.currentPage){pagerState.currentPage}.coerceIn(0,3); pageScrollStates[logical].value > 56 } }
+        // Logical page per pager slot: the hidden journal sits left of Today, page numbers 0-3 stay as widgets know them.
+        val baseOrder = listOf(JOURNAL_PAGE, 0, 1, 2, 3)
+        var pageOrder by remember { mutableStateOf(baseOrder) }
+        val navCompact by remember { derivedStateOf { val logical=pageOrder.getOrElse(pagerState.currentPage){pagerState.currentPage}.coerceIn(0,4); pageScrollStates[logical].value > 56 } }
         var directTarget by remember { mutableStateOf<Int?>(null) }
         var navigationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
         fun selectPage(target: Int) {
-            if (target !in 0..3) return
+            if (target !in 0..4) return
             if (navigationJob?.isActive != true && pageOrder[pagerState.currentPage] == target) return
             val previous = navigationJob
             navigationJob = scope.launch {
                 previous?.cancel()
                 previous?.join()
                 val source = pagerState.currentPage
-                if (source == target) return@launch
+                val targetSlot = baseOrder.indexOf(target)
+                if (source == targetSlot) return@launch
                 directTarget = target
-                val adjacent = source + if (target > source) 1 else -1
+                val adjacent = source + if (targetSlot > source) 1 else -1
                 // Only source and target can become visible, even for Today -> Settings.
-                pageOrder = listOf(0, 1, 2, 3).toMutableList().apply {
+                pageOrder = baseOrder.toMutableList().apply {
+                    this[targetSlot] = this[adjacent]
                     this[adjacent] = target
-                    this[target] = adjacent
                 }
                 try {
                     pagerState.animateScrollToPage(adjacent,
@@ -832,13 +862,32 @@ class MainActivity : ComponentActivity() {
                 } finally {
                     val logicalPage = pageOrder[pagerState.currentPage]
                     androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
-                        pageOrder = listOf(0, 1, 2, 3)
-                        pagerState.requestScrollToPage(logicalPage)
+                        pageOrder = baseOrder
+                        pagerState.requestScrollToPage(baseOrder.indexOf(logicalPage))
                         directTarget = null
                     }
                 }
             }
         }
+
+        // 1 = journal fills the screen, 0 = not visible at all. Follows the slot order, which changes during selectPage.
+        fun journalShare(): Float = (1f - kotlin.math.abs(
+            pagerState.currentPage + pagerState.currentPageOffsetFraction - pageOrder.indexOf(JOURNAL_PAGE))).coerceAtLeast(0f)
+        val journalVisible by remember { derivedStateOf { journalShare() > 0f } }
+        val navHidden by remember { derivedStateOf { journalShare() >= 1f } }
+        val keyboard = LocalSoftwareKeyboardController.current
+        DisposableEffect(journalVisible) {
+            val secure = android.view.WindowManager.LayoutParams.FLAG_SECURE
+            if (journalVisible) window.addFlags(secure) else {
+                window.clearFlags(secure)
+                // The PIN keyboard must not stay open over Today. Not clearFocus(): with a hardware keyboard the
+                // focus then jumps to a neighbour page and the pager scrolls there.
+                keyboard?.hide()
+            }
+            onDispose { }
+        }
+        val onJournal by remember { derivedStateOf { pageOrder[pagerState.currentPage] == JOURNAL_PAGE } }
+        BackHandler(enabled = onJournal) { selectPage(0) }
 
         // Workout start asked for by the training widget; handed to the training screen once it is shown.
         var workoutStartRequest by remember { mutableStateOf<Pair<String, WorkoutLoggingMode>?>(null) }
@@ -1025,6 +1074,12 @@ class MainActivity : ComponentActivity() {
                             startRequest = workoutStartRequest,
                             onStartRequestHandled = { workoutStartRequest = null }
                         )
+                        JOURNAL_PAGE -> key(journalVisit) {
+                            JournalScreen(journalUnlocked, onJournal, askNotifications = { journalNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }, onUnlocked = {
+                                // A PIN check can finish after the app was left; that must not unlock it.
+                                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) journalUnlocked = true
+                            })
+                        }
                         else -> SetupScreen(
                             ndot = ndot,
                             rules = rules.filterNot { it.archived },
@@ -1152,14 +1207,15 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
                 }
-                GlyphNav(
+                // Not composed when hidden: invisible tabs would still take taps.
+                if (!navHidden) GlyphNav(
                     pagerState = pagerState,
-                    directTarget = directTarget,
+                    directTarget = directTarget?.takeIf { it != JOURNAL_PAGE },
                     compact = navCompact,
                     backdrop = if (canBlurNav) navBackdrop else null,
                     backdropOrigin = { backdropOrigin },
                     select = ::selectPage,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = 1f - journalShare() }
                 )
             }
 
