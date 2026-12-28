@@ -9,8 +9,7 @@ storage keys, so the behaviour matches.
 | Area | State |
 |---|---|
 | Today, goals, weekly goals, history, streak, backup (JSON file) | done |
-| Training: exercises (incl. AI import), classic workouts, live mode with rest timer, log mode, records with chart | done |
-| Timer workouts (AMRAP, For Time, EMOM), exercise images/videos, muscle maps | planned |
+| Training (exercises, workouts, live mode, records) | planned |
 | Constellation / flower progress, snow, NType font | planned / not possible (font licence) |
 | Home screen widgets, reminders, Drive backup, in-app updater | not possible on an iPhone PWA |
 
