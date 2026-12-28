@@ -104,7 +104,7 @@ private fun PinEntry(store: JournalStore, storedPin: String, settled: Boolean, o
     LaunchedEffect(settled) {
         val owner = activity as? ComponentActivity ?: return@LaunchedEffect
         if (settled && store.fingerprint && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-            owner.lifecycle.withResumed { askFingerprint(owner, unlockByFinger) }
+            owner.lifecycle.withResumed { askFingerprint(owner, unlockByFinger, automatic = true) }
     }
     val submit = {
         checking = true
@@ -184,7 +184,7 @@ private fun ColumnScope.LockButton(label: String, kind: NpButtonKind = NpButtonK
     Box(Modifier.align(Alignment.End).padding(top = 14.dp)) { NpDialogButton(onClick, kind, label, enabled) }
 
 /** Fingerprint only, never the phone's own PIN. Does nothing before Android 9. */
-internal fun askFingerprint(activity: Activity, onSuccess: () -> Unit) {
+internal fun askFingerprint(activity: Activity, onSuccess: () -> Unit, automatic: Boolean = false) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
     val prompt = BiometricPrompt.Builder(activity)
         .setTitle(npString(R.string.np_j_title))
@@ -199,7 +199,8 @@ internal fun askFingerprint(activity: Activity, onSuccess: () -> Unit) {
             val message = when (errorCode) {
                 BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> null
                 // The system text can name face unlock instead.
-                BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS -> npString(R.string.np_j_lock_no_finger)
+                // Not on every arrival, e.g. after a restore on a phone without an enrolled finger.
+                BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS -> if (automatic) null else npString(R.string.np_j_lock_no_finger)
                 else -> errString
             } ?: return
             Toast.makeText(activity, message, Toast.LENGTH_LONG).show()

@@ -889,7 +889,7 @@ class MainActivity : ComponentActivity() {
         val onJournal by remember { derivedStateOf { pageOrder[pagerState.currentPage] == JOURNAL_PAGE } }
         BackHandler(enabled = onJournal) { selectPage(0) }
         // At rest on the journal, not merely half swiped towards it.
-        val journalSettled by remember { derivedStateOf { onJournal && !pagerState.isScrollInProgress } }
+        val journalSettled by remember { derivedStateOf { pageOrder[pagerState.settledPage] == JOURNAL_PAGE } }
 
         // Workout start asked for by the training widget; handed to the training screen once it is shown.
         var workoutStartRequest by remember { mutableStateOf<Pair<String, WorkoutLoggingMode>?>(null) }
