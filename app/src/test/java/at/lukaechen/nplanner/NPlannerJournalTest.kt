@@ -294,4 +294,22 @@ class NPlannerJournalTest {
         assertEquals(other, weekDeepQuestion(listOf(a, b), JEntry(monday, mapOf(other.id to JAnswer.Words("x"))), monday))
         assertEquals(deepQuestion(listOf(a, b), monday), weekDeepQuestion(listOf(a, b), JEntry(monday), monday))
     }
+
+    @Test fun conditionsUseFrozenHistoryAndLeaveTheOpenDayOut() {
+        val today = LocalDate.of(2026, 12, 28)
+        val prefs = MemoryPrefs()
+        // Added today in the rules, yet the past days were frozen with their own goals.
+        prefs.edit().putString("rules", """[{"id":"a","name":"A","days":[1,2,3,4,5,6,7]}]""")
+            .putString("snap:2026-12-20", """{"items":[["Old",1,1,0]]}""")
+            .putString("snap:2026-12-21", """{"items":[["Old",0,1,0]]}""")
+            .putString("snap:2026-12-22", """{"done":0,"total":0}""").apply()
+        val (trained, tasks) = conditions(prefs, emptyList(), today) { "" }
+        fun holds(c: JCondition, day: Int) = c.holds(JEntry(LocalDate.of(2026, 12, day)))
+        assertEquals(true, holds(tasks, 20))
+        assertEquals(false, holds(tasks, 21))
+        assertNull(holds(tasks, 22))
+        assertNull(holds(tasks, 28))
+        assertNull(holds(trained, 28))
+        assertEquals(false, holds(trained, 27))
+    }
 }

@@ -54,7 +54,7 @@ internal fun JournalReview(store: JournalStore, questions: List<JQuestion>, dama
                         modifier = Modifier.padding(16.dp))
                 }
             }
-            JournalInsights(questions, evenings, today)
+            JournalInsights(questions, evenings)
         }
     }
 }

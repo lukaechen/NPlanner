@@ -45,18 +45,23 @@ internal fun insights(questions: List<JQuestion>, entries: List<JEntry>, conditi
     return found to missing
 }
 
-/** Training and tasks go by calendar date, unlike the journal day. */
-private fun conditions(prefs: android.content.SharedPreferences, questions: List<JQuestion>, today: LocalDate): List<JCondition> {
+/** Training and tasks go by calendar date, unlike the journal day; on [today] "not yet" counts as unknown. */
+internal fun conditions(prefs: android.content.SharedPreferences, questions: List<JQuestion>, today: LocalDate,
+    label: (Int) -> String = { npString(it) }): List<JCondition> {
     val trained = (prefs.withPrefix("workout_session:").values + prefs.withPrefix("amrap_session:").values).mapNotNull { raw ->
         val ended = runCatching { JSONObject(raw as String).optLong("endedAt") }.getOrDefault(0L)
         if (ended > 0L) Instant.ofEpochMilli(ended).atZone(ZoneId.systemDefault()).toLocalDate() else null
     }.toSet()
     val day = NpDay(prefs, runCatching { npParseRules(prefs.getString("rules", "[]") ?: "[]") }.getOrDefault(emptyList()), today)
-    val allDone = HashMap<LocalDate, Boolean>()
+    // Past days come from their frozen history, as in History; null where the day had no goals.
+    val allDone = HashMap<LocalDate, Boolean?>()
+    fun open(d: LocalDate, holds: Boolean?) = holds.takeUnless { d == today && it == false }
     return listOf(
-        JCondition(npString(R.string.np_j_cond_trained)) { it.day in trained },
-        JCondition(npString(R.string.np_j_cond_tasks)) { e ->
-            allDone.getOrPut(e.day) { day.daySnapshot(e.day).let { it.total > 0 && it.done == it.total } }
+        JCondition(label(R.string.np_j_cond_trained)) { open(it.day, it.day in trained) },
+        JCondition(label(R.string.np_j_cond_tasks)) { e ->
+            open(e.day, allDone.getOrPut(e.day) {
+                day.readDayStatus(e.day).let { if (it.hasGoals) it.state == DayCompletionState.ALL else null }
+            })
         },
     ) + questions.filter { it.active && it.type == JType.MULTI }.flatMap { q ->
         // The question is part of the name: several share options.
@@ -69,10 +74,10 @@ private fun conditions(prefs: android.content.SharedPreferences, questions: List
 }
 
 @Composable
-internal fun JournalInsights(questions: List<JQuestion>, evenings: List<JEntry>, today: LocalDate) {
+internal fun JournalInsights(questions: List<JQuestion>, evenings: List<JEntry>) {
     val context = LocalContext.current
     val (found, missing) = remember(questions) {
-        insights(questions, evenings, conditions(NPlannerStore.get(context), questions, today))
+        insights(questions, evenings, conditions(NPlannerStore.get(context), questions, LocalDate.now()))
     }
     if (found.isEmpty() && missing == null) return
     SectionLabel(npString(R.string.np_j_insights))
