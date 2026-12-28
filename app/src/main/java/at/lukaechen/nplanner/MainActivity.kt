@@ -61,7 +61,7 @@ internal val Red get() = NPlannerAppearance.palette.accent
 /** New in every process, the same across activity recreation. */
 private val PROCESS_TOKEN = java.util.UUID.randomUUID().toString()
 
-internal const val NPLANNER_VERSION = "0.99.39"
+internal const val NPLANNER_VERSION = "0.99.40"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
 
