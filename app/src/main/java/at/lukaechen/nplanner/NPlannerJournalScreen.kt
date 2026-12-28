@@ -65,7 +65,10 @@ private fun JournalPages(current: Boolean, askNotifications: () -> Unit) {
             val yesterday = today.minusDays(1)
             val open = remember { lateDay(store, today) != null }
             val added = remember { store.entry(yesterday)?.let { it.late && !it.isEmpty } == true }
-            Evening(store, questions, damaged, today, late = false, header = {
+            Evening(store, questions, damaged, today, late = false, week = { evening ->
+                // Damaged questions are already reported by the evening above.
+                if (!damaged) reviewWeek(today)?.let { JournalWeek(store, questions, it, evening) }
+            }, header = {
                 if (added) LateRow(npString(R.string.np_j_late_added)) {
                     JournalButton(npString(R.string.np_j_late_edit), NpButtonKind.Quiet) { view = JView.LATE }
                 } else if (open && dismissed != yesterday.toString()) LateRow(npString(R.string.np_j_late_open)) {
@@ -85,7 +88,7 @@ private fun JournalPages(current: Boolean, askNotifications: () -> Unit) {
 
 @Composable
 private fun Evening(store: JournalStore, questions: List<JQuestion>, questionsDamaged: Boolean, day: LocalDate, late: Boolean,
-    header: @Composable () -> Unit = {}, footer: @Composable RowScope.() -> Unit) {
+    header: @Composable () -> Unit = {}, week: @Composable (JEntry) -> Unit = {}, footer: @Composable RowScope.() -> Unit) {
     val context = LocalContext.current
     val damaged = remember(day) { store.entryDamaged(day) }
     var entry by remember(day) { mutableStateOf(store.entry(day) ?: JEntry(day)) }
@@ -123,12 +126,13 @@ private fun Evening(store: JournalStore, questions: List<JQuestion>, questionsDa
                 Spacer(Modifier.height(18.dp))
                 NpTextField(npString(if (late) R.string.np_j_intention_late else R.string.np_j_intention), entry.intention, { update(entry.copy(intention = it)) })
             }
+            week(entry)
             Row(Modifier.fillMaxWidth().padding(top = 26.dp), horizontalArrangement = Arrangement.End, content = footer)
     }
 }
 
 @Composable
-private fun AnswerInput(q: JQuestion, answer: JAnswer?, onAnswer: (JAnswer?) -> Unit) {
+internal fun AnswerInput(q: JQuestion, answer: JAnswer?, onAnswer: (JAnswer?) -> Unit) {
     if (q.type == JType.TEXT) {
         QuestionTitle(q.text)
         NpTextField(npString(R.string.np_j_answer), (answer as? JAnswer.Words)?.v.orEmpty(), {

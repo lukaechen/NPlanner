@@ -218,4 +218,41 @@ class NPlannerJournalTest {
         assertEquals(at(day.plusDays(1), 21, 0), nextJournalReminder(at(day, 21, 0), 1260))
         assertEquals(at(day.plusDays(1), 0, 30), nextJournalReminder(at(day, 23, 0), 30))
     }
+
+    @Test fun weekReviewIsSundayAndTheMondayAfter() {
+        val monday = LocalDate.of(2026, 12, 21)
+        assertEquals(monday, reviewWeek(LocalDate.of(2026, 12, 27)))
+        assertEquals(monday, reviewWeek(LocalDate.of(2026, 12, 28)))
+        assertNull(reviewWeek(LocalDate.of(2026, 12, 29)))
+    }
+
+    @Test fun deepQuestionRotatesByWeek() {
+        val q = listOf(
+            JQuestion("off", "off", JType.TEXT, JRhythm.DEEP, active = false),
+            JQuestion("a", "a", JType.TEXT, JRhythm.DEEP), JQuestion("b", "b", JType.TEXT, JRhythm.DEEP),
+        )
+        val monday = LocalDate.of(2026, 12, 21)
+        val first = deepQuestion(q, monday)!!.id
+        assertNotEquals(first, deepQuestion(q, monday.plusWeeks(1))!!.id)
+        assertEquals(first, deepQuestion(q, monday.plusWeeks(2))!!.id)
+        assertNull(deepQuestion(q.take(1), monday))
+    }
+
+    @Test fun weekSurvivesRestartApartFromTheEveningsAndDamageStays() {
+        val dao = FakeDao()
+        val monday = LocalDate.of(2026, 12, 21)
+        val entry = JEntry(monday, mapOf("week_change" to JAnswer.Words("früher")))
+        JournalStore(NPlannerPreferences(dao)).saveWeek(entry)
+        NPlannerPreferences.flush()
+        assertEquals(setOf("journal:w:2026-12-21"), dao.recordRows.keys)
+        val prefs = NPlannerPreferences(dao)
+        val s = JournalStore(prefs)
+        assertEquals(entry, s.week(monday))
+        assertEquals(listOf(entry), s.weeks())
+        assertTrue(s.entries().isEmpty())
+        prefs.edit().putString("journal:w:2026-12-21", "{kaputt").apply()
+        assertTrue(s.weekDamaged(monday))
+        s.saveWeek(entry)
+        assertEquals("{kaputt", prefs.getString("journal:w:2026-12-21", null))
+    }
 }

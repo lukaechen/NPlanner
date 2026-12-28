@@ -738,6 +738,10 @@
     <string name="np_j_answer">"Deine Antwort"</string>
     <string name="np_j_damaged_entry">"Der gespeicherte Eintrag für diesen Abend ist beschädigt. Er bleibt unverändert, hier kann nichts eingetragen werden."</string>
     <string name="np_j_damaged_questions">"Die gespeicherten Fragen sind beschädigt. Sie bleiben unverändert und können nicht angezeigt werden."</string>
+    <string name="np_j_week_title">"Wochenrückblick"</string>
+    <string name="np_j_q_week_change">"Was willst du nächste Woche anders machen?"</string>
+    <string name="np_j_damaged_week">"Die gespeicherten Antworten zu dieser Woche sind beschädigt. Sie bleiben unverändert, hier kann nichts eingetragen werden."</string>
+    <string name="np_j_week_chart_desc">"Verlauf der Woche. Antworten: %1$d, Durchschnitt: %2$s"</string>
     <string name="np_j_manage">"Fragen und Sperre"</string>
     <string name="np_j_questions">"Deine Fragen."</string>
     <string name="np_j_saved_as_typed">"Änderungen werden sofort gespeichert."</string>

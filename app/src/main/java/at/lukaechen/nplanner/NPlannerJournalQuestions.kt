@@ -99,7 +99,7 @@ private fun LockSettings(store: JournalStore, onChangePin: () -> Unit) {
 @Composable
 private fun QuestionEditor(store: JournalStore, q: JQuestion, onBack: () -> Unit, onChange: (JQuestion) -> Unit) {
     // Type and number of steps stay once an entry holds an answer, otherwise old answers change meaning.
-    val answered = remember { store.entries().any { q.id in it.answers } }
+    val answered = remember { (store.entries() + store.weeks()).any { q.id in it.answers } }
     // The raw text stays here, so a new empty line is not swallowed while typing.
     var options by remember { mutableStateOf(q.options.joinToString("\n")) }
     Screen(LocalNdot.current, npString(R.string.np_j_title), npString(R.string.np_j_ed_title), npString(R.string.np_j_saved_as_typed)) {

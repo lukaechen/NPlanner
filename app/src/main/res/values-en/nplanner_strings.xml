@@ -738,6 +738,10 @@
     <string name="np_j_answer">"Your answer"</string>
     <string name="np_j_damaged_entry">"The saved entry for this evening is damaged. It stays unchanged, and nothing can be entered here."</string>
     <string name="np_j_damaged_questions">"The saved questions are damaged. They stay unchanged and cannot be shown."</string>
+    <string name="np_j_week_title">"Weekly review"</string>
+    <string name="np_j_q_week_change">"What do you want to do differently next week?"</string>
+    <string name="np_j_damaged_week">"The saved answers for this week are damaged. They stay unchanged, and nothing can be entered here."</string>
+    <string name="np_j_week_chart_desc">"The week. Answers: %1$d, average: %2$s"</string>
     <string name="np_j_manage">"Questions and lock"</string>
     <string name="np_j_questions">"Your questions."</string>
     <string name="np_j_saved_as_typed">"Changes are saved right away."</string>

@@ -5,6 +5,7 @@ import java.time.LocalDate
 
 private const val QUESTIONS = "journal:q"
 private const val ENTRY = "journal:e:"
+private const val WEEK = "journal:w:"
 private const val PIN = "journal:pin"
 private const val DISMISSED = "journal_dismissed"
 private const val FINGERPRINT = "journal_fingerprint"
@@ -36,8 +37,22 @@ internal class JournalStore(private val prefs: SharedPreferences) {
         prefs.edit().putString(ENTRY + entry.day, entryToJson(entry)).apply()
     }
 
-    fun entries(): List<JEntry> =
-        prefs.withPrefix(ENTRY).values.mapNotNull { (it as? String)?.let(::entryFromJson) }.sortedBy { it.day }
+    fun entries(): List<JEntry> = all(ENTRY)
+
+    /** Weekly answers, kept apart from the evenings; [JEntry.day] is the week's Monday. */
+    fun week(monday: LocalDate): JEntry? = prefs.getString(WEEK + monday, null)?.let(::entryFromJson)
+
+    fun weekDamaged(monday: LocalDate): Boolean = prefs.getString(WEEK + monday, null).let { it != null && entryFromJson(it) == null }
+
+    fun saveWeek(e: JEntry) {
+        if (weekDamaged(e.day)) return
+        prefs.edit().putString(WEEK + e.day, entryToJson(e)).apply()
+    }
+
+    fun weeks(): List<JEntry> = all(WEEK)
+
+    private fun all(prefix: String): List<JEntry> =
+        prefs.withPrefix(prefix).values.mapNotNull { (it as? String)?.let(::entryFromJson) }.sortedBy { it.day }
 
     var pin: String?
         get() = prefs.getString(PIN, null)
@@ -70,6 +85,9 @@ internal class JournalStore(private val prefs: SharedPreferences) {
         get() = prefs.getLong(LOCK_UNTIL, 0L)
         set(v) = prefs.edit().putLong(LOCK_UNTIL, v).apply()
 }
+
+/** Asked in every weekly review; not part of the editable questions. */
+internal fun weekChangeQuestion() = JQuestion("week_change", npString(R.string.np_j_q_week_change), JType.TEXT, JRhythm.WEEKLY)
 
 /** Ids are stored in the entries: never change or reuse one. */
 internal fun starterQuestions(): List<JQuestion> {

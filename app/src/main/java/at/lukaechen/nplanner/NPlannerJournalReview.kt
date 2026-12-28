@@ -28,18 +28,21 @@ internal fun eveningsOf30(entries: List<JEntry>, today: LocalDate): Int =
 @Composable
 internal fun JournalReview(store: JournalStore, questions: List<JQuestion>, damaged: Boolean, today: LocalDate,
     shown: String?, onShow: (String) -> Unit, onBack: () -> Unit) {
-    val entries = remember { store.entries() }
+    val evenings = remember { store.entries() }
+    // Weekly answers count for the week's Sunday.
+    val entries = remember { (evenings + store.weeks().map { it.copy(day = it.day.plusDays(6)) }).sortedBy { it.day } }
+    val all = questions + weekChangeQuestion()
     Screen(LocalNdot.current, npString(R.string.np_j_title), npString(R.string.np_j_review),
-        npString(R.string.np_j_evenings, eveningsOf30(entries, today))) {
+        npString(R.string.np_j_evenings, eveningsOf30(evenings, today))) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             JournalButton(npString(R.string.np_j_back), NpButtonKind.Quiet, onBack)
         }
-        val q = questions.firstOrNull { it.id == shown }
+        val q = all.firstOrNull { it.id == shown }
         if (damaged) JournalWarning(npString(R.string.np_j_damaged_questions))
         else if (q != null) QuestionReview(q, entries, today)
         else {
             // Removed questions stay listed: their answers are kept.
-            val answered = questions.filter { question -> entries.any { answerText(question, it.answers[question.id]) != null } }
+            val answered = all.filter { question -> entries.any { answerText(question, it.answers[question.id]) != null } }
             if (answered.isEmpty()) EmptyState(npString(R.string.np_j_no_answers))
             answered.forEach {
                 Surface(color = Panel, shape = NpRadius.Medium,
@@ -64,10 +67,16 @@ private fun answerText(q: JQuestion, answer: JAnswer?): String? = when (answer) 
 private fun QuestionReview(q: JQuestion, entries: List<JEntry>, today: LocalDate) {
     Text(q.text.ifBlank { npString(R.string.np_j_ed_untitled) }, color = White, fontSize = NpType.Title,
         modifier = Modifier.padding(top = 12.dp))
-    if (q.type == JType.SCALE || q.type == JType.YESNO) Curve(q, series(entries, q.id), today)
-    val format = DateTimeFormatter.ofPattern("EEE, d. MMMM yyyy", npLocale())
+    if (q.graded) Curve(q, series(entries, q.id), today.minusDays(29), today, R.string.np_j_chart_desc)
     // shortcut: composes every answer at once, go lazy when years of entries make this page slow.
-    entries.asReversed().forEach { e ->
+    Answers(q, entries.asReversed(), DateTimeFormatter.ofPattern("EEE, d. MMMM yyyy", npLocale()))
+}
+
+private val JQuestion.graded get() = type == JType.SCALE || type == JType.YESNO
+
+@Composable
+private fun Answers(q: JQuestion, entries: List<JEntry>, format: DateTimeFormatter) {
+    entries.forEach { e ->
         val text = answerText(q, e.answers[q.id]) ?: return@forEach
         val date = e.day.format(format)
         Text(if (e.late) npString(R.string.np_j_late_mark, date) else date, color = Muted, fontSize = NpType.Caption,
@@ -76,16 +85,50 @@ private fun QuestionReview(q: JQuestion, entries: List<JEntry>, today: LocalDate
     }
 }
 
-/** The last 30 days, one slot per day; only neighbouring days are joined, so gaps stay gaps. */
+/** The week's curves and texts, then its questions; [evening] is the entry being typed above. */
 @Composable
-private fun Curve(q: JQuestion, all: List<Pair<LocalDate, Int>>, today: LocalDate) {
-    val start = today.minusDays(29)
-    val points = all.filter { it.first in start..today }
+internal fun JournalWeek(store: JournalStore, questions: List<JQuestion>, monday: LocalDate, evening: JEntry) {
+    val days = (0L..6L).mapNotNull { offset ->
+        val day = monday.plusDays(offset)
+        if (day == evening.day) evening else store.entry(day)
+    }
+    SectionLabel(npString(R.string.np_j_week_title))
+    val format = DateTimeFormatter.ofPattern("EEE, d. MMMM", npLocale())
+    questions.filter { q -> days.any { answerText(q, it.answers[q.id]) != null } }.forEach { q ->
+        Text(q.text.ifBlank { npString(R.string.np_j_ed_untitled) }, color = White, fontSize = NpType.Title,
+            modifier = Modifier.padding(top = 26.dp))
+        if (q.graded) Curve(q, series(days, q.id), monday, monday.plusDays(6), R.string.np_j_week_chart_desc)
+        else Answers(q, days, format)
+    }
+    if (store.weekDamaged(monday)) {
+        JournalWarning(npString(R.string.np_j_damaged_week))
+        return
+    }
+    var week by remember(monday) { mutableStateOf(store.week(monday) ?: JEntry(monday)) }
+    // An answered question stays, even if editing the pool changed the pick.
+    val asked = (questions.filter { it.active && it.rhythm == JRhythm.WEEKLY } + listOfNotNull(deepQuestion(questions, monday)) +
+        questions.filter { it.id in week.answers && (it.rhythm == JRhythm.WEEKLY || it.rhythm == JRhythm.DEEP) } +
+        weekChangeQuestion()).distinctBy { it.id }.filter { it.askable }
+    asked.forEach { q ->
+        key(q.id) {
+            AnswerInput(q, week.answers[q.id]) { answer ->
+                week = week.copy(answers = if (answer == null) week.answers - q.id else week.answers + (q.id to answer))
+                store.saveWeek(week)
+            }
+        }
+    }
+}
+
+/** From [start] to [end], one slot per day; only neighbouring days are joined, so gaps stay gaps. */
+@Composable
+private fun Curve(q: JQuestion, all: List<Pair<LocalDate, Int>>, start: LocalDate, end: LocalDate, descriptionId: Int) {
+    val slots = ChronoUnit.DAYS.between(start, end)
+    val points = all.filter { it.first in start..end }
     if (points.isEmpty()) return
     val max = if (q.type == JType.SCALE) 5 else 3
     val average = points.map { it.second }.average()
     val averageText = String.format(npLocale(), "%.1f", average)
-    val description = npString(R.string.np_j_chart_desc, points.size, averageText)
+    val description = npString(descriptionId, points.size, averageText)
     val line = White
     val averageColor = Muted
     val day = DateTimeFormatter.ofPattern("d. MMM", npLocale())
@@ -96,7 +139,7 @@ private fun Curve(q: JQuestion, all: List<Pair<LocalDate, Int>>, today: LocalDat
                 val r = 3.dp.toPx()
                 fun y(v: Double) = size.height - r - (size.height - 2 * r) * ((v - 1) / (max - 1)).toFloat()
                 fun dot(p: Pair<LocalDate, Int>) =
-                    Offset(r + (size.width - 2 * r) * ChronoUnit.DAYS.between(start, p.first) / 29f, y(p.second.toDouble()))
+                    Offset(r + (size.width - 2 * r) * ChronoUnit.DAYS.between(start, p.first) / slots, y(p.second.toDouble()))
                 drawLine(averageColor, Offset(0f, y(average)), Offset(size.width, y(average)), 1.dp.toPx())
                 points.zipWithNext().forEach { (a, b) ->
                     if (a.first.plusDays(1) == b.first) drawLine(line, dot(a), dot(b), 1.5.dp.toPx(), StrokeCap.Round)
@@ -105,7 +148,7 @@ private fun Curve(q: JQuestion, all: List<Pair<LocalDate, Int>>, today: LocalDat
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(start.format(day), color = Muted, fontSize = NpType.Caption)
-                Text(today.format(day), color = Muted, fontSize = NpType.Caption)
+                Text(end.format(day), color = Muted, fontSize = NpType.Caption)
             }
         }
     }

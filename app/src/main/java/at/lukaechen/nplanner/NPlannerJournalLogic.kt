@@ -2,6 +2,7 @@ package at.lukaechen.nplanner
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -41,6 +42,18 @@ internal fun tonight(questions: List<JQuestion>, day: LocalDate): List<JQuestion
     val daily = active.filter { it.rhythm == JRhythm.DAILY }
     val pool = active.filter { it.rhythm == JRhythm.ROTATING }
     return if (pool.isEmpty()) daily else daily + pool[day.toEpochDay().mod(pool.size)]
+}
+
+/** The Monday of the week under review: on its Sunday, and late on the Monday after. */
+internal fun reviewWeek(day: LocalDate): LocalDate? = when (day.dayOfWeek) {
+    DayOfWeek.SUNDAY -> day.minusDays(6)
+    DayOfWeek.MONDAY -> day.minusDays(7)
+    else -> null
+}
+
+internal fun deepQuestion(q: List<JQuestion>, monday: LocalDate): JQuestion? {
+    val pool = q.filter { it.active && it.askable && it.rhythm == JRhythm.DEEP }
+    return if (pool.isEmpty()) null else pool[(monday.toEpochDay() / 7).mod(pool.size)]
 }
 
 /** The entry that may still be added later: yesterday, only if the journal was in use before it. A damaged one is not open. */
