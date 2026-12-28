@@ -11,8 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -55,10 +53,17 @@ internal object NPlannerJournalReminder {
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
     }
 
+    /** A posted reminder has nothing left to say once tonight's entry holds something. */
+    fun onSaved(context: Context, entry: JEntry) {
+        if (!entry.isEmpty && entry.day == journalDay(LocalDateTime.now()))
+            context.getSystemService(NotificationManager::class.java).cancel(ID)
+    }
+
     fun notifyIfOpen(context: Context) {
         NPlannerAppearance.initialize(context)
         val store = JournalStore(NPlannerStore.get(context))
-        if (!store.remind || store.entry(journalDay(LocalDateTime.now()))?.isEmpty == false) return
+        val day = journalDay(LocalDateTime.now())
+        if (!store.remind || store.entryDamaged(day) || store.entry(day)?.isEmpty == false) return
         val manager = context.getSystemService(NotificationManager::class.java)
         val text = npString(R.string.np_j_remind_text)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, text, NotificationManager.IMPORTANCE_DEFAULT))
@@ -80,15 +85,13 @@ class NPlannerJournalReminderReceiver : BroadcastReceiver() {
 }
 
 @Composable
-internal fun JournalReminderSettings(store: JournalStore) {
+internal fun JournalReminderSettings(store: JournalStore, askNotifications: () -> Unit) {
     val context = LocalContext.current
     var on by remember { mutableStateOf(store.remind) }
     var minute by remember { mutableIntStateOf(store.remindMinute) }
     var picking by remember { mutableStateOf(false) }
     fun allowed() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    // The permission dialog locks the journal and drops this screen, so no result can be awaited here.
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val checked = on && allowed()
 
     SectionLabel(npString(R.string.np_reminder_section))
@@ -102,7 +105,7 @@ internal fun JournalReminderSettings(store: JournalStore) {
             on = wanted
             store.remind = wanted
             NPlannerJournalReminder.schedule(context)
-            if (wanted && !allowed()) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            if (wanted && !allowed()) askNotifications()
         })
     }
     if (checked) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {

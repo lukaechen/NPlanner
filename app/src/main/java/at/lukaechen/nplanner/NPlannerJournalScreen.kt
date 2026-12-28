@@ -22,18 +22,18 @@ internal const val JOURNAL_PAGE = 4
 
 /** While locked nothing of the journal is loaded or composed: the pager also builds this page next to Today. */
 @Composable
-internal fun JournalScreen(unlocked: Boolean, current: Boolean, onUnlocked: () -> Unit) {
+internal fun JournalScreen(unlocked: Boolean, current: Boolean, askNotifications: () -> Unit, onUnlocked: () -> Unit) {
     if (!unlocked) {
         JournalLock(onUnlocked)
         return
     }
-    JournalPages(current)
+    JournalPages(current, askNotifications)
 }
 
 private enum class JView { TODAY, LATE, QUESTIONS, PIN, REVIEW }
 
 @Composable
-private fun JournalPages(current: Boolean) {
+private fun JournalPages(current: Boolean, askNotifications: () -> Unit) {
     val context = LocalContext.current
     val store = remember { JournalStore(NPlannerStore.get(context)) }
     // Fixed while the page lives, so passing 4 a.m. does not switch entries under the typing.
@@ -55,7 +55,7 @@ private fun JournalPages(current: Boolean) {
         JView.PIN -> PinSetup(store, resetting = true, onDone = back, onCancel = back)
         JView.QUESTIONS -> JournalQuestions(store, questions, damaged, opened,
             onQuestions = { questions = it; store.saveQuestions(it) },
-            onEdit = { opened = it }, onChangePin = { view = JView.PIN }, onBack = back)
+            onEdit = { opened = it }, onChangePin = { view = JView.PIN }, onBack = back, askNotifications = askNotifications)
         JView.REVIEW -> JournalReview(store, questions, damaged, today, opened, onShow = { opened = it }, onBack = back)
         JView.LATE -> Evening(store, questions, damaged, today.minusDays(1), late = true) {
             JournalButton(npString(R.string.np_j_done), onClick = back)
@@ -86,6 +86,7 @@ private fun JournalPages(current: Boolean) {
 @Composable
 private fun Evening(store: JournalStore, questions: List<JQuestion>, questionsDamaged: Boolean, day: LocalDate, late: Boolean,
     header: @Composable () -> Unit = {}, footer: @Composable RowScope.() -> Unit) {
+    val context = LocalContext.current
     val damaged = remember(day) { store.entryDamaged(day) }
     var entry by remember(day) { mutableStateOf(store.entry(day) ?: JEntry(day)) }
     val date = day.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", npLocale()))
@@ -100,6 +101,7 @@ private fun Evening(store: JournalStore, questions: List<JQuestion>, questionsDa
                 fun update(changed: JEntry) {
                     entry = changed.copy(late = late || changed.late)
                     store.save(entry)
+                    NPlannerJournalReminder.onSaved(context, entry)
                 }
                 val pending = remember(day) { pendingIntention(listOfNotNull(store.entry(day.minusDays(1))), day) }
                 if (pending != null) {

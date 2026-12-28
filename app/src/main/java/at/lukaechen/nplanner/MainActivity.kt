@@ -559,6 +559,14 @@ class MainActivity : ComponentActivity() {
         journalVisit++
     }
 
+    /** Held by the activity: the permission dialog locks the journal and drops the screen that asked. */
+    private val journalNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            JournalStore(NPlannerStore.get(this)).remind = false
+            NPlannerJournalReminder.schedule(this)
+        }
+    }
+
     /** Page and workout start asked for by a widget tap; null once handled. */
     private var widgetRequest by mutableStateOf<Intent?>(null)
 
@@ -1062,7 +1070,7 @@ class MainActivity : ComponentActivity() {
                             onStartRequestHandled = { workoutStartRequest = null }
                         )
                         JOURNAL_PAGE -> key(journalVisit) {
-                            JournalScreen(journalUnlocked, onJournal, onUnlocked = {
+                            JournalScreen(journalUnlocked, onJournal, askNotifications = { journalNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }, onUnlocked = {
                                 // A PIN check can finish after the app was left; that must not unlock it.
                                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) journalUnlocked = true
                             })

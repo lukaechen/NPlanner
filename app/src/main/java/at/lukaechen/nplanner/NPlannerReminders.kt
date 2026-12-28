@@ -111,7 +111,10 @@ internal object NPlannerReminders {
     private fun rules(context: Context): List<Rule> =
         runCatching { npParseRules(NPlannerStore.get(context).getString("rules", "[]") ?: "[]") }.getOrDefault(emptyList())
 
-    /** Sets the one alarm for the next timed goal, or cancels it when reminders are off. */
+    /**
+     * Sets the one alarm for the next timed goal, or cancels it when reminders are off.
+     * Also sets or cancels the journal reminder's own alarm, which ignores that switch.
+     */
     fun schedule(context: Context) {
         NPlannerJournalReminder.schedule(context)
         val alarms = context.getSystemService(AlarmManager::class.java)

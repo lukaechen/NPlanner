@@ -33,7 +33,7 @@ private fun typeLabel(t: JType) = npString(when (t) {
 @Composable
 internal fun JournalQuestions(
     store: JournalStore, questions: List<JQuestion>, damaged: Boolean, editing: String?,
-    onQuestions: (List<JQuestion>) -> Unit, onEdit: (String) -> Unit, onChangePin: () -> Unit, onBack: () -> Unit,
+    onQuestions: (List<JQuestion>) -> Unit, onEdit: (String) -> Unit, onChangePin: () -> Unit, onBack: () -> Unit, askNotifications: () -> Unit,
 ) {
     val question = questions.firstOrNull { it.id == editing }
     if (question != null) {
@@ -68,7 +68,7 @@ internal fun JournalQuestions(
                 }
             }
         }
-        JournalReminderSettings(store)
+        JournalReminderSettings(store, askNotifications)
         LockSettings(store, onChangePin)
         if (damaged) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {
             JournalButton(npString(R.string.np_j_back), NpButtonKind.Quiet, onBack)
