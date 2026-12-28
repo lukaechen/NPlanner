@@ -22,9 +22,9 @@ internal const val JOURNAL_PAGE = 4
 
 /** While locked nothing of the journal is loaded or composed: the pager also builds this page next to Today. */
 @Composable
-internal fun JournalScreen(unlocked: Boolean, current: Boolean, askNotifications: () -> Unit, onUnlocked: () -> Unit) {
+internal fun JournalScreen(unlocked: Boolean, current: Boolean, settled: Boolean, askNotifications: () -> Unit, onUnlocked: () -> Unit) {
     if (!unlocked) {
-        JournalLock(onUnlocked)
+        JournalLock(settled, onUnlocked)
         return
     }
     JournalPages(current, askNotifications)

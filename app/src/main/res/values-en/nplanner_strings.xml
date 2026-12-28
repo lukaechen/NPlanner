@@ -711,6 +711,8 @@
     <string name="np_j_lock_setup_sub">"Set a PIN with at least 4 digits. A forgotten PIN can only be reset with a fingerprint stored on the phone (on Android 8 not at all)."</string>
     <string name="np_j_lock_pin">"PIN"</string>
     <string name="np_j_lock_pin_repeat">"Repeat PIN"</string>
+    <string name="np_j_lock_erase">"Delete digit"</string>
+    <string name="np_j_lock_entered">"%1$d digits entered"</string>
     <string name="np_j_lock_open">"Open"</string>
     <string name="np_j_lock_wrong">"Wrong PIN."</string>
     <string name="np_j_lock_wait">"Too many wrong PINs. Wait %1$s."</string>

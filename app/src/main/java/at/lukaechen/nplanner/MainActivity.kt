@@ -888,6 +888,8 @@ class MainActivity : ComponentActivity() {
         }
         val onJournal by remember { derivedStateOf { pageOrder[pagerState.currentPage] == JOURNAL_PAGE } }
         BackHandler(enabled = onJournal) { selectPage(0) }
+        // At rest on the journal, not merely half swiped towards it.
+        val journalSettled by remember { derivedStateOf { onJournal && !pagerState.isScrollInProgress } }
 
         // Workout start asked for by the training widget; handed to the training screen once it is shown.
         var workoutStartRequest by remember { mutableStateOf<Pair<String, WorkoutLoggingMode>?>(null) }
@@ -1075,7 +1077,7 @@ class MainActivity : ComponentActivity() {
                             onStartRequestHandled = { workoutStartRequest = null }
                         )
                         JOURNAL_PAGE -> key(journalVisit) {
-                            JournalScreen(journalUnlocked, onJournal, askNotifications = { journalNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }, onUnlocked = {
+                            JournalScreen(journalUnlocked, onJournal, journalSettled, askNotifications = { journalNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }, onUnlocked = {
                                 // A PIN check can finish after the app was left; that must not unlock it.
                                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) journalUnlocked = true
                             })
