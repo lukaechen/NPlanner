@@ -211,4 +211,11 @@ class NPlannerJournalTest {
         assertNull(of(day, "früh raus"))
         assertNull(of(day.minusDays(1), "  "))
     }
+
+    @Test fun journalReminderIsNextStrictlyAfterNow() {
+        val at = { d: LocalDate, h: Int, m: Int -> d.atTime(h, m) }
+        assertEquals(at(day, 21, 0), nextJournalReminder(at(day, 20, 59), 1260))
+        assertEquals(at(day.plusDays(1), 21, 0), nextJournalReminder(at(day, 21, 0), 1260))
+        assertEquals(at(day.plusDays(1), 0, 30), nextJournalReminder(at(day, 23, 0), 30))
+    }
 }

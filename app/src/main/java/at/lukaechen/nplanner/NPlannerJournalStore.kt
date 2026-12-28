@@ -8,6 +8,8 @@ private const val ENTRY = "journal:e:"
 private const val PIN = "journal:pin"
 private const val DISMISSED = "journal_dismissed"
 private const val FINGERPRINT = "journal_fingerprint"
+private const val REMIND = "journal_remind"
+private const val REMIND_MINUTE = "journal_remind_min"
 private const val FAILS = "journal_fails"
 private const val LOCK_UNTIL = "journal_lock_until"
 
@@ -49,6 +51,14 @@ internal class JournalStore(private val prefs: SharedPreferences) {
     var fingerprint: Boolean
         get() = prefs.getBoolean(FINGERPRINT, false)
         set(v) = prefs.edit().putBoolean(FINGERPRINT, v).apply()
+
+    var remind: Boolean
+        get() = prefs.getBoolean(REMIND, false)
+        set(v) = prefs.edit().putBoolean(REMIND, v).apply()
+
+    var remindMinute: Int
+        get() = prefs.getInt(REMIND_MINUTE, 21 * 60)
+        set(v) = prefs.edit().putInt(REMIND_MINUTE, v).apply()
 
     /** Wrong PINs in a row. */
     var fails: Int

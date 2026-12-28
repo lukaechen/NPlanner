@@ -101,6 +101,9 @@
         <receiver
             android:name=".NPlannerReminderReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".NPlannerJournalReminderReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".NPlannerReminderActionReceiver"

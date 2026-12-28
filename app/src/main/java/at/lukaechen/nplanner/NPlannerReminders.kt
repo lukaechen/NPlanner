@@ -113,6 +113,7 @@ internal object NPlannerReminders {
 
     /** Sets the one alarm for the next timed goal, or cancels it when reminders are off. */
     fun schedule(context: Context) {
+        NPlannerJournalReminder.schedule(context)
         val alarms = context.getSystemService(AlarmManager::class.java)
         val prefs = NPlannerStore.get(context)
         val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)

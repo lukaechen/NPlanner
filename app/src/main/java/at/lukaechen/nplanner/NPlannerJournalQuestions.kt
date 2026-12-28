@@ -68,6 +68,7 @@ internal fun JournalQuestions(
                 }
             }
         }
+        JournalReminderSettings(store)
         LockSettings(store, onChangePin)
         if (damaged) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {
             JournalButton(npString(R.string.np_j_back), NpButtonKind.Quiet, onBack)

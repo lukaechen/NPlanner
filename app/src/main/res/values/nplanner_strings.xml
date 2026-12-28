@@ -774,4 +774,7 @@
     <string name="np_j_no_answers">"Noch keine Antworten."</string>
     <string name="np_j_average">"Durchschnitt %1$s von %2$d"</string>
     <string name="np_j_chart_desc">"Verlauf der letzten 30 Tage. Antworten: %1$d, Durchschnitt: %2$s"</string>
+    <string name="np_j_remind_switch">"Erinnerung"</string>
+    <string name="np_j_remind_hint">"Nur wenn noch nichts eingetragen ist"</string>
+    <string name="np_j_remind_text">"Zeit für dich"</string>
 </resources>
