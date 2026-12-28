@@ -781,4 +781,10 @@
     <string name="np_j_remind_switch">"Reminder"</string>
     <string name="np_j_remind_hint">"Only if nothing is entered yet"</string>
     <string name="np_j_remind_text">"Time for you"</string>
+    <string name="np_j_insights">"Patterns"</string>
+    <string name="np_j_insight">"On days with %1$s: average %2$s, otherwise %3$s. These occur together; one need not cause the other."</string>
+    <string name="np_j_insight_missing">"Entries still needed for patterns: %1$d"</string>
+    <string name="np_j_cond_trained">"training"</string>
+    <string name="np_j_cond_tasks">"all tasks done"</string>
+    <string name="np_j_cond_option">"“%1$s” (%2$s)"</string>
 </resources>

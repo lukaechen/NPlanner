@@ -781,4 +781,10 @@
     <string name="np_j_remind_switch">"Erinnerung"</string>
     <string name="np_j_remind_hint">"Nur wenn noch nichts eingetragen ist"</string>
     <string name="np_j_remind_text">"Zeit für dich"</string>
+    <string name="np_j_insights">"Zusammenhänge"</string>
+    <string name="np_j_insight">"An Tagen mit %1$s: Ø %2$s, sonst Ø %3$s. Das tritt zusammen auf, muss aber nicht die Ursache sein."</string>
+    <string name="np_j_insight_missing">"Für Zusammenhänge fehlen noch Einträge: %1$d"</string>
+    <string name="np_j_cond_trained">"Training"</string>
+    <string name="np_j_cond_tasks">"vollständig erledigten Aufgaben"</string>
+    <string name="np_j_cond_option">"„%1$s“ (%2$s)"</string>
 </resources>

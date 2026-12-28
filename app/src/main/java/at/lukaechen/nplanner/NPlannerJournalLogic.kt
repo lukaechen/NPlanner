@@ -56,6 +56,10 @@ internal fun deepQuestion(q: List<JQuestion>, monday: LocalDate): JQuestion? {
     return if (pool.isEmpty()) null else pool[(monday.toEpochDay() / 7).mod(pool.size)]
 }
 
+/** The deep question already answered in [week], else the week's pick. */
+internal fun weekDeepQuestion(q: List<JQuestion>, week: JEntry, monday: LocalDate): JQuestion? =
+    q.firstOrNull { it.rhythm == JRhythm.DEEP && it.id in week.answers } ?: deepQuestion(q, monday)
+
 /** The entry that may still be added later: yesterday, only if the journal was in use before it. A damaged one is not open. */
 internal fun lateDay(store: JournalStore, today: LocalDate): LocalDate? {
     val yesterday = today.minusDays(1)

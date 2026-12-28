@@ -255,4 +255,43 @@ class NPlannerJournalTest {
         s.saveWeek(entry)
         assertEquals("{kaputt", prefs.getString("journal:w:2026-12-21", null))
     }
+
+    private fun rows(holds: Boolean, n: Int, value: Int) = List(n) { holds to value }
+
+    @Test fun insightNeedsFourteenPerGroupAndHalfAPoint() {
+        assertEquals(JInsight("q", "c", 4.0, 3.0, 0), insight("q", "c", rows(true, 14, 4) + rows(false, 14, 3)))
+        assertEquals(1, insight("q", "c", rows(true, 13, 4) + rows(false, 14, 3))!!.missing)
+        assertEquals(3, insight("q", "c", rows(true, 13, 4) + rows(false, 12, 3))!!.missing)
+        assertNull(insight("q", "c", rows(true, 14, 3) + rows(false, 14, 3)))
+        // Exactly half a point is shown.
+        assertEquals(0, insight("q", "c", rows(true, 7, 4) + rows(true, 7, 3) + rows(false, 14, 3))!!.missing)
+    }
+
+    @Test fun insightsCountOnlyAnsweredEntriesAndNameTheSmallestGap() {
+        val mood = JQuestion("m", "Mood", JType.SCALE, JRhythm.DAILY)
+        val day = LocalDate.of(2026, 11, 1)
+        val entries = (0 until 30).map {
+            JEntry(day.plusDays(it.toLong()), if (it < 29) mapOf("m" to JAnswer.Num(if (it < 14) 4 else 3)) else emptyMap())
+        }
+        val first = JCondition("first") { it.day < day.plusDays(14) }
+        val rare = JCondition("rare") { it.day == day }
+        val unasked = JCondition("unasked") { null }
+        assertEquals(listOf("first"), insights(listOf(mood), entries, listOf(first, rare, unasked)).first.map { it.condition })
+        assertNull(insights(listOf(mood), entries, listOf(first, rare)).second)
+        assertEquals(13, insights(listOf(mood), entries, listOf(rare, unasked)).second)
+        // A full pair without a difference shows nothing, so the line stays.
+        val flat = JCondition("flat") { it.day.toEpochDay() % 2 == 0L }
+        val (found, missing) = insights(listOf(mood), entries, listOf(flat, rare))
+        assertTrue(found.isEmpty())
+        assertEquals(13, missing)
+    }
+
+    @Test fun answeredDeepQuestionStaysForItsWeek() {
+        val a = JQuestion("a", "A", JType.TEXT, JRhythm.DEEP)
+        val b = JQuestion("b", "B", JType.TEXT, JRhythm.DEEP)
+        val monday = LocalDate.of(2026, 12, 21)
+        val other = listOf(a, b).first { it != deepQuestion(listOf(a, b), monday) }
+        assertEquals(other, weekDeepQuestion(listOf(a, b), JEntry(monday, mapOf(other.id to JAnswer.Words("x"))), monday))
+        assertEquals(deepQuestion(listOf(a, b), monday), weekDeepQuestion(listOf(a, b), JEntry(monday), monday))
+    }
 }

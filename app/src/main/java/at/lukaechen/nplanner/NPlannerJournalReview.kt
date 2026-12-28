@@ -1,5 +1,7 @@
 package at.lukaechen.nplanner
 
+import android.icu.text.DateIntervalFormat
+import android.icu.util.DateInterval
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +15,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
@@ -51,6 +54,7 @@ internal fun JournalReview(store: JournalStore, questions: List<JQuestion>, dama
                         modifier = Modifier.padding(16.dp))
                 }
             }
+            JournalInsights(questions, evenings, today)
         }
     }
 }
@@ -93,6 +97,10 @@ internal fun JournalWeek(store: JournalStore, questions: List<JQuestion>, monday
         if (day == evening.day) evening else store.entry(day)
     }
     SectionLabel(npString(R.string.np_j_week_title))
+    // Noon keeps both ends on their own date in any time zone.
+    fun millis(d: LocalDate) = d.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    Text(DateIntervalFormat.getInstance("MMMMd", npLocale()).format(DateInterval(millis(monday), millis(monday.plusDays(6)))),
+        color = Muted, fontSize = NpType.Caption)
     val format = DateTimeFormatter.ofPattern("EEE, d. MMMM", npLocale())
     questions.filter { q -> days.any { answerText(q, it.answers[q.id]) != null } }.forEach { q ->
         Text(q.text.ifBlank { npString(R.string.np_j_ed_untitled) }, color = White, fontSize = NpType.Title,
@@ -105,10 +113,14 @@ internal fun JournalWeek(store: JournalStore, questions: List<JQuestion>, monday
         return
     }
     var week by remember(monday) { mutableStateOf(store.week(monday) ?: JEntry(monday)) }
-    // An answered question stays, even if editing the pool changed the pick.
-    val asked = (questions.filter { it.active && it.rhythm == JRhythm.WEEKLY } + listOfNotNull(deepQuestion(questions, monday)) +
-        questions.filter { it.id in week.answers && (it.rhythm == JRhythm.WEEKLY || it.rhythm == JRhythm.DEEP) } +
-        weekChangeQuestion()).distinctBy { it.id }.filter { it.askable }
+    // Fixed when the card opens: clearing an answer must not remove its field.
+    val asked = remember(monday, questions) {
+        (questions.filter { it.active && it.rhythm == JRhythm.WEEKLY } +
+            listOfNotNull(weekDeepQuestion(questions, week, monday)) +
+            // An answered question stays, even if it was stopped since.
+            questions.filter { it.id in week.answers && (it.rhythm == JRhythm.WEEKLY || it.rhythm == JRhythm.DEEP) } +
+            weekChangeQuestion()).distinctBy { it.id }.filter { it.askable }
+    }
     asked.forEach { q ->
         key(q.id) {
             AnswerInput(q, week.answers[q.id]) { answer ->
