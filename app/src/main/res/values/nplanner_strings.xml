@@ -708,7 +708,7 @@
     <string name="np_j_q_deep_good_week">"Wie sähe eine gewöhnliche, richtig gute Woche in einem Jahr aus?"</string>
     <string name="np_j_lock_title">"Dein Journal."</string>
     <string name="np_j_lock_open_sub">"Nur für dich."</string>
-    <string name="np_j_lock_setup_sub">"Lege eine PIN mit mindestens 4 Ziffern fest."</string>
+    <string name="np_j_lock_setup_sub">"Lege eine PIN mit mindestens 4 Ziffern fest. Eine vergessene PIN lässt sich nur mit einem auf dem Handy gespeicherten Fingerabdruck zurücksetzen (mit Android 8 gar nicht)."</string>
     <string name="np_j_lock_pin">"PIN"</string>
     <string name="np_j_lock_pin_repeat">"PIN wiederholen"</string>
     <string name="np_j_lock_open">"Öffnen"</string>

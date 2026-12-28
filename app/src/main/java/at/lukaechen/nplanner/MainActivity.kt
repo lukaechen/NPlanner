@@ -58,6 +58,9 @@ internal val White get() = NPlannerAppearance.palette.foreground
 internal val Muted get() = NPlannerAppearance.palette.muted
 internal val Red get() = NPlannerAppearance.palette.accent
 
+/** New in every process, the same across activity recreation. */
+private val PROCESS_TOKEN = java.util.UUID.randomUUID().toString()
+
 internal const val NPLANNER_VERSION = "0.99.39"
 internal const val FIRST_HISTORY_YEAR = 2026
 internal const val WINTER_SNOW_KEY = "winter_snow_mode"
@@ -585,8 +588,9 @@ class MainActivity : ComponentActivity() {
         }
         NPlannerDriveBackup.applyPendingRestore(this)
         super.onCreate(savedInstanceState)
-        // A recreated activity (rotation) must not repeat a widget's request.
-        if (savedInstanceState == null && intent?.hasExtra(NpWidgets.EXTRA_PAGE) == true) widgetRequest = intent
+        // A recreated activity (rotation) or a start from recents must not repeat a widget's request.
+        if (savedInstanceState == null && intent?.hasExtra(NpWidgets.EXTRA_PAGE) == true &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) widgetRequest = intent
         enableEdgeToEdge(
             navigationBarStyle = androidx.activity.SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -824,7 +828,8 @@ class MainActivity : ComponentActivity() {
             tick++
         }
 
-        val pagerState = rememberPagerState(initialPage = 1, pageCount = { 5 })
+        // Page state saved by another process (or release) is ignored: a fresh start opens on Today.
+        val pagerState = key(PROCESS_TOKEN) { rememberPagerState(initialPage = 1, pageCount = { 5 }) }
         val pageScrollStates = remember { List(5) { ScrollState(0) } }
         val scope = rememberCoroutineScope()
         // Logical page per pager slot: the hidden journal sits left of Today, page numbers 0-3 stay as widgets know them.
